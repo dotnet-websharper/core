@@ -104,6 +104,8 @@ module Language =
     let Cases () = [
         C "closure.capture" (fun () -> let fs = [ for i in 1 .. 3 -> fun () -> i ] in Ji (List.map (fun f -> f ()) fs))
         C "closure.mutable.ref" (fun () -> let r = ref 0 in let f () = r.Value <- r.Value + 1 in f (); f (); string r.Value)
+        C "closure.mutable.read.before.call" (fun () -> let mutable n = 0 in let f () = n <- n + 1 in let before = n in f (); f (); string before + "," + string n)
+        C "closure.mutable.read.twice" (fun () -> let mutable n = 0 in let f () = n <- n + 1; 0 in let x = n in let r = x + f () + f () + x in string r + "," + string n)
         C "closure.loop.mutable" (fun () -> let fs = ResizeArray() in (for i in 0 .. 2 do fs.Add(fun () -> i * 10)); Ji (fs |> Seq.map (fun f -> f ())))
         C "currying" (fun () -> let f = curry 1 in let g = f 2 in string (g 3))
         C "composition" (fun () -> let f = ((+) 1) >> ((*) 2) in let g = ((+) 1) << ((*) 2) in string (f 3) + "," + string (g 3))
