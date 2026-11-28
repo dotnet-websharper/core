@@ -265,7 +265,9 @@ let bind key value body = Let (key, value, body)
 
 let globalId = Address.Runtime "id"
 
-let rec removeLets expr =
+/// closureMutated: the mutable variables of the member that a closure assigns (see closureMutatedVars)
+let rec removeLetsWith (closureMutated: HashSet<Id>) expr =
+    let removeLets = removeLetsWith closureMutated
     let func vars ret body isReturn =
         if isReturn then Lambda(vars, ret, body) else Function(vars, None, ret, ExprStatement body)
     match expr with
@@ -296,7 +298,8 @@ let rec removeLets expr =
     | Let(a, b, I.Var c) when a = c ->
         b
     | Let(a, I.Var b, c) 
-        when (not b.IsMutable) || (notMutatedOrCaptured a c && notMutatedOrCaptured b c) -> // TODO: maybe weaker check is enough
+        // a mutable b assigned by a closure may change at any call in c, so then a's value must be kept
+        when (not b.IsMutable) || ((not (closureMutated.Contains b) || runsNoCode c) && notMutatedOrCaptured a c && notMutatedOrCaptured b c) -> // TODO: maybe weaker check is enough
             ReplaceId(a, b).TransformExpression(c)            
     | Let(var, value, I.Application(func, [I.Var v], info))
         when v = var && isStronglyPureExpr func && CountVarOccurence(var).Get(func) = 0 ->
@@ -410,8 +413,10 @@ let optimize expr =
     | _ ->
         expr
 
-type Optimizer() =
+type Optimizer(closureMutated: HashSet<Id>) =
     inherit Transformer()
+
+    let removeLets = removeLetsWith closureMutated
 
     override this.TransformExpression (a) =
         let mutable i = 0
@@ -431,7 +436,6 @@ type Optimizer() =
 #endif      
         b
 
-let optimizer = Optimizer() :> Transformer
 
 let funcVariablesDoNotUse a br =
     br.Statements |> List.forall(fun f -> 

@@ -254,7 +254,140 @@ let notMutatedOrCaptured (v: Id)  expr =
     NotMutatedOrCaptured(v).Check(expr)   
 
 let notMutatedOrCapturedExceptAppl (v: Id)  expr =
-    NotMutatedOrCaptured(v, true).Check(expr)   
+    NotMutatedOrCaptured(v, true).Check(expr)
+
+/// Collects the mutable variables assigned inside a function nested deeper than their declaration.
+/// Any call may run such a closure, so a read of the variable cannot be moved past a call.
+type private ClosureMutated() =
+    inherit Visitor()
+
+    let declaredAt = Dictionary<Id, int>()
+    let found = HashSet<Id>()
+    let mutable scope = 0
+
+    let declare (v: Id) =
+        if v.IsMutable then declaredAt[v] <- scope
+
+    let mutate (v: Id) =
+        if v.IsMutable && scope > 0 then
+            match declaredAt.TryGetValue v with
+            | true, d when d >= scope -> ()
+            | _ -> found.Add v |> ignore
+
+    let enter (pars: seq<Id>) =
+        scope <- scope + 1
+        pars |> Seq.iter declare
+
+    let leave () = scope <- scope - 1
+
+    member this.Found = found
+
+    override this.VisitLet(a, b, c) =
+        declare a
+        base.VisitLet(a, b, c)
+
+    override this.VisitNewVar(a, b) =
+        declare a
+        base.VisitNewVar(a, b)
+
+    override this.VisitLetRec(bs, c) =
+        bs |> List.iter (fst >> declare)
+        base.VisitLetRec(bs, c)
+
+    override this.VisitVarDeclaration(a, b) =
+        declare a
+        base.VisitVarDeclaration(a, b)
+
+    override this.VisitForIn(a, b, c) =
+        declare a
+        base.VisitForIn(a, b, c)
+
+    override this.VisitTryWith(a, b, c) =
+        b |> Option.iter declare
+        base.VisitTryWith(a, b, c)
+
+    override this.VisitVarSet(a, b) =
+        mutate a
+        base.VisitVarSet(a, b)
+
+    override this.VisitMutatingUnary(op, a) =
+        match IgnoreExprSourcePos a with
+        | Var v -> mutate v
+        | _ -> ()
+        base.VisitMutatingUnary(op, a)
+
+    override this.VisitMutatingBinary(a, op, b) =
+        match IgnoreExprSourcePos a with
+        | Var v -> mutate v
+        | _ -> ()
+        base.VisitMutatingBinary(a, op, b)
+
+    override this.VisitFunction(a, t, r, b) =
+        enter a
+        base.VisitFunction(a, t, r, b)
+        leave ()
+
+    override this.VisitFuncDeclaration(i, a, t, b, g) =
+        declare i
+        enter a
+        base.VisitFuncDeclaration(i, a, t, b, g)
+        leave ()
+
+    override this.VisitClassMethod(i, n, a, t, b, s) =
+        enter a
+        base.VisitClassMethod(i, n, a, t, b, s)
+        leave ()
+
+    override this.VisitClassConstructor(a, t, b, s) =
+        enter (List.map fst a)
+        base.VisitClassConstructor(a, t, b, s)
+        leave ()
+
+    override this.VisitClassProperty(i, n, t, v) =
+        enter []
+        base.VisitClassProperty(i, n, t, v)
+        leave ()
+
+    override this.VisitClassStatic(a) =
+        enter []
+        base.VisitClassStatic(a)
+        leave ()
+
+/// Checks that evaluating an expression cannot run a closure: it has no calls, constructors or other code.
+/// Creating a function is fine, it is not run.
+type private RunsNoCode() =
+    inherit Visitor()
+
+    let mutable ok = true
+
+    override this.VisitExpression(a) =
+        if ok then
+            match a with
+            | Undefined | Var _ | Value _ | JSThis | Base | Hole _ | Function _ -> ()
+            | VarSet _ | Sequential _ | NewTuple _ | Conditional _ | ItemGet _ | ItemSet _
+            | Binary _ | MutatingBinary _ | Unary _ | MutatingUnary _ | ExprSourcePos _
+            | FieldGet _ | FieldSet _ | Let _ | NewVar _ | Coalesce _ | Coerce _ | Cast _
+            | UnionCaseTest _ | UnionCaseGet _ | UnionCaseTag _ ->
+                base.VisitExpression(a)
+            | _ -> ok <- false
+
+    member this.Check(a) =
+        this.VisitExpression(a)
+        ok
+
+let runsNoCode expr =
+    RunsNoCode().Check(expr)
+
+/// The mutable variables of a member body that a closure inside it assigns
+let closureMutatedVars (body: Statement) =
+    let v = ClosureMutated()
+    v.VisitStatement body
+    v.Found
+
+let closureMutatedVarsExpr (body: Expression) =
+    let v = ClosureMutated()
+    v.VisitExpression body
+    v.Found
 
 type VarsNotUsed(vs : HashSet<Id>) =
     inherit Visitor()

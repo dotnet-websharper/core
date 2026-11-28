@@ -624,6 +624,24 @@ module Bug1621 =
         if found then ValueSome output else ValueNone
 
 [<JavaScript>]
+module Bug1701 =
+    // a read of n, kept before the calls of the closure assigning n
+    let readBeforeCall () =
+        let mutable n = 0
+        let f () = n <- n + 1
+        let before = n
+        f ()
+        f ()
+        before, n
+
+    let readAroundCalls () =
+        let mutable n = 0
+        let f () = n <- n + 1; 0
+        let x = n
+        let r = x + f () + f () + x
+        r, n
+
+[<JavaScript>]
 let Tests =
     TestCategory "Regression" {
 
@@ -1327,5 +1345,10 @@ let Tests =
                 }
             equal caught (Result.Ok 4 : Result<int, string>)
             equal disposed.Value 13
+        }
+
+        Test "#1701 Read of a closure-assigned mutable is not moved past a call" {
+            equal (Bug1701.readBeforeCall ()) (0, 2)
+            equal (Bug1701.readAroundCalls ()) (0, 2)
         }
     }

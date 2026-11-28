@@ -121,15 +121,15 @@ type CheckNoInvalidJSForms(comp: Compilation, isInline, name) as this =
             invalidForm "Continue outside of loop" |> ExprStatement
         else Continue a
     
-type RemoveLets() =
+type RemoveLets(closureMutated) =
     inherit Transformer()
-    
+
+    let removeLets = removeLetsWith closureMutated
+
     override this.TransformExpression (a) =
         base.TransformExpression(removeLets a)
     //override this.TransformLet(a, b, c) =
     //    base.TransformLet(a, b, c) |> removeLets
-                                
-let removeLetsTr = RemoveLets()
 
 type RuntimeCleaner(forced) =
     inherit Transformer()
@@ -140,8 +140,10 @@ type RuntimeCleaner(forced) =
 let private runtimeCleaner = RuntimeCleaner(false)
 let private runtimeCleanerForced = RuntimeCleaner(true)
 
-type Breaker(isInline) =
+type Breaker(isInline, closureMutated) =
     inherit Transformer()
+
+    let optimizer = Optimizer(closureMutated)
 
     override this.TransformStatement (a) =
 #if DEBUG
@@ -155,8 +157,6 @@ type Breaker(isInline) =
             printfn "breaker result: %s" (Debug.PrintStatement res)
 #endif
         res
-let private breaker = Breaker(false)
-let private inlineOptimizer = Breaker(true)
 
 type CollectEmptyVars() =
     inherit Visitor()
@@ -452,29 +452,31 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
             | _ -> false
         ii info.CompiledMember 
 
-    let breakExpr e = 
+    let breakExpr e =
+        let closureMutated = closureMutatedVarsExpr e
         if currentIsInline then
-            e 
-            |> removeLetsTr.TransformExpression
-            |> inlineOptimizer.TransformExpression
+            e
+            |> RemoveLets(closureMutated).TransformExpression
+            |> Breaker(true, closureMutated).TransformExpression
         else
             let isCtor =
                 match currentNode with
                 | M.ConstructorNode _ -> true
-                | _ -> false 
-            e 
-            |> removeLetsTr.TransformExpression
+                | _ -> false
+            e
+            |> RemoveLets(closureMutated).TransformExpression
             |> runtimeCleaner.TransformExpression
-            |> breaker.TransformExpression
+            |> Breaker(false, closureMutated).TransformExpression
             |> removeEmptyVarsExpr
             |> runtimeCleanerForced.TransformExpression
             //|> collectCurried isCtor
     
-    let breakStatement e = 
-        e 
-        |> removeLetsTr.TransformStatement
+    let breakStatement e =
+        let closureMutated = closureMutatedVars e
+        e
+        |> RemoveLets(closureMutated).TransformStatement
         |> runtimeCleaner.TransformStatement
-        |> breaker.TransformStatement
+        |> Breaker(false, closureMutated).TransformStatement
         |> removeEmptyVarsSt
         |> runtimeCleanerForced.TransformStatement
         //|> collectCurriedTr.TransformStatement
