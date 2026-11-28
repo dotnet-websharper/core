@@ -58,12 +58,21 @@ namespace Conformance
         static IEnumerable<int> Fib() { int a = 0, b = 1; while (true) { yield return a; (a, b) = (b, a + b); } }
         static IEnumerable<string> WithFinally(List<string> log) { try { yield return "a"; yield return "b"; } finally { log.Add("finally"); } }
         static IEnumerable<int> YieldBreak(int n) { for (int i = 0; ; i++) { if (i >= n) yield break; yield return i; } }
+        // the argument is read twice, around a call that may assign the variable passed in
+        [Inline] static string ReadAround(int x, Action f) { var before = x; f(); return $"{before},{x}"; }
+        [Inline] static int ReadTwice(int x, Func<int> f) => x + f() + x;
 
         public static List<(string, Func<string>)> Cases() => new List<(string, Func<string>)>
         {
             C("closure.loop.capture.for", () => { var fs = new List<Func<int>>(); for (int i = 0; i < 3; i++) fs.Add(() => i); return J(fs.Select(f => f())); }),
             C("closure.loop.capture.foreach", () => { var fs = new List<Func<int>>(); foreach (var i in new[] { 0, 1, 2 }) fs.Add(() => i); return J(fs.Select(f => f())); }),
             C("closure.mutation", () => { int x = 1; Action inc = () => x++; inc(); inc(); return $"{x}"; }),
+            C("closure.mutation.read.before.call", () => { int n = 0; Action f = () => n++; var before = n; f(); return $"{before},{n}"; }),
+            C("closure.mutation.local.function", () => { int n = 0; void Inc() => n++; var before = n; Inc(); return $"{before},{n}"; }),
+            C("closure.mutation.inline.arg.statements", () => { int n = 0; return ReadAround(n, () => n++); }),
+            C("closure.mutation.inline.arg.expression", () => { int n = 0; var r = ReadTwice(n, () => { n++; return 0; }); return $"{r},{n}"; }),
+            C("closure.mutation.inline.arg.earlier.closure", () => { int n = 0; Action f = () => n++; return ReadAround(n, f); }),
+            C("closure.mutation.inline.arg.earlier.func", () => { int n = 0; Func<int> f = () => { n++; return 0; }; var r = ReadTwice(n, f); return $"{r},{n}"; }),
             C("local.function.recursive", () => { int Fact(int n) => n <= 1 ? 1 : n * Fact(n - 1); return $"{Fact(10)}"; }),
             C("static.local.function", () => { static int Sq(int n) => n * n; return $"{Sq(7)}"; }),
             C("optional.named.args", () => Opt(1) + "|" + Opt(1, c: "z") + "|" + Names(last: "L")),

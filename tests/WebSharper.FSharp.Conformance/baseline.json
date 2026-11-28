@@ -1446,6 +1446,12 @@
   "closure.mutable.ref": {
     "status": "pass"
   },
+  "closure.mutable.read.before.call": {
+    "status": "pass"
+  },
+  "closure.mutable.read.twice": {
+    "status": "pass"
+  },
   "closure.loop.mutable": {
     "status": "pass"
   },

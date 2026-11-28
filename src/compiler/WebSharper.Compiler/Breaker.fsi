@@ -24,8 +24,11 @@ module WebSharper.Compiler.Breaker
 
 open WebSharper.Core.AST
 
-val removeLets : Expression -> Expression
+/// The argument is the set of mutable variables a closure assigns, from closureMutatedVars
+val removeLetsWith : System.Collections.Generic.HashSet<Id> -> Expression -> Expression
 
-val optimizer : Transformer
+type Optimizer =
+    inherit Transformer
+    new : System.Collections.Generic.HashSet<Id> -> Optimizer
 
 val BreakStatement : Statement -> Statement

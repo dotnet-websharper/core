@@ -794,6 +794,24 @@
   "closure.mutation": {
     "status": "pass"
   },
+  "closure.mutation.read.before.call": {
+    "status": "pass"
+  },
+  "closure.mutation.local.function": {
+    "status": "pass"
+  },
+  "closure.mutation.inline.arg.statements": {
+    "status": "pass"
+  },
+  "closure.mutation.inline.arg.expression": {
+    "status": "pass"
+  },
+  "closure.mutation.inline.arg.earlier.closure": {
+    "status": "pass"
+  },
+  "closure.mutation.inline.arg.earlier.func": {
+    "status": "pass"
+  },
   "local.function.recursive": {
     "status": "pass"
   },
