@@ -359,7 +359,7 @@ type WsConfig =
                 res <- { res with PreBundle = res.PreBundle || getBool k v }
             | "changetracking" ->
                 res <- { res with ChangeTracking = res.ChangeTracking || getBool k v }
-            | "remotingProvider" ->
+            | "remotingprovider" ->
                 res <- { res with RemotingProvider = Some (getString k v) }
             | "$schema" | "debug" | "release" -> ()
             | c when c.StartsWith("config-") -> ()
