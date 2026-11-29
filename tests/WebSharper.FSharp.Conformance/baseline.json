@@ -1455,6 +1455,24 @@
   "closure.loop.mutable": {
     "status": "pass"
   },
+  "exn.message.argnull": {
+    "status": "pass"
+  },
+  "exn.message.argoutofrange": {
+    "status": "pass"
+  },
+  "exn.message.int.parse": {
+    "status": "pass"
+  },
+  "exn.message.int.of.string": {
+    "status": "pass"
+  },
+  "exn.message.dictionary.key": {
+    "status": "pass"
+  },
+  "exn.message.dictionary.key.bucket": {
+    "status": "pass"
+  },
   "currying": {
     "status": "pass"
   },
