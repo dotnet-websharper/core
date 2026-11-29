@@ -107,6 +107,13 @@ module Language =
         C "closure.mutable.read.before.call" (fun () -> let mutable n = 0 in let f () = n <- n + 1 in let before = n in f (); f (); string before + "," + string n)
         C "closure.mutable.read.twice" (fun () -> let mutable n = 0 in let f () = n <- n + 1; 0 in let x = n in let r = x + f () + f () + x in string r + "," + string n)
         C "closure.loop.mutable" (fun () -> let fs = ResizeArray() in (for i in 0 .. 2 do fs.Add(fun () -> i * 10)); Ji (fs |> Seq.map (fun f -> f ())))
+        // exception texts, which the runner leaves out of an uncaught exception's result
+        C "exn.message.argnull" (fun () -> try nullArg "p" with e -> e.Message)
+        C "exn.message.argoutofrange" (fun () -> try raise (ArgumentOutOfRangeException("count", "Too far.")) with e -> e.Message)
+        C "exn.message.int.parse" (fun () -> try string (Int32.Parse "1.5") with e -> e.Message)
+        C "exn.message.int.of.string" (fun () -> try string (int "4x2") with e -> e.Message)
+        C "exn.message.dictionary.key" (fun () -> let d = Dictionary<string, int>() in try string d.["nope"] with e -> e.Message)
+        C "exn.message.dictionary.key.bucket" (fun () -> let d = Dictionary<int, int>() in d.[1] <- 1; try string d.[1 + 1024 * 1024] with e -> e.Message)
         C "currying" (fun () -> let f = curry 1 in let g = f 2 in string (g 3))
         C "composition" (fun () -> let f = ((+) 1) >> ((*) 2) in let g = ((+) 1) << ((*) 2) in string (f 3) + "," + string (g 3))
         C "pipes" (fun () -> string ((1, 2) ||> (+)) + "," + string ((1, 2, 3) |||> fun a b c -> a + b + c))

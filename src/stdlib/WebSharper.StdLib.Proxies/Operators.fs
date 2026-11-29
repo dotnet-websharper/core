@@ -323,7 +323,7 @@ let toInt (x: float) : int =
 let parseIntegral (s: string) : float =
     let t = s.Trim()
     if not (JS.Inline("/^[+-]?(\\d+|0[xX][0-9a-fA-F]+|0[oO][0-7]+|0[bB][01]+)$/.test($0)", t)) then
-        raise (System.FormatException "The input string was not in a correct format.")
+        raise (System.FormatException ("The input string '" + s + "' was not in a correct format."))
     elif t.StartsWith "-" then -(JS.Inline("Number($0)", t.Substring 1))
     elif t.StartsWith "+" then JS.Inline("Number($0)", t.Substring 1)
     else JS.Inline("Number($0)", t)
