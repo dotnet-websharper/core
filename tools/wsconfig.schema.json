@@ -25,6 +25,7 @@
         "dts": { "$ref": "#/$defs/dts" },
         "ts": { "$ref": "#/$defs/ts" },
         "stubinterfaces": { "$ref": "#/$defs/stubinterfaces" },
+        "remotingProvider": { "$ref": "#/$defs/remotingProvider" },
         "$schema": { "$ref": "#/$defs/$schema" },
         "debug": {
           "type": "object",
@@ -83,6 +84,7 @@
         "dts": { "$ref": "#/$defs/dts" },
         "ts": { "$ref": "#/$defs/ts" },
         "stubinterfaces": { "$ref": "#/$defs/stubinterfaces" },
+        "remotingProvider": { "$ref": "#/$defs/remotingProvider" },
         "$schema": { "$ref": "#/$defs/$schema" },
         "runtimeMetadata": { "$ref": "#/$defs/runtimeMetadata" },
         "debug": {
@@ -147,6 +149,7 @@
         "dts": { "$ref": "#/$defs/dts" },
         "ts": { "$ref": "#/$defs/ts" },
         "stubinterfaces": { "$ref": "#/$defs/stubinterfaces" },
+        "remotingProvider": { "$ref": "#/$defs/remotingProvider" },
         "preBundle": { "$ref": "#/$defs/preBundle" },
         "runtimeMetadata": { "$ref": "#/$defs/runtimeMetadata" },
         "debug": {
@@ -267,6 +270,7 @@
         "dts": { "$ref": "#/$defs/dts" },
         "ts": { "$ref": "#/$defs/ts" },
         "stubinterfaces": { "$ref": "#/$defs/stubinterfaces" },
+        "remotingProvider": { "$ref": "#/$defs/remotingProvider" },
         "scriptBaseUrl": { "$ref": "#/$defs/scriptBaseUrl" },
         "debug": {
           "type": "object",
@@ -333,6 +337,7 @@
         "dts": { "$ref": "#/$defs/dts" },
         "ts": { "$ref": "#/$defs/ts" },
         "stubinterfaces": { "$ref": "#/$defs/stubinterfaces" },
+        "remotingProvider": { "$ref": "#/$defs/remotingProvider" },
         "runtimeMetadata": { "$ref": "#/$defs/runtimeMetadata" },
         "debug": {
           "type": "object",
@@ -400,6 +405,7 @@
         "dts": { "$ref": "#/$defs/dts" },
         "ts": { "$ref": "#/$defs/ts" },
         "stubinterfaces": { "$ref": "#/$defs/stubinterfaces" },
+        "remotingProvider": { "$ref": "#/$defs/remotingProvider" },
         "dce": { "$ref": "#/$defs/dce" },
         "debug": {
           "type": "object",
@@ -548,6 +554,11 @@
       "type": "boolean",
       "description": "If true, all interfaces in this project have Stub behavior by default.",
       "default": false
+    },
+    "remotingProvider": {
+      "type": "string",
+      "description": "The default remoting provider for the RPC calls of this project, as \"TypeName, AssemblyName\". The same as an assembly-level RemotingProvider attribute.",
+      "examples": [ "MyNamespace.MyRemotingProvider, MyAssembly" ]
     },
     "preBundle": {
       "type": "boolean",
