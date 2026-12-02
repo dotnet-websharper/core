@@ -8,7 +8,6 @@ For building or contributing to this repository see [CONTRIBUTING.md](CONTRIBUTI
 ## Links
 
 - Legacy website: https://websharper.com/
-- Upcoming website: https://websharper.io/
 - Current documentation: https://docs.websharper.com/
 - Live try examples for WebSharper 4x: https://try.websharper.com
 - Contributing guide: [CONTRIBUTING.md](CONTRIBUTING.md)
