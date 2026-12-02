@@ -1744,6 +1744,7 @@ let transformAssemblyWith (logger: LoggerBase) (comp : Compilation) assemblyName
             | FSIFD.Entity (a, _) -> a.DeclarationLocation.FileName
             | FSIFD.MemberOrFunctionOrValue (_, _, c) -> c.Range.FileName
             | FSIFD.InitAction a -> a.Range.FileName
+            |> CodeReader.sourceFileName
         let sc =
             lazy
             let name = "$StartupCode_" + System.IO.Path.GetFileNameWithoutExtension filePath

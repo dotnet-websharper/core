@@ -134,9 +134,21 @@ let hasCompilationRepresentation (cr: CompilationRepresentationFlags) attrs =
         && obj.Equals(snd a.ConstructorArguments.[0], int cr)
     )
 
+/// Source file names as the compiler arguments give them, by full path. Set while the typed tree of an F# compilation is read:
+/// that compilation makes the names full paths, WebSharper's own type check keeps them as given.
+let sourceFileNames = System.Threading.AsyncLocal<IReadOnlyDictionary<string, string>>()
+
+let sourceFileName (fileName: string) =
+    match sourceFileNames.Value with
+    | null -> fileName
+    | names ->
+        match names.TryGetValue fileName with
+        | true, given -> given
+        | _ -> fileName
+
 let getRange (range: FSharp.Compiler.Text.Range) =
     {   
-        FileName = range.FileName
+        FileName = sourceFileName range.FileName
         Start = range.StartLine, range.StartColumn + 1
         End = range.EndLine, range.EndColumn + 1
     }
@@ -997,6 +1009,17 @@ let rec transformExpression (env: Environment) (expr: FSharpExpr) =
             let td = sr.ReadAndRegisterTypeDefinition env.Compilation (getDeclaringEntity ctor)
             let t = Generic td (typeGenerics |> List.map (sr.ReadType env.TParams))
             let args = List.map tr arguments
+            let args =
+                // the file name that F# writes into a match failure
+                match args with
+                | file :: rest when (getDeclaringEntity ctor).FullName = "Microsoft.FSharp.Core.MatchFailureException" ->
+                    let rec mapFileName e =
+                        match e with
+                        | ExprSourcePos (pos, inner) -> ExprSourcePos (pos, mapFileName inner)
+                        | Value (String name) -> Value (String (sourceFileName name))
+                        | _ -> e
+                    mapFileName file :: rest
+                | _ -> args
             let args, before =
                 match args with
                 | [ a ] when isUnit arguments.[0].Type ->
