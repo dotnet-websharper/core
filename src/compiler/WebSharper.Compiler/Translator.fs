@@ -1600,7 +1600,10 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
         | _ -> this.TransformExpression objExpr
 
     member this.UnionCtor(typ, index, name, args) =
-        let trArgs = args |> List.map this.TransformExpression
+        // the arguments are translated in the branch that uses them, once:
+        // `TransformCall` translates them itself, and translating them here as
+        // well made nested cases (`a :: b :: c :: …`) take exponential time
+        let trArgs () = args |> List.map this.TransformExpression
         let objExpr =
             match comp.TryLookupClassInfo typ.Entity with
             | Some (a, cls) ->
@@ -1621,11 +1624,12 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
                 | _ ->
                     if comp.HasGraph then
                         this.AddTypeDependency typ.Entity
+                    let trArgs = trArgs ()
                     Appl(GlobalAccess (a.Sub(name)), trArgs, Pure, Some trArgs.Length)
             | _ ->
                 Object (
                     ("$", MemberKind.Simple, Value (Int index)) ::
-                    (trArgs |> List.mapi (fun j e -> "$" + string j, MemberKind.Simple, e)) 
+                    (trArgs () |> List.mapi (fun j e -> "$" + string j, MemberKind.Simple, e)) 
                 )
         match comp.TypeTranslator.TSTypeOf (ConcreteType typ) with
         | TSType.Any -> objExpr
