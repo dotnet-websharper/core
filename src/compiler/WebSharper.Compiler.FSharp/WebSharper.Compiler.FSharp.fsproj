@@ -7,6 +7,10 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
   </PropertyGroup>
+  <!-- ForkFcsPath: an FSharp.Compiler.Service.dll that has FSharpChecker.CompileWithTypeCheckResults. Without it the compiler type checks twice, as before. -->
+  <PropertyGroup Condition="'$(ForkFcsPath)' != ''">
+    <DefineConstants>$(DefineConstants);SHARED_TYPECHECK</DefineConstants>
+  </PropertyGroup>
   <ItemGroup>
     <Compile Include="CodeReader.fs" />
     <Compile Include="SeqGenerators.fs" />
@@ -30,4 +34,10 @@
   </ItemGroup>
   <Import Project="..\..\..\msbuild\FSharp.targets" />
   <Import Project="..\..\..\.paket\Paket.Restore.targets" />
+  <Target Name="UseForkFcs" AfterTargets="ResolveAssemblyReferences" Condition="'$(ForkFcsPath)' != ''">
+    <ItemGroup>
+      <ReferencePath Remove="@(ReferencePath)" Condition="'%(Filename)' == 'FSharp.Compiler.Service'" />
+      <ReferencePath Include="$(ForkFcsPath)" />
+    </ItemGroup>
+  </Target>
 </Project>
