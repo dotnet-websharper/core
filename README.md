@@ -12,7 +12,7 @@ For building or contributing to this repository see [CONTRIBUTING.md](CONTRIBUTI
 - Live try examples for WebSharper 4x: https://try.websharper.com
 - Contributing guide: [CONTRIBUTING.md](CONTRIBUTING.md)
 - License: [LICENSE.md](LICENSE.md)
-- Support plans and Contact form: https://websharper.io/support
+- Support plans and Contact form: https://websharper.com/support
 - Twitter: https://x.com/websharper
 - Discord: https://discord.gg/cwwq3sGUrC
 
