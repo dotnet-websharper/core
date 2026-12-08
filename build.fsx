@@ -394,6 +394,31 @@ Target.create "RunFSharpConformanceRelease" <| fun _ ->
 "RunFSharpConformanceRelease"
     ==> "CI-Release"
 
+// TypeScript output: type-checks the .ts output of tests/Web.TypeScript and the .d.ts output of
+// tests/Web.TypeScript.Declarations (both built by WebSharper.sln) against tests/Web.TypeScript/baseline.json.
+// Fails when a file has more errors than in the baseline.
+Target.create "RunTypeScriptCheckRelease" <| fun _ ->
+    if Environment.environVarAsBoolOrDefault "SKIP_CORE_TESTING" false then
+        Trace.log "TypeScript output check skipped"
+    else
+
+    let node =
+        if System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform System.Runtime.InteropServices.OSPlatform.Windows then
+            @"C:\Program Files\nodejs\node.exe"
+        else
+            "node"
+    Npm.install id
+    let res = Shell.Exec(node, "check.mjs", "tests/Web.TypeScript")
+    if res <> 0 then
+        failwith "TypeScript output check failed, see tests/Web.TypeScript/README.md"
+
+"WS-BuildRelease"
+    ?=> "RunTypeScriptCheckRelease"
+    ?=> "WS-Package"
+
+"RunTypeScriptCheckRelease"
+    ==> "CI-Release"
+
 Target.create "RunSPATestsRelease" <| fun _ ->
     if Environment.environVarAsBoolOrDefault "SKIP_CORE_TESTING" false then
         Trace.log "QUnit Puppeteer testing for SPA skipped"
