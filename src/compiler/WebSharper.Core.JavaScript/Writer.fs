@@ -282,9 +282,14 @@ let rec Id (id: S.Id) =
     Conditional (Token "...") id.Rest
     ++ Word (if id.IsTypeName then id.Name else (if id.IsPrivate then "#" else "") + EscapeId id.Name)
     ++ Generics id.Generics
-    ++ Conditional (Token "?") id.Optional
+    // a default value already makes a parameter optional, TypeScript rejects `x?: T = v`
+    ++ Conditional (Token "?") (id.Optional && Option.isNone id.DefaultValue)
     ++ TypeAnnotation id.Type
     ++ Optional (fun d -> Token "=" ++ AssignmentExpression d) id.DefaultValue
+
+/// An identifier bound by a `for ... in/of` loop: no optional marker or type annotation is allowed there
+and LoopBindingId (id: S.Id) =
+    Id { id with Optional = false; Type = None; DefaultValue = None }
 
 and FuncKindPrefix (k: S.FuncKind) =
     if k.HasAsync then Word "async" else Empty
@@ -606,14 +611,14 @@ and Statement canBeEmpty statement =
         let isOf = match statement with S.ForDeclOf _ -> true | _ -> false
         Word "for"
         ++ Parens (Word keyword
-                   ++ Id id
+                   ++ LoopBindingId id
                    ++ Word (if isOf then "of" else "in")
                    ++ (if isOf then AssignmentExpression e2 else Expression e2))
         ++ Statement false body
     | S.ForVarIn (id, e1, e2, body) ->
         Word "for"
         ++ Parens (Word "var"
-                   ++ Id id
+                   ++ LoopBindingId id
                    ++ (e1 |> Optional (fun x ->
                        Token "=" ++ AssignmentExpressionNoIn x))
                    ++ Word "in"
