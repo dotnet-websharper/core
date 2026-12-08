@@ -150,6 +150,8 @@ type PackageTypeResults =
 
 let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattened (content: PackageContent) =
     let imports = Dictionary<AST.CodeResource, Dictionary<string, Id>>()
+    // modules generated for .NET types: they sit next to the importing module, not among the resources under Content/
+    let generatedModules = HashSet<AST.CodeResource>()
     let jsUsed = HashSet<string>()
     let declarations = ResizeArray<Statement>()
     let addresses = Dictionary<Address, Expression>()
@@ -418,6 +420,7 @@ let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattene
                     //    | O.JavaScript -> { m with Name = m.Name + ".js" }
                     //    | _ -> m
                     let rm = m.ToResource(ext)
+                    generatedModules.Add rm |> ignore
                     if currentScope.Contains rm then
                         match address.Address |> List.rev with
                         | [] ->
@@ -1507,9 +1510,8 @@ let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattene
                     let file = m.FileName                        
                     if asm = "" then
                         file
-                    // declaration files import the generated modules without an extension: they sit next to the
-                    // .js files, not among the resources under Content/
-                    elif output = O.TypeScriptDeclaration || file.EndsWith(".js") || file.EndsWith(".mjs") || file.EndsWith(".cjs") || file.EndsWith(".ts") || file.EndsWith(".jsx") || file.EndsWith(".tsx") then
+                    // .ts and .d.ts output name the generated modules without an extension
+                    elif output = O.TypeScriptDeclaration || generatedModules.Contains m || file.EndsWith(".js") || file.EndsWith(".mjs") || file.EndsWith(".cjs") || file.EndsWith(".ts") || file.EndsWith(".jsx") || file.EndsWith(".tsx") then
                         if isWorkerBundle then
                             if asm = asmName then
                                 "../" + file
