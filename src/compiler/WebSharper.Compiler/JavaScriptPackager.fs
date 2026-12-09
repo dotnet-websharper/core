@@ -1611,7 +1611,10 @@ let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattene
                     if asm = "" then
                         file
                     // .ts and .d.ts output name the generated modules without an extension
-                    elif output = O.TypeScriptDeclaration || generatedModules.Contains m || file.EndsWith(".js") || file.EndsWith(".mjs") || file.EndsWith(".cjs") || file.EndsWith(".ts") || file.EndsWith(".jsx") || file.EndsWith(".tsx") then
+                    // an import without extension in .ts output is a declaration file (.d.ts) of a binding,
+                    // unpacked next to the scripts
+                    elif output = O.TypeScriptDeclaration || generatedModules.Contains m
+                        || (output = O.TypeScript && System.IO.Path.GetExtension(file) = "") || file.EndsWith(".js") || file.EndsWith(".mjs") || file.EndsWith(".cjs") || file.EndsWith(".ts") || file.EndsWith(".jsx") || file.EndsWith(".tsx") then
                         if isWorkerBundle then
                             if asm = asmName then
                                 "../" + file

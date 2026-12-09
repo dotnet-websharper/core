@@ -63,7 +63,8 @@ export function DeleteEmptyFields(obj, fields) {
   return obj;
 }
 
-export function GetOptional(value) {
+// the value of an F# option field stored unwrapped: Some or None (null)
+export function GetOptional<T>(value: T | undefined): { $: 1, $0: T } | null {
   return (value === void 0) ? null : { $: 1, $0: value };
 }
 

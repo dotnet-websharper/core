@@ -205,7 +205,10 @@ type TypeTranslator(lookupType: TypeDefinition -> LookupTypeResult, ?tsTypeOfAdd
                     let className = (t.Value.FullName.Split([|'.';'+'|]) |> Array.last).Split('`') |> Array.head
                     tsTypeOfAddress { a with Address = [ className ] } 
                 | Interface i ->
-                    tsTypeOfAddress i.Address
+                    // a [<Type>] (WithTSType in WIG) names the TypeScript type
+                    match i.Type with
+                    | Some t -> t.ResolveAddress(tsTypeOfAddress)
+                    | _ -> tsTypeOfAddress i.Address
                 | _ -> TSType.Any
             mappedTypes.Add(t, res)
             res

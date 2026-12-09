@@ -8,6 +8,7 @@
     <None Include="extra.files" />
     <Compile Include="Main.fs" />
     <EmbeddedResource Include="IWIGTest.d.ts" />
+    <EmbeddedResource Include="WIGtest.d.ts" />
     <None Include="WIGtest*.js" />
     <None Include="paket.references" />
   </ItemGroup>

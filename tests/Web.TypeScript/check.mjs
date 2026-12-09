@@ -56,7 +56,8 @@ function collect(dir, dts, files = []) {
       // Source/ holds copies of the .NET sources for source maps
       if (f !== "Source" && f !== "node_modules") collect(p, dts, files);
     }
-    else if (dts ? f.endsWith(".d.ts") : f.endsWith(".ts") && !f.endsWith(".d.ts")) files.push(p);
+    // the .ts output also has the declaration files of bindings (no generated .d.ts there), with the global types
+    else if (dts ? f.endsWith(".d.ts") : f.endsWith(".ts")) files.push(p);
   }
   return files;
 }
