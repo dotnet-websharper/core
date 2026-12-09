@@ -7,8 +7,11 @@ TypeScript declarations (`.d.ts`). `check.mjs` type-checks both and compares the
 
 - `ts`: the `.ts` modules, with default compiler settings. Goal: the generated code compiles.
 - `dts`: the `.d.ts` files, with `strict`, as a TypeScript consumer of a WebSharper library would use them.
+- `consumer`: `../Web.TypeScript.Declarations/consumer/*.ts`, TypeScript code using the declarations of
+  `tests/WebSharper.Tests/TypeScriptDeclarations.fs`, with `strict`. It must have no errors: each misuse that the
+  declarations have to reject is marked with `// @ts-expect-error`.
 
-Both use TypeScript from the repository root (`npm install` there), ES2022, bundler module resolution and no
+All three use TypeScript from the repository root (`npm install` there), ES2022, bundler module resolution and no
 `skipLibCheck`.
 
 ```sh

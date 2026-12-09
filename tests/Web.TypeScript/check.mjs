@@ -23,6 +23,7 @@
 //
 //   ts   the .ts output of this project (wwwroot/Scripts/WebSharper), default compiler settings
 //   dts  the .d.ts output of ../Web.TypeScript.Declarations (same assemblies), `strict`, as a consumer would use them
+//   consumer  ../Web.TypeScript.Declarations/consumer: TypeScript using those declarations, `strict`, must have no errors
 //
 //   node check.mjs            compare; fail when a file has more errors than in the baseline, or a new file has errors
 //   node check.mjs --update   rewrite baseline.json from this run (commit it with the fix)
@@ -44,6 +45,8 @@ const ts = (await import("typescript")).default;
 const corpora = {
   ts: { root: join(here, "wwwroot", "Scripts", "WebSharper"), dts: false, strict: false },
   dts: { root: join(here, "..", "Web.TypeScript.Declarations", "wwwroot", "Scripts", "WebSharper"), dts: true, strict: true },
+  // errors in the imported declarations are counted by dts, here only the consumer code counts
+  consumer: { root: join(here, "..", "Web.TypeScript.Declarations", "consumer"), dts: false, strict: true, ownOnly: true },
 };
 
 function collect(dir, dts, files = []) {
@@ -60,7 +63,7 @@ function collect(dir, dts, files = []) {
 
 const slash = p => p.split("\\").join("/");
 
-function check(name, { root, dts, strict }) {
+function check(name, { root, dts, strict, ownOnly }) {
   if (!existsSync(root)) throw new Error(`${root} not found: build the project in Release first (see README.md)`);
   const files = collect(root, dts);
   const program = ts.createProgram(files, {
@@ -72,6 +75,7 @@ function check(name, { root, dts, strict }) {
   const errors = [];
   for (const d of ts.getPreEmitDiagnostics(program)) {
     const file = d.file ? slash(relative(root, d.file.fileName)) : "<global>";
+    if (ownOnly && file.startsWith("../")) continue;
     perFile[file] = (perFile[file] ?? 0) + 1;
     const line = d.file ? d.file.getLineAndCharacterOfPosition(d.start ?? 0).line + 1 : 0;
     errors.push(`${file}(${line}) TS${d.code}: ${ts.flattenDiagnosticMessageText(d.messageText, " ").slice(0, 300)}`);
