@@ -1148,25 +1148,26 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
                 |> List.ofSeq   
             | _ -> ta |> List.map this.TransformExpression
         let funcParams(includeTypGen) =
-            if List.isEmpty gc then [] else
-            let gcArr = Array.ofList gc
-            if includeTypGen then
-                typ.Generics @ meth.Generics
-                |> List.indexed |> List.choose (fun (i, c) ->
-                    if i >= gcArr.Length then None else //TODO make sure we always have generics
-                    match gcArr.[i].Type with
-                    | Some t -> Some t
-                    | _ -> Some (comp.TypeTranslator.TSTypeOf c)
+            // without generic parameter info, TypeScript infers the type arguments
+            if gc.Length < meth.Generics.Length then [] else
+            // type arguments matching the declaration made by JavaScriptPackager: generic parameters with
+            // a fixed type are not declared, members compiled as static take the class generics first.
+            // Passing them also types tuple arguments as tuples, not arrays.
+            let typeArgs (ps: list<M.GenericParam>) (ts: list<Type>) =
+                let psArr = Array.ofList ps
+                ts |> List.indexed |> List.choose (fun (i, t) ->
+                    if i < psArr.Length && psArr.[i].Type.IsSome then None
+                    else Some (comp.TypeTranslator.TSTypeOf t)
                 )
-            else 
-                //let cg = typ.Generics.Length
-                meth.Generics 
-                |> List.indexed |> List.choose (fun (i, c) ->
-                    if i >= gcArr.Length then None else //TODO make sure we always have generics
-                    match gcArr.[i].Type with  
-                    | Some t -> Some t
-                    | _ -> Some (comp.TypeTranslator.TSTypeOf c)
-                )
+            let methodArgs = typeArgs gc meth.Generics
+            if includeTypGen && not typ.Generics.IsEmpty then
+                let classParams =
+                    match comp.TryLookupClassInfo(typ.Entity) with
+                    | Some (_, cls) -> cls.Generics
+                    | _ -> []
+                typeArgs classParams typ.Generics @ methodArgs
+            else
+                methodArgs
         let staticCall func =
             // for methods compiled as static because of Prototype(false)
             let trThisArg = trThisObj()
@@ -1652,7 +1653,8 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
                         if f.Optional then
                             let id = Id.New(mut = false)
                             Let(id, this.TransformExpression a,
-                                Conditional(Var id, ItemGet(Var id, Value (String "$0"), Pure), Undefined))
+                                // the cast: a truthiness check does not narrow a ValueOption for TypeScript
+                                Conditional(Var id, ItemGet(Cast(TSType.Any, Var id), Value (String "$0"), Pure), Undefined))
                         else this.TransformExpression a)
                 |> List.ofSeq |> Object
             let typedObj =
@@ -1673,7 +1675,8 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
                         if g.IsOptional then
                             let id = Id.New(mut = false)
                             Let(id, this.TransformExpression a,
-                                Conditional(Var id, ItemGet(Var id, Value (String "$0"), Pure), Undefined))
+                                // the cast: a truthiness check does not narrow a ValueOption for TypeScript
+                                Conditional(Var id, ItemGet(Cast(TSType.Any, Var id), Value (String "$0"), Pure), Undefined))
                         else this.TransformExpression a)
                 |> List.ofSeq |> Object
             let optFields = 

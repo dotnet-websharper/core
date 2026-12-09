@@ -703,15 +703,25 @@ let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattene
                         | FSharpFuncType (TupleType (ts, _), r) ->
                             TSType.Lambda(ts |> List.map (tsTypeOf gsArr), tsTypeOf gsArr r)
                         | _ -> failwith "Error detupling function parameter type"
+                    // F# passes a ByRef (get and set) also where an OutRef or InRef is enough,
+                    // the union keeps such object literals from failing the excess property check
                     | OutRefArg ->
                         match p with
                         | ByRefType t ->
-                            TSType.Generic (tsTypeOfAddress TypeTranslator.OutRefAddress, [tsTypeOf gsArr t])
+                            let t = tsTypeOf gsArr t
+                            TSType.Union [
+                                TSType.Generic (tsTypeOfAddress TypeTranslator.OutRefAddress, [t])
+                                TSType.Generic (tsTypeOfAddress TypeTranslator.ByRefAddress, [t])
+                            ]
                         | _ -> failwith "Error handling out ref argument"
                     | InRefArg ->
                         match p with
                         | ByRefType t ->
-                            TSType.Generic (tsTypeOfAddress TypeTranslator.InRefAddress, [tsTypeOf gsArr t])
+                            let t = tsTypeOf gsArr t
+                            TSType.Union [
+                                TSType.Generic (tsTypeOfAddress TypeTranslator.InRefAddress, [t])
+                                TSType.Generic (tsTypeOfAddress TypeTranslator.ByRefAddress, [t])
+                            ]
                         | _ -> failwith "Error handling in ref argument"                    
                 )
 
@@ -1414,7 +1424,8 @@ let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattene
                 Block [
                     VarDeclaration(outerClassId, bTr().TransformExpression (JSRuntime.Lazy classExpr))
                     if output = O.TypeScript then
-                        Alias(outerClassId, cgen, TSType.Typeof outerClassId |> addGenerics cgen)
+                        // the value is the class, the type is its instance type, as for a class declaration
+                        Alias(outerClassId, cgen, TSType.Generic(TSType.Named [ "InstanceType" ], [ TSType.Typeof outerClassId |> addGenerics cgen ]))
                     exportWithBundleSupport true typ None currentClassAddr outerClassId (ExprStatement(Var outerClassId))              
                 ]
             if isSingleType then

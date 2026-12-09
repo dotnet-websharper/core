@@ -844,7 +844,10 @@ type TransformBaseCall(f) =
 
 let funcFromLambda(funcId, thisVar, isRec, args, body, ts) =
     if Option.isNone thisVar && not isRec then
-        VarDeclaration(funcId, Function(args, None, None, body))
+        // the type of funcId is the return type, as for a function declaration:
+        // it goes on the arrow function, the variable gets the type of the function
+        let funcId: Id = funcId
+        VarDeclaration(funcId.WithType None, Function(args, None, funcId.VarType, body))
     else
         FuncDeclaration(funcId, args, thisVar, body, ts)
         

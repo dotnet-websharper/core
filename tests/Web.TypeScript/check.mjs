@@ -77,8 +77,9 @@ function check(name, { root, dts, strict, ownOnly }) {
     const file = d.file ? slash(relative(root, d.file.fileName)) : "<global>";
     if (ownOnly && file.startsWith("../")) continue;
     perFile[file] = (perFile[file] ?? 0) + 1;
-    const line = d.file ? d.file.getLineAndCharacterOfPosition(d.start ?? 0).line + 1 : 0;
-    errors.push(`${file}(${line}) TS${d.code}: ${ts.flattenDiagnosticMessageText(d.messageText, " ").slice(0, 300)}`);
+    // the column helps on the long lines of generated code
+    const pos = d.file ? d.file.getLineAndCharacterOfPosition(d.start ?? 0) : { line: -1, character: -1 };
+    errors.push(`${file}(${pos.line + 1},${pos.character + 1}) TS${d.code}: ${ts.flattenDiagnosticMessageText(d.messageText, " ").slice(0, 300)}`);
   }
   const total = errors.length;
   console.log(`${name}: ${files.length} files, ${total} errors in ${Object.keys(perFile).length} files (strict: ${strict})`);

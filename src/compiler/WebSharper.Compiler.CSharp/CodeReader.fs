@@ -2979,7 +2979,7 @@ type RoslynTransformer(env: Environment) =
                 let op = if meth.Entity.Value.MethodName = "op_Increment" then BinaryOperator.``+`` else BinaryOperator.``-``
                 id, id, (fun value ->
                     Appl(Global [ "String"; "fromCharCode" ],
-                        [ Binary(Appl(ItemGet(value, Value (String "charCodeAt"), Pure), [], Pure, None), op, Value (Int 1)) ], Pure, Some 1))
+                        [ Binary(Appl(ItemGet(value, Value (String "charCodeAt"), Pure), [ Value (Int 0) ], Pure, None), op, Value (Int 1)) ], Pure, Some 1))
             elif symbol.IsImplicitlyDeclared && not (numericTypes.Contains opTyp.Entity.Value.FullName) && opT.TypeKind <> TypeKind.Enum then
                 // synthetic method, try to find conversions
                 let realOpType =
