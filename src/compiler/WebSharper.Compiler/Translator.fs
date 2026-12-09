@@ -1808,7 +1808,15 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
             | M.NormalFSharpUnionCase fields -> 
                 match fields |> List.tryFindIndex (fun f -> f.Name = field) with
                 | Some i ->
-                    let getField = this.TransformExpression expr |> getItem ("$" + string i)
+                    let obj = this.TransformExpression expr
+                    // the case is known here, but TypeScript does not narrow the union value,
+                    // so the field is read through `any`, and the result is cast to the field type
+                    let obj =
+                        if u.Cases.Length < 2 then obj else
+                        match obj with
+                        | Cast (_, e) -> Cast (TSType.Any, e)
+                        | _ -> Cast (TSType.Any, obj)
+                    let getField = obj |> getItem ("$" + string i)
                     let fieldTyp = fields.[i].UnionFieldType.SubstituteGenerics(Array.ofSeq typ.Generics)                    
                     match comp.TypeTranslator.TSTypeOf fieldTyp with
                     | TSType.Any -> getField
