@@ -446,6 +446,12 @@ let rec transformExpr (env: Environment) (expr: Expression) : J.Expression =
         let args = getUsedArgs ids b innerEnv |> withDefaults innerEnv ids defaults
         CollectVariables(innerEnv).VisitStatement(b)
         let body = b |> transformStatement innerEnv |> flattenFuncBody
+        let body =
+            match body, IgnoreStatementSourcePos b with
+            | [], Return IgnoreSourcePos.Undefined when env.Output = O.TypeScript ->
+                // `() => { }` would be typed as returning void, where a value is expected
+                [ J.Return (Some undef) ]
+            | _ -> body
         //let useStrict =
         //    if env.OuterScope then
         //        [ J.Ignore (J.Constant (J.String "use strict")) ]
@@ -979,7 +985,10 @@ and withDefaults env (ids: Id list) (defaults: Dictionary<Id, Expression>) (args
     List.zip (List.take args.Length ids) args
     |> List.map (fun (i, a) ->
         match defaults.TryGetValue i with
-        | true, d when a.Name = (transformId env i).Name -> a.WithDefault(transformExpr env d)
+        | true, d when a.Name = (transformId env i).Name ->
+            // an unused parameter is optional in TypeScript, a default value makes it optional already
+            let a = if env.Output = O.TypeScript then { a with Optional = false } else a
+            a.WithDefault(transformExpr env d)
         | _ -> a
     )
 
@@ -989,6 +998,15 @@ and getUsedArgs (args: Id list) b env =
     let unusedArgs = CollectUnusedVars(args).GetSt(b)
     let argNum =
         args |> Seq.mapi (fun i a -> if unusedArgs.Contains a then 0 else i + 1) |> Seq.max
+    if env.Output = O.TypeScript then
+        // TypeScript checks argument counts against the declared parameters: keep the unused ones,
+        // the trailing ones optional and untyped (callers may leave them out, their type may not be in scope)
+        args |> List.mapi (fun i a ->
+            if i < argNum then defineIdTyped env a else
+            let j = defineId env a
+            if j.Rest then j else { j with Optional = true }
+        )
+    else
     args |> List.take argNum |> List.map (fun a -> 
         if unusedArgs.Contains a then 
             defineIdTyped env (Id.New())

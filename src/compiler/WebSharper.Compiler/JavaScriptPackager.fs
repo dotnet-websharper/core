@@ -555,7 +555,11 @@ let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattene
                 | [] -> { a with Address = [ "default" ] }
                 | _ -> a
             match getOrImportAddress false a with 
-            | Var v -> TSType.Imported (v, [])
+            | Var v ->
+                // the class being packaged is referred to by its local id, its type by its name
+                match classIdToOuter.Value.TryGetValue(v) with
+                | true, c -> TSType.Imported (c, [])
+                | _ -> TSType.Imported (v, [])
             | GlobalAccess ({ Module = ImportedModule v; Address = ia }) -> TSType.Imported (v, ia)
             | _ -> TSType.Named a.Address
         )

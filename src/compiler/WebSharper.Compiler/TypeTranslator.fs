@@ -146,6 +146,17 @@ let OptionalFieldMember (name: string) (t: Type) (tsTypeOf: Type -> TSType) =
     | _ ->
         name, MemberKind.Simple, tsTypeOf t
 
+/// A class with no prototype and only inlined members has no declaration in its module: it is represented by
+/// other JavaScript values (as a proxy of a .NET type often is), its TypeScript type is unknown without a [<Type>].
+let HasNoDeclaration (a: Address) (ct: CustomTypeInfo) (c: ClassInfo) =
+    let isInline (f: CompiledMember) = match f with Inline _ | Macro _ -> true | _ -> false
+    match a.Module, ct with
+    | DotNetType _, NotCustomType ->
+        not c.HasWSPrototype && Option.isNone c.Type && Option.isNone c.StaticConstructor && c.Fields.Count = 0
+        && c.Methods.Values |> Seq.forall (fun m -> isInline m.CompiledForm)
+        && c.Constructors.Values |> Seq.forall (fun m -> isInline m.CompiledForm)
+    | _ -> false
+
 let ByRefAddress =Address.TypeDefaultExport { Assembly = "WebSharper.StdLib"; TypeName = "WebSharper.ByRef`1" }
 let InRefAddress = Address.TypeDefaultExport { Assembly = "WebSharper.StdLib"; TypeName = "WebSharper.InRef`1" }
 let OutRefAddress = Address.TypeDefaultExport { Assembly = "WebSharper.StdLib"; TypeName = "WebSharper.OutRef`1" }
@@ -188,6 +199,8 @@ type TypeTranslator(lookupType: TypeDefinition -> LookupTypeResult, ?tsTypeOfAdd
                 | Class (_, EnumInfo t, _) ->
                     // enums are their underlying number type in JavaScript, they have no module of their own
                     this.TSTypeOfDef t
+                | Class (a, ct, Some c) when HasNoDeclaration a ct c ->
+                    TSType.Any
                 | Class (a, _, Some c) ->
                     match c.Type with
                     | Some t -> t.ResolveAddress(tsTypeOfAddress)
