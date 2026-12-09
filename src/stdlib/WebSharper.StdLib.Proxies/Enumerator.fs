@@ -99,7 +99,7 @@ let Get (x: seq<'T>) : IE<'T> =
     elif JS.TypeOf x = JS.String then
         StringEnumerator (As x)
     else
-        x.GetEnumerator()
+        (As<seq<'T>> x).GetEnumerator()
 
 [<JavaScript(JavaScriptOptions.NoDefaultInterfaceImplementation)>]
 let Get0 (x: System.Collections.IEnumerable) : System.Collections.IEnumerator =
@@ -108,14 +108,14 @@ let Get0 (x: System.Collections.IEnumerable) : System.Collections.IEnumerator =
     elif JS.TypeOf x = JS.String then
         As (StringEnumerator (As x))
     elif JS.In "GetEnumerator0" x then
-        x.GetEnumerator()
+        (As<System.Collections.IEnumerable> x).GetEnumerator()
     else
         (As<seq<obj>> x).GetEnumerator()
 
 [<JavaScript(JavaScriptOptions.NoDefaultInterfaceImplementation)>]
 let Reset (x: System.Collections.IEnumerator) =
     if JS.In "Reset" x then
-        x.Reset()
+        (As<System.Collections.IEnumerator> x).Reset()
     else
         failwith "IEnumerator.Reset not supported"
 
@@ -124,14 +124,14 @@ let Count (x: System.Collections.Generic.ICollection<'T>) =
     if x :? System.Array then
         (As<obj[]> x).Length
     else 
-        x.Count
+        (As<System.Collections.Generic.ICollection<'T>> x).Count
 
 [<JavaScript(JavaScriptOptions.NoDefaultInterfaceImplementation)>]
 let Count0 (x: System.Collections.ICollection) = 
     if x :? System.Array then
         (As<obj[]> x).Length
     elif JS.In "Count0" x then
-        x.Count
+        (As<System.Collections.ICollection> x).Count
     else 
         (As<System.Collections.Generic.ICollection<obj>> x).Count
 
@@ -145,14 +145,14 @@ let CopyTo (x: System.Collections.Generic.ICollection<'T>) (array: 'T[]) (index:
     if x :? System.Array then
         ArrayCopyTo (As<System.Array> x) array index
     else
-        x.CopyTo(array, index)
+        (As<System.Collections.Generic.ICollection<'T>> x).CopyTo(array, index)
 
 [<JavaScript(JavaScriptOptions.NoDefaultInterfaceImplementation)>]
 let CopyTo0 (x: System.Collections.ICollection) (array: System.Array) (index: int) =
     if x :? System.Array then
         ArrayCopyTo (As<System.Array> x) array index
     elif JS.In "CopyTo0" x then
-        x.CopyTo(array, index)
+        (As<System.Collections.ICollection> x).CopyTo(array, index)
     else
         (As<System.Collections.Generic.ICollection<obj>> x).CopyTo(As<obj[]> array, index)
 
@@ -167,7 +167,7 @@ let IsReadOnly (x: System.Collections.Generic.ICollection<'T>) =
     if x :? System.Array then
         not (IsResizable x)
     else 
-        x.IsReadOnly
+        (As<System.Collections.Generic.ICollection<'T>> x).IsReadOnly
 
 [<JavaScript>]
 let FailReadOnly() =
@@ -182,7 +182,7 @@ let Add (x: System.Collections.Generic.ICollection<'T>) (item: 'T) =
             FailReadOnly()
     else
         if (JS.In "Add" x) then
-            x.Add(item)
+            (As<System.Collections.Generic.ICollection<'T>> x).Add(item)
         else
             FailReadOnly()
 
@@ -195,7 +195,7 @@ let Clear (x: System.Collections.Generic.ICollection<'T>) =
             FailReadOnly()
     else
         if (JS.In "Clear" x) then
-            x.Clear()
+            (As<System.Collections.Generic.ICollection<'T>> x).Clear()
         else
             FailReadOnly()
 
@@ -204,7 +204,7 @@ let Contains (x: System.Collections.Generic.ICollection<'T>) (item: 'T) =
     if x :? System.Array then
         Array.contains (As<int> item) (As<int[]> x) // using int so that 'T is not constrained, it's erased anyways
     else
-        x.Contains(item)
+        (As<System.Collections.Generic.ICollection<'T>> x).Contains(item)
 
 [<JavaScript(JavaScriptOptions.NoDefaultInterfaceImplementation)>]
 let Remove (x: System.Collections.Generic.ICollection<'T>) (item: 'T) =
@@ -217,7 +217,7 @@ let Remove (x: System.Collections.Generic.ICollection<'T>) (item: 'T) =
             FailReadOnly()
     else
         if (JS.In "Remove" x) then
-            x.Remove(item)
+            (As<System.Collections.Generic.ICollection<'T>> x).Remove(item)
         else
             FailReadOnly()
 
@@ -226,7 +226,7 @@ let IsFixedSize (x: System.Collections.IList) =
     if x :? System.Array then
         not (IsResizable x)
     else 
-        x.IsReadOnly
+        (As<System.Collections.IList> x).IsReadOnly
 
 [<JavaScript(JavaScriptOptions.NoDefaultInterfaceImplementation)>]
 let LIsReadOnly (x: System.Collections.IList) = 
@@ -236,14 +236,14 @@ let LIsReadOnly (x: System.Collections.IList) =
         else 
             false
     else 
-        x.IsReadOnly
+        (As<System.Collections.IList> x).IsReadOnly
 
 [<JavaScript(JavaScriptOptions.NoDefaultInterfaceImplementation)>]
 let LItem0Get (x: System.Collections.IList) (index: int) = 
     if x :? System.Array then
         (As<obj[]> x)[index]
     else 
-        x[index]
+        (As<System.Collections.IList> x)[index]
 
 [<JavaScript(JavaScriptOptions.NoDefaultInterfaceImplementation)>]
 let LItem0Set (x: System.Collections.IList) (index: int) (value: obj) = 
@@ -253,7 +253,7 @@ let LItem0Set (x: System.Collections.IList) (index: int) (value: obj) =
         else
             (As<obj[]> x)[index] <- value
     else 
-        x[index] <- value    
+        (As<System.Collections.IList> x)[index] <- value    
 
 [<JavaScript(JavaScriptOptions.NoDefaultInterfaceImplementation)>]
 let LAdd (x: System.Collections.IList) (item: obj) : int = 
@@ -264,7 +264,7 @@ let LAdd (x: System.Collections.IList) (item: obj) : int =
         else
             FailReadOnly()
     else 
-        x.Add(item)
+        (As<System.Collections.IList> x).Add(item)
 
 [<JavaScript(JavaScriptOptions.NoDefaultInterfaceImplementation)>]
 let LClear (x: System.Collections.IList) = 
@@ -277,21 +277,21 @@ let LClear (x: System.Collections.IList) =
             for i = 0 to (As<obj[]> x).Length - 1 do
                 (As<obj[]> x)[i] <- null
     else 
-        x.Clear()
+        (As<System.Collections.IList> x).Clear()
 
 [<JavaScript(JavaScriptOptions.NoDefaultInterfaceImplementation)>]
 let LContains (x: System.Collections.IList) (item: obj) = 
     if x :? System.Array then
         Array.contains (As<int> item) (As<int[]> x) // using int so that 'T is not constrained, it's erased anyways
     else 
-        x.Contains(item)
+        (As<System.Collections.IList> x).Contains(item)
 
 [<JavaScript(JavaScriptOptions.NoDefaultInterfaceImplementation)>]
 let LIndexOf0 (x: System.Collections.IList) (item: obj) = 
     if x :? System.Array then
         System.Array.IndexOf (As<obj[]> x, item)
     else 
-        x.IndexOf(item)
+        (As<System.Collections.IList> x).IndexOf(item)
 
 [<JavaScript(JavaScriptOptions.NoDefaultInterfaceImplementation)>]
 let LInsert0 (x: System.Collections.IList) (index: int) (value: obj) = 
@@ -301,7 +301,7 @@ let LInsert0 (x: System.Collections.IList) (index: int) (value: obj) =
         else
             FailReadOnly()
     else 
-        x.Insert(index, value)
+        (As<System.Collections.IList> x).Insert(index, value)
 
 [<JavaScript(JavaScriptOptions.NoDefaultInterfaceImplementation)>]
 let LRemove0 (x: System.Collections.IList) (item: obj) = 
@@ -313,7 +313,7 @@ let LRemove0 (x: System.Collections.IList) (item: obj) =
         else
             FailReadOnly()
     else 
-        x.Remove(item)
+        (As<System.Collections.IList> x).Remove(item)
 
 [<JavaScript(JavaScriptOptions.NoDefaultInterfaceImplementation)>]
 let LRemoveAt0 (x: System.Collections.IList) (index: int) = 
@@ -323,14 +323,14 @@ let LRemoveAt0 (x: System.Collections.IList) (index: int) =
         else
             FailReadOnly()
     else 
-        x.RemoveAt(index)
+        (As<System.Collections.IList> x).RemoveAt(index)
 
 [<JavaScript(JavaScriptOptions.NoDefaultInterfaceImplementation)>]
 let LItemGet (x: System.Collections.Generic.IList<'T>) (index: int) = 
     if x :? System.Array then
         As<'T> ((As<obj[]> x)[index])
     else 
-        x[index] 
+        (As<System.Collections.Generic.IList<'T>> x)[index] 
 
 [<JavaScript(JavaScriptOptions.NoDefaultInterfaceImplementation)>]
 let LItemSet (x: System.Collections.Generic.IList<'T>) (index: int) (value: 'T) = 
@@ -340,14 +340,14 @@ let LItemSet (x: System.Collections.Generic.IList<'T>) (index: int) (value: 'T) 
         else
             (As<obj[]> x)[index] <- box value
     else 
-        x[index] <- value    
+        (As<System.Collections.Generic.IList<'T>> x)[index] <- value    
 
 [<JavaScript(JavaScriptOptions.NoDefaultInterfaceImplementation)>]
 let LIndexOf (x: System.Collections.Generic.IList<'T>) (item: 'T) = 
     if x :? System.Array then
         System.Array.IndexOf (As<obj[]> x, item)
     else 
-        x.IndexOf(item)
+        (As<System.Collections.Generic.IList<'T>> x).IndexOf(item)
 
 [<JavaScript(JavaScriptOptions.NoDefaultInterfaceImplementation)>]
 let LInsert (x: System.Collections.Generic.IList<'T>) (index: int) (value: 'T) = 
@@ -357,7 +357,7 @@ let LInsert (x: System.Collections.Generic.IList<'T>) (index: int) (value: 'T) =
         else
             FailReadOnly()
     else 
-        x.Insert(index, value)
+        (As<System.Collections.Generic.IList<'T>> x).Insert(index, value)
 
 [<JavaScript(JavaScriptOptions.NoDefaultInterfaceImplementation)>]
 let LRemoveAt (x: System.Collections.Generic.IList<'T>) (index: int) = 
@@ -367,4 +367,4 @@ let LRemoveAt (x: System.Collections.Generic.IList<'T>) (index: int) =
         else
             FailReadOnly()
     else 
-        x.RemoveAt(index)
+        (As<System.Collections.Generic.IList<'T>> x).RemoveAt(index)

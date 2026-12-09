@@ -625,6 +625,21 @@ let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattene
                 else 
                     base.TransformCast(resModule a, b)
 
+            override this.TransformNewTuple(a, t) =
+                let res = base.TransformNewTuple(a, t)
+                // an array literal is inferred as an array, not a tuple, where no type is expected
+                let rec isClosed (t: Type) =
+                    match t with
+                    | ConcreteType c -> c.Generics |> List.forall isClosed
+                    | ArrayType (t, _) | ByRefType t -> isClosed t
+                    | TupleType (ts, _) -> ts |> List.forall isClosed
+                    | FSharpFuncType (a, r) -> isClosed a && isClosed r
+                    | VoidType | TSType _ -> true
+                    | TypeParameter _ | StaticTypeParameter _ | LocalTypeParameter _ -> false
+                if output = O.TypeScript && not (List.isEmpty t) && List.length t = List.length a && t |> List.forall isClosed then
+                    Cast(resModule (tsTypeOf gsArr (TupleType (t, false))), res)
+                else res
+
             override this.TransformFuncDeclaration(a, b, c, d, e) =
                 if output = O.JavaScript then 
                     base.TransformFuncDeclaration(a, b, c, d, e) 

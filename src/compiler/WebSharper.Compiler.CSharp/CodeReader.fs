@@ -930,9 +930,9 @@ type RoslynTransformer(env: Environment) =
             match o with
             | Some o ->
                 let ov = Id.New ()
-                Let (ov, o, MakeRef (FieldGet(Some (Var ov), t, f)) (fun value -> FieldSet(Some (Var ov), t, f, value)) (Some (ConcreteType t)))     
+                Let (ov, o, MakeRef (FieldGet(Some (Var ov), t, f)) (fun value -> FieldSet(Some (Var ov), t, f, value)) None)     
             | _ ->
-                MakeRef e (fun value -> FieldSet(None, t, f, value)) (Some (ConcreteType t)) 
+                MakeRef e (fun value -> FieldSet(None, t, f, value)) None 
         | Application(ItemGet (r, Value (String "get"), _), [], _) ->
             r
         | Call (thisOpt, typ, getter, args) ->
@@ -995,7 +995,9 @@ type RoslynTransformer(env: Environment) =
             Call(thisOpt, typ, meth, args)
 
     let trLocalId (s: ILocalSymbol) = 
-        Id.New(s.Name, not s.IsConst, typ = sr.ReadType(s.Type))
+        let t = sr.ReadType(s.Type)
+        // a ref local holds a reference object
+        Id.New(s.Name, not s.IsConst, typ = (if s.IsRef then ByRefType t else t))
 
     let tryGetImplicitConversionMethod (fromType: ITypeSymbol) (toType: ITypeSymbol) =
         let conversion = env.SemanticModel.Compilation.ClassifyConversion(fromType, toType)
