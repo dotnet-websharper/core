@@ -904,7 +904,7 @@ type RoslynTransformer(env: Environment) =
         | Var v ->
             MakeRef e (fun value -> VarSet(v, value)) v.VarType
         | NewVar (v, Undefined) -> // out var
-            Sequential [ e; MakeRef e (fun value -> VarSet(v, value)) v.VarType ]
+            Sequential [ e; MakeRef (Var v) (fun value -> VarSet(v, value)) v.VarType ]
         | Undefined -> // out _ (discard): a reference that drops what is written to it
             MakeRef e (fun value -> Void value) None
         | ItemGet(o, i, _) ->
