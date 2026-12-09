@@ -291,6 +291,12 @@ x: Equal(a, 1);
             x = 1;
         }
 
+        public void OutSetThenRead(out int x)
+        {
+            x = 5;
+            x = x + 1;
+        }
+
         public ref readonly int InRefOut(in int x)
         {
             return ref x;
@@ -317,6 +323,8 @@ x: Equal(a, 1);
             Equal(y, 1);
             OutOne(out int z);
             Equal(z, 1);
+            OutSetThenRead(out var w);
+            Equal(w, 6, "out var read back in the callee");
             var a = new[] { 2 };
             Increment(ref a[0]);
             Equal(a[0], 3);
@@ -894,8 +902,8 @@ x: Equal(a, 1);
         [Test("Caller info attributes")]
         public void CallerInfoTest()
         {
-            Equal(CallerInfo(), "CallerInfoTest:897:T");
-            Equal(CallerInfo("x"), "x:898:T");
+            Equal(CallerInfo(), "CallerInfoTest:905:T");
+            Equal(CallerInfo("x"), "x:906:T");
             Equal(new CallerInfoObject().Member, "CallerInfoTest");
             Equal(new CallerInfoDerived().Member, ".ctor");
         }
