@@ -77,6 +77,11 @@ type Environment =
     /// Declaration kind for a variable declared with a value
     member this.DeclKind(id: Id) =
         if id.IsMutable && this.Reassigned.Contains id then J.LetDecl else J.ConstDecl
+
+    /// Declaration kind for a variable declared without a value: assigned later in code,
+    /// but a `.d.ts` only declares the exported value (for example a nullary union case)
+    member this.UndefinedDeclKind =
+        if this.Output = O.TypeScriptDeclaration then J.ConstDecl else J.LetDecl
         
 let undef = J.Unary(J.UnaryOperator.``void``, J.Constant (J.Literal.Number "0"))
 
@@ -163,8 +168,10 @@ let defineId (env: Environment) (id: Id) =
         match id.TSType with
         | Some tt -> registerTSType env tt
         | _ -> ()
-    let opt = env.Output <> O.JavaScript && id.IsOptional 
-    J.Id.New(name, opt = opt, rest = id.IsRest)
+    let opt = env.Output <> O.JavaScript && id.IsOptional
+    // a TypeScript `this` parameter, written as is (not escaped as a keyword)
+    let isThisParam = id.HasStrongName && name = "this"
+    J.Id.New(name, opt = opt, rest = id.IsRest, typn = isThisParam)
 
 let defineImportedId (env: Environment) (id: Id) =
     let iname = id.Name.Value
@@ -671,7 +678,7 @@ and transformStatement (env: Environment) (statement: Statement) : J.Statement =
                 match undefined with
                 | [] -> ()
                 | xs ->
-                    yield J.Vars(xs |> List.map (fun (id, _) -> transformIdTyped env id, None), J.LetDecl)
+                    yield J.Vars(xs |> List.map (fun (id, _) -> transformIdTyped env id, None), env.UndefinedDeclKind)
                 for id, e in withValues do
                     yield J.Vars([transformIdTyped env id, Some (trE e)], env.DeclKind id)
             ]
@@ -761,7 +768,7 @@ and transformStatement (env: Environment) (statement: Statement) : J.Statement =
     | VarDeclaration (id, e) ->
         match e with
         | IgnoreSourcePos.Undefined -> 
-            J.Vars([transformIdTyped env id, None], J.LetDecl)
+            J.Vars([transformIdTyped env id, None], env.UndefinedDeclKind)
             //J.Empty 
         //| IgnoreSourcePos.Application(Var importId, args, { Purity = NonPure; KnownLength = Some 0 }) when importId = Id.Import() ->
         //    match args with
@@ -1038,6 +1045,12 @@ and transformMember (env: Environment) (mem: Statement) : J.Member =
                 p |> List.map (defineId innerEnv)
                 , t
         let args = args |> withDefaults innerEnv p defaults
+        let args =
+            match t with
+            | TSType.Function (Some thisT, _, _, _) when env.Output = O.TypeScriptDeclaration ->
+                // a member reading `this` that is called on a value of another type
+                (J.Id.New("this", typn = true) |> withType env thisT) :: args
+            | _ -> args
         let tr =
             match s.Kind with
             | MemberKind.Setter -> TSType.Any
