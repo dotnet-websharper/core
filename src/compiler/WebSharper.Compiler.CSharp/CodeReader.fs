@@ -175,6 +175,16 @@ let rec getTypedConstantValue (c: TypedConstant) =
         c.Values |> Seq.map getTypedConstantValue |> Array.ofSeq |> box
     | _ -> c.Value 
 
+/// Signature of an anonymous delegate type, with the default values of the parameters
+let anonymousDelegateFormat =
+    SymbolDisplayFormat(
+        typeQualificationStyle = SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces,
+        genericsOptions = SymbolDisplayGenericsOptions.IncludeTypeParameters,
+        memberOptions = (SymbolDisplayMemberOptions.IncludeParameters ||| SymbolDisplayMemberOptions.IncludeType ||| SymbolDisplayMemberOptions.IncludeRef),
+        parameterOptions = (SymbolDisplayParameterOptions.IncludeType ||| SymbolDisplayParameterOptions.IncludeName ||| SymbolDisplayParameterOptions.IncludeDefaultValue ||| SymbolDisplayParameterOptions.IncludeParamsRefOut),
+        miscellaneousOptions = SymbolDisplayMiscellaneousOptions.UseSpecialTypes
+    )
+
 let numericTypes =
     HashSet [
         "System.Byte" 
@@ -346,7 +356,12 @@ type SymbolReader(comp : WebSharper.Compiler.Compilation) as self =
         let res =
             Hashed {
                 Assembly = comp.FindProxiedAssembly(getContainingAssemblyName x)
-                FullName = getTypeFullName x
+                FullName =
+                    if x.IsAnonymousType && x.TypeKind = TypeKind.Delegate then
+                        // anonymous delegates (lambdas with default values or params) all have an empty name,
+                        // their signature tells them apart
+                        "<>f__AnonymousDelegate" + x.DelegateInvokeMethod.ToDisplayString(anonymousDelegateFormat)
+                    else getTypeFullName x
             }
 
         this.RegisterCustomType res x
@@ -904,7 +919,7 @@ type RoslynTransformer(env: Environment) =
         | Var v ->
             MakeRef e (fun value -> VarSet(v, value)) v.VarType
         | NewVar (v, Undefined) -> // out var
-            Sequential [ e; MakeRef e (fun value -> VarSet(v, value)) v.VarType ]
+            Sequential [ e; MakeRef (Var v) (fun value -> VarSet(v, value)) v.VarType ]
         | Undefined -> // out _ (discard): a reference that drops what is written to it
             MakeRef e (fun value -> Void value) None
         | ItemGet(o, i, _) ->
@@ -915,9 +930,9 @@ type RoslynTransformer(env: Environment) =
             match o with
             | Some o ->
                 let ov = Id.New ()
-                Let (ov, o, MakeRef (FieldGet(Some (Var ov), t, f)) (fun value -> FieldSet(Some (Var ov), t, f, value)) (Some (ConcreteType t)))     
+                Let (ov, o, MakeRef (FieldGet(Some (Var ov), t, f)) (fun value -> FieldSet(Some (Var ov), t, f, value)) None)     
             | _ ->
-                MakeRef e (fun value -> FieldSet(None, t, f, value)) (Some (ConcreteType t)) 
+                MakeRef e (fun value -> FieldSet(None, t, f, value)) None 
         | Application(ItemGet (r, Value (String "get"), _), [], _) ->
             r
         | Call (thisOpt, typ, getter, args) ->
@@ -980,7 +995,9 @@ type RoslynTransformer(env: Environment) =
             Call(thisOpt, typ, meth, args)
 
     let trLocalId (s: ILocalSymbol) = 
-        Id.New(s.Name, not s.IsConst, typ = sr.ReadType(s.Type))
+        let t = sr.ReadType(s.Type)
+        // a ref local holds a reference object
+        Id.New(s.Name, not s.IsConst, typ = (if s.IsRef then ByRefType t else t))
 
     let tryGetImplicitConversionMethod (fromType: ITypeSymbol) (toType: ITypeSymbol) =
         let conversion = env.SemanticModel.Compilation.ClassifyConversion(fromType, toType)
@@ -2979,7 +2996,7 @@ type RoslynTransformer(env: Environment) =
                 let op = if meth.Entity.Value.MethodName = "op_Increment" then BinaryOperator.``+`` else BinaryOperator.``-``
                 id, id, (fun value ->
                     Appl(Global [ "String"; "fromCharCode" ],
-                        [ Binary(Appl(ItemGet(value, Value (String "charCodeAt"), Pure), [], Pure, None), op, Value (Int 1)) ], Pure, Some 1))
+                        [ Binary(Appl(ItemGet(value, Value (String "charCodeAt"), Pure), [ Value (Int 0) ], Pure, None), op, Value (Int 1)) ], Pure, Some 1))
             elif symbol.IsImplicitlyDeclared && not (numericTypes.Contains opTyp.Entity.Value.FullName) && opT.TypeKind <> TypeKind.Enum then
                 // synthetic method, try to find conversions
                 let realOpType =

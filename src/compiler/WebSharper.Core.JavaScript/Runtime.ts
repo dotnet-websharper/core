@@ -1,4 +1,5 @@
-export function Create<T extends object, U>(ctor: { prototype: T }, copyFrom: U) : T & U {
+// const U: union case tags stay literal types ($: 1), so the result is assignable to the case
+export function Create<T extends object, const U>(ctor: { prototype: T }, copyFrom: U) : T & U {
   return Object.assign(Object.create(ctor.prototype), copyFrom);
 }
 
@@ -62,7 +63,8 @@ export function DeleteEmptyFields(obj, fields) {
   return obj;
 }
 
-export function GetOptional(value) {
+// the value of an F# option field stored unwrapped: Some or None (null)
+export function GetOptional<T>(value: T | undefined): { $: 1, $0: T } | null {
   return (value === void 0) ? null : { $: 1, $0: value };
 }
 

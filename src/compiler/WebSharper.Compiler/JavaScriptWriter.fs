@@ -77,6 +77,11 @@ type Environment =
     /// Declaration kind for a variable declared with a value
     member this.DeclKind(id: Id) =
         if id.IsMutable && this.Reassigned.Contains id then J.LetDecl else J.ConstDecl
+
+    /// Declaration kind for a variable declared without a value: assigned later in code,
+    /// but a `.d.ts` only declares the exported value (for example a nullary union case)
+    member this.UndefinedDeclKind =
+        if this.Output = O.TypeScriptDeclaration then J.ConstDecl else J.LetDecl
         
 let undef = J.Unary(J.UnaryOperator.``void``, J.Constant (J.Literal.Number "0"))
 
@@ -163,8 +168,10 @@ let defineId (env: Environment) (id: Id) =
         match id.TSType with
         | Some tt -> registerTSType env tt
         | _ -> ()
-    let opt = env.Output <> O.JavaScript && id.IsOptional 
-    J.Id.New(name, opt = opt, rest = id.IsRest)
+    let opt = env.Output <> O.JavaScript && id.IsOptional
+    // a TypeScript `this` parameter, written as is (not escaped as a keyword)
+    let isThisParam = id.HasStrongName && name = "this"
+    J.Id.New(name, opt = opt, rest = id.IsRest, typn = isThisParam)
 
 let defineImportedId (env: Environment) (id: Id) =
     let iname = id.Name.Value
@@ -439,6 +446,12 @@ let rec transformExpr (env: Environment) (expr: Expression) : J.Expression =
         let args = getUsedArgs ids b innerEnv |> withDefaults innerEnv ids defaults
         CollectVariables(innerEnv).VisitStatement(b)
         let body = b |> transformStatement innerEnv |> flattenFuncBody
+        let body =
+            match body, IgnoreStatementSourcePos b with
+            | [], Return IgnoreSourcePos.Undefined when env.Output = O.TypeScript ->
+                // `() => { }` would be typed as returning void, where a value is expected
+                [ J.Return (Some undef) ]
+            | _ -> body
         //let useStrict =
         //    if env.OuterScope then
         //        [ J.Ignore (J.Constant (J.String "use strict")) ]
@@ -671,7 +684,7 @@ and transformStatement (env: Environment) (statement: Statement) : J.Statement =
                 match undefined with
                 | [] -> ()
                 | xs ->
-                    yield J.Vars(xs |> List.map (fun (id, _) -> transformIdTyped env id, None), J.LetDecl)
+                    yield J.Vars(xs |> List.map (fun (id, _) -> transformIdTyped env id, None), env.UndefinedDeclKind)
                 for id, e in withValues do
                     yield J.Vars([transformIdTyped env id, Some (trE e)], env.DeclKind id)
             ]
@@ -761,7 +774,7 @@ and transformStatement (env: Environment) (statement: Statement) : J.Statement =
     | VarDeclaration (id, e) ->
         match e with
         | IgnoreSourcePos.Undefined -> 
-            J.Vars([transformIdTyped env id, None], J.LetDecl)
+            J.Vars([transformIdTyped env id, None], env.UndefinedDeclKind)
             //J.Empty 
         //| IgnoreSourcePos.Application(Var importId, args, { Purity = NonPure; KnownLength = Some 0 }) when importId = Id.Import() ->
         //    match args with
@@ -972,7 +985,10 @@ and withDefaults env (ids: Id list) (defaults: Dictionary<Id, Expression>) (args
     List.zip (List.take args.Length ids) args
     |> List.map (fun (i, a) ->
         match defaults.TryGetValue i with
-        | true, d when a.Name = (transformId env i).Name -> a.WithDefault(transformExpr env d)
+        | true, d when a.Name = (transformId env i).Name ->
+            // an unused parameter is optional in TypeScript, a default value makes it optional already
+            let a = if env.Output = O.TypeScript then { a with Optional = false } else a
+            a.WithDefault(transformExpr env d)
         | _ -> a
     )
 
@@ -982,6 +998,15 @@ and getUsedArgs (args: Id list) b env =
     let unusedArgs = CollectUnusedVars(args).GetSt(b)
     let argNum =
         args |> Seq.mapi (fun i a -> if unusedArgs.Contains a then 0 else i + 1) |> Seq.max
+    if env.Output = O.TypeScript then
+        // TypeScript checks argument counts against the declared parameters: keep the unused ones,
+        // the trailing ones optional and untyped (callers may leave them out, their type may not be in scope)
+        args |> List.mapi (fun i a ->
+            if i < argNum then defineIdTyped env a else
+            let j = defineId env a
+            if j.Rest then j else { j with Optional = true }
+        )
+    else
     args |> List.take argNum |> List.map (fun a -> 
         if unusedArgs.Contains a then 
             defineIdTyped env (Id.New())
@@ -1038,6 +1063,12 @@ and transformMember (env: Environment) (mem: Statement) : J.Member =
                 p |> List.map (defineId innerEnv)
                 , t
         let args = args |> withDefaults innerEnv p defaults
+        let args =
+            match t with
+            | TSType.Function (Some thisT, _, _, _) when env.Output = O.TypeScriptDeclaration ->
+                // a member reading `this` that is called on a value of another type
+                (J.Id.New("this", typn = true) |> withType env thisT) :: args
+            | _ -> args
         let tr =
             match s.Kind with
             | MemberKind.Setter -> TSType.Any

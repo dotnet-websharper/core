@@ -291,6 +291,12 @@ x: Equal(a, 1);
             x = 1;
         }
 
+        public void OutSetThenRead(out int x)
+        {
+            x = 5;
+            x = x + 1;
+        }
+
         public ref readonly int InRefOut(in int x)
         {
             return ref x;
@@ -317,6 +323,8 @@ x: Equal(a, 1);
             Equal(y, 1);
             OutOne(out int z);
             Equal(z, 1);
+            OutSetThenRead(out var w);
+            Equal(w, 6, "out var read back in the callee");
             var a = new[] { 2 };
             Increment(ref a[0]);
             Equal(a[0], 3);
@@ -894,8 +902,8 @@ x: Equal(a, 1);
         [Test("Caller info attributes")]
         public void CallerInfoTest()
         {
-            Equal(CallerInfo(), "CallerInfoTest:897:T");
-            Equal(CallerInfo("x"), "x:898:T");
+            Equal(CallerInfo(), "CallerInfoTest:905:T");
+            Equal(CallerInfo("x"), "x:906:T");
             Equal(new CallerInfoObject().Member, "CallerInfoTest");
             Equal(new CallerInfoDerived().Member, ".ctor");
         }
@@ -915,6 +923,10 @@ x: Equal(a, 1);
             Equal(f(), "a1", "natural type lambda, all defaults");
             Equal(f(2), "a2", "natural type lambda, one default");
             Equal(f(3, "b"), "b3", "natural type lambda, no defaults");
+            var g = (string t = "x") => t;
+            var h = (string t = "y") => t;
+            Equal(g(), "x", "second natural type lambda");
+            Equal(h(), "y", "natural type lambda differing only in default value");
         }
 
         [Test("Extension syntax")]

@@ -176,8 +176,15 @@ module UnpackCommand =
                 for r in a.GetResScripts() do
                     writeText script r.FileName r.Content false
             elif cmd.UnpackTypeScript then
-                for r in a.GetScripts(O.TypeScript) do
+                let tsScripts = a.GetScripts(O.TypeScript) |> Array.ofSeq
+                for r in tsScripts do
                     writeText script r.FileName r.Content true
+                // declaration files of bindings, the generated ones have a .ts module next to them
+                let tsNames = tsScripts |> Seq.map (fun r -> r.FileName) |> System.Collections.Generic.HashSet
+                for r in a.GetScripts(O.TypeScriptDeclaration) do
+                    let n = r.FileName
+                    if not (tsNames.Contains(n.Substring(0, n.Length - ".d.ts".Length) + ".ts")) then
+                        writeText script n r.Content false
             else
                 for r in a.GetScripts(O.JavaScript) do
                     writeText script r.FileName r.Content true

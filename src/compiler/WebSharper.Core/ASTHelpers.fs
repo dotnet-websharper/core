@@ -415,7 +415,7 @@ let NumericConversion (fromTyp: TypeDefinition) (toTyp: TypeDefinition) expr =
     let toBigInt expr =
         Appl(Global ["BigInt"], [expr], Pure, Some 1)
     let charCode expr =
-        Appl(ItemGet(expr, Value (String "charCodeAt"), Pure), [], Pure, None)
+        Appl(ItemGet(expr, Value (String "charCodeAt"), Pure), [ Value (Int 0) ], Pure, None)
     let fromCharCode expr =
         Appl(Global ["String"; "fromCharCode"], [expr], Pure, Some 1)
     let toString expr =

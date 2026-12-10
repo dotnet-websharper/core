@@ -44,6 +44,7 @@ module Definition =
 
     let IMixinTest =
         Interface "IMixinTest"
+        |> WithTSType "IMixinTest" // declared in WIGtest.d.ts
         |+> [
             "callMixin" => O ^-> String |> WithInline "$this.callMixin('called through mixin')"
             "x" =@ Int
@@ -52,6 +53,7 @@ module Definition =
 
     let IPropertyTest =
         Interface "IPropertyTest"
+        |> WithTSType "IPropertyTest"
         |+> [
             "propReadOnly" =? Int
             "propWriteOnly" =! Int

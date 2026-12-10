@@ -875,9 +875,9 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                                     }
                                 let setb =
                                     match body with
-                                    | Function([], arr, ret, Return (FieldGet(None, {Entity = scDef; Generics = []}, name))) ->
+                                    | Function([], arr, _, Return (FieldGet(None, {Entity = scDef; Generics = []}, name))) ->
                                         let value = CodeReader.newId()                          
-                                        Function ([value], arr, ret, (ExprStatement <| FieldSet(None, NonGeneric scDef, name, Var value)))
+                                        Function ([value], arr, Some VoidType, (ExprStatement <| FieldSet(None, NonGeneric scDef, name, Var value)))
                                     | _ -> 
                                         error "unexpected form in module let body"
                                         Undefined

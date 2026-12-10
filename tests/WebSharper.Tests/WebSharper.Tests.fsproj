@@ -63,6 +63,7 @@
     <Compile Include="Promise.fs" />
     <Compile Include="Compiler.fs" />
     <Compile Include="TypeScript.fs" />
+    <Compile Include="TypeScriptDeclarations.fs" />
     <Compile Include="Main.fs" />
     <None Include="paket.references" />
     <Content Include="testwsconfig.json" />

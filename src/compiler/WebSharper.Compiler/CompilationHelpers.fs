@@ -844,7 +844,10 @@ type TransformBaseCall(f) =
 
 let funcFromLambda(funcId, thisVar, isRec, args, body, ts) =
     if Option.isNone thisVar && not isRec then
-        VarDeclaration(funcId, Function(args, None, None, body))
+        // the type of funcId is the return type, as for a function declaration:
+        // it goes on the arrow function, the variable gets the type of the function
+        let funcId: Id = funcId
+        VarDeclaration(funcId.WithType None, Function(args, None, funcId.VarType, body))
     else
         FuncDeclaration(funcId, args, thisVar, body, ts)
         
@@ -880,7 +883,8 @@ module AsyncTask =
     let ofBody (boxed: bool) (body: Statement) =
         let body = if boxed then BoxReturns().TransformStatement body else body
         let f = FuncWithKind (FuncKind.Async, Function ([], None, None, body))
-        Call (None, NonGeneric Definitions.Task, (if boxed then FromAsyncBoxed else FromAsync), [ f ])
+        // FromAsync returns a Task, the cast makes it a Task<T> too, the type is the caller's
+        Cast (TSType.Any, Call (None, NonGeneric Definitions.Task, (if boxed then FromAsyncBoxed else FromAsync), [ f ]))
 
     /// A task result of this type may be thenable at runtime
     let resultMayBeThenable (t: Type) =
