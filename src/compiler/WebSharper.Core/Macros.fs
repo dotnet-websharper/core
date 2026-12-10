@@ -1301,6 +1301,12 @@ module JSRuntime =
     let private runtimeFunc f p args = 
         Appl(GlobalAccess (Address.Runtime f), args, p, Some (List.length args))
     let GetOptional value = runtimeFunc "GetOptional" Pure [value]
+    let GetValueOptional value = runtimeFunc "GetValueOptional" Pure [value]
+    /// Reads an optional field holding the value of an option or voption of type `t`
+    let GetOptionalOfType (t: Type) value =
+        match t with
+        | ConcreteType ct when ct.Entity = Definitions.FSharpValueOption -> GetValueOptional value
+        | _ -> GetOptional value
     let SetOptional obj field value = runtimeFunc "SetOptional" NonPure [obj; field; value]
     let CreateFuncWithArgs f = runtimeFunc "CreateFuncWithArgs" Pure [f]
     let CreateFuncWithArgsRest length f = runtimeFunc "CreateFuncWithArgsRest" Pure [length; f]
@@ -1635,7 +1641,7 @@ let createPrinter (comp: M.ICompilation) (ts: Type list) (intp: Expression list 
                                             let ftypRes = f.RecordFieldType.SubstituteGenerics gs
                                             let item =
                                                 if f.Optional then
-                                                    JSRuntime.GetOptional (ItemGet(Var x, cString f.JSName, Pure))
+                                                    JSRuntime.GetOptionalOfType f.RecordFieldType (ItemGet(Var x, cString f.JSName, Pure))
                                                 else 
                                                     (Var x).[cString f.JSName]
                                             yield cString (f.Name + " = ") ^+ pp ftypRes item

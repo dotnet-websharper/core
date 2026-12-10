@@ -947,7 +947,7 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                         jsMethod true
                     | A.MemberKind.OptionalField ->
                         if meth.IsPropertyGetterMethod then
-                            let i = JSRuntime.GetOptional (ItemGet(Hole 0, Value (String meth.CompiledName.[4..]), Pure))
+                            let i = JSRuntime.GetOptionalOfType mdef.Value.ReturnType (ItemGet(Hole 0, Value (String meth.CompiledName.[4..]), Pure))
                             addM nrInline true None i
                         elif meth.IsPropertySetterMethod then  
                             let i = JSRuntime.SetOptional (Hole 0) (Value (String meth.CompiledName.[4..])) (Hole 1)

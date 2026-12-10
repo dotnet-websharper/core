@@ -37,12 +37,19 @@ type O [<Inline "{}">] () =
     member this.P3 
         with get() = X<int option> 
         and  set (v: int option) = () 
+    [<OptionalField>]
+    member this.PV
+        with get() = X<int voption>
+        and  set (v: int voption) = ()
 
 [<JavaScript>]
 type R = { [<OptionalField>] KO: int option }
 
 [<JavaScript>]
 type RR = { N: R; S: int }
+
+[<JavaScript>]
+type RV = { [<OptionalField>] mutable KV: int voption; KV2: int }
 
 [<JavaScript>]
 type [<OptionalField>] R2 = { KO2: int option; K2 : int }
@@ -405,6 +412,33 @@ let Tests =
 
             let ru2 = Union2Of2 r3 : Union<string, _>
             equal (match ru2 with Union2Of2 r -> r.K5 | _ -> 0) 2
+
+            // voption fields
+            equal o.PV ValueNone
+            o.PV <- ValueSome 1
+            equal o?PV 1
+            equal o.PV (ValueSome 1)
+            o.PV <- ValueNone
+            jsEqual o?PV JS.Undefined
+            equal o.PV ValueNone
+
+            let rv = { KV = ValueNone; KV2 = 1 }
+            equal rv (New [ "KV2" => 1 ])
+            equal rv.KV ValueNone
+            equal (match rv.KV with ValueSome x -> x | ValueNone -> -1) -1
+            rv.KV <- ValueSome 2
+            equal rv?KV 2
+            equal rv.KV (ValueSome 2)
+            rv.KV <- ValueNone
+            equal rv (New [ "KV2" => 1 ])
+            let rv2 = { KV = ValueSome 3; KV2 = 1 }
+            equal (match rv2.KV with ValueSome x -> x | ValueNone -> -1) 3
+
+            let av = {| X = (ValueNone : int voption) |}
+            equal av.X ValueNone
+            equal (match av.X with ValueSome x -> x | ValueNone -> -1) -1
+            let av2 = {| X = ValueSome 4 |}
+            equal (match av2.X with ValueSome x -> x | ValueNone -> -1) 4
         }
 
         Test "Optimized field access" {

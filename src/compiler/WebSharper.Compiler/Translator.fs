@@ -315,6 +315,15 @@ let private getIndex n x = ItemGet(x, Value (Int n), Pure)
 
 let private getItemNP n x = ItemGet(x, Value (String n), NonPure)
 
+/// The value stored in an optional field for an option or voption of type `t`, undefined for None and ValueNone
+let private optionalFieldValue (t: Type) value =
+    let id = Id.New(mut = false)
+    let hasValue =
+        match t with
+        | ConcreteType ct when ct.Entity = Definitions.FSharpValueOption -> getItem "$" (Var id)
+        | _ -> Var id
+    Let(id, value, Conditional(hasValue, getItem "$0" (Var id), Undefined))
+
 let private getItemRO n isReadonly x =
     if isReadonly then
         getItem n x
@@ -1650,9 +1659,7 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
                     f.JSName,
                     MemberKind.Simple,
                         if f.Optional then
-                            let id = Id.New(mut = false)
-                            Let(id, this.TransformExpression a,
-                                Conditional(Var id, ItemGet(Var id, Value (String "$0"), Pure), Undefined))
+                            optionalFieldValue f.RecordFieldType (this.TransformExpression a)
                         else this.TransformExpression a)
                 |> List.ofSeq |> Object
             let typedObj =
@@ -1671,9 +1678,7 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
                     f,
                     MemberKind.Simple,
                         if g.IsOptional then
-                            let id = Id.New(mut = false)
-                            Let(id, this.TransformExpression a,
-                                Conditional(Var id, ItemGet(Var id, Value (String "$0"), Pure), Undefined))
+                            optionalFieldValue g (this.TransformExpression a)
                         else this.TransformExpression a)
                 |> List.ofSeq |> Object
             let optFields = 
@@ -2127,7 +2132,7 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
         if comp.HasGraph then
             this.AddTypeDependency typ.Entity
         match comp.LookupFieldInfo (typ.Entity, field) with
-        | CompiledField (f, ro, _) ->
+        | CompiledField (f, ro, ftyp) ->
             match f with
             | M.InstanceField fname ->
                 this.TransformExpression expr.Value |> getItemRO fname ro
@@ -2137,7 +2142,7 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
                     this.Static(typ, fname)
                 ]
             | M.OptionalField fname -> 
-                JSRuntime.GetOptional (this.TransformExpression expr.Value |> getItem fname)
+                JSRuntime.GetOptionalOfType ftyp (this.TransformExpression expr.Value |> getItem fname)
             | M.IndexedField i ->
                 this.TransformExpression expr.Value |> getIndexRO i ro
             | M.VarField v ->
@@ -2152,24 +2157,25 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
                     this.TransformExpression expr.Value |> getItem fName
                 | _ -> this.Error "Constant union case should not have fields" 
             | M.FSharpRecordInfo fields ->
-                match fields |> List.tryPick (fun f -> if f.Name = field then Some (f.JSName, f.Optional, not f.IsMutable) else None) with
-                | Some (name, isOpt, ro) ->
-                    if isOpt then
-                        JSRuntime.GetOptional (this.TransformExpression expr.Value |> getItem name)
+                match fields |> List.tryFind (fun f -> f.Name = field) with
+                | Some f ->
+                    let name = f.JSName
+                    if f.Optional then
+                        JSRuntime.GetOptionalOfType f.RecordFieldType (this.TransformExpression expr.Value |> getItem name)
                     else
-                        this.TransformExpression expr.Value |> getItemRO name ro
+                        this.TransformExpression expr.Value |> getItemRO name (not f.IsMutable)
                 | _ -> this.Error(sprintf "Could not find field of F# record type: %s.%s" typ.Entity.Value.FullName field)
             | M.FSharpAnonRecordInfo fields ->
                 let fOpt =
                     (fields, typ.Generics)
                     ||> List.map2 (fun f g ->
-                        if f = field then Some (f, g.IsOptional) else None    
+                        if f = field then Some (f, g) else None    
                     )
                     |> List.tryPick id
                 match fOpt with
-                | Some (name, isOpt) ->
-                    if isOpt then
-                        JSRuntime.GetOptional (this.TransformExpression expr.Value |> getItem name)
+                | Some (name, g) ->
+                    if g.IsOptional then
+                        JSRuntime.GetOptionalOfType g (this.TransformExpression expr.Value |> getItem name)
                     else
                         this.TransformExpression expr.Value |> getItemRO name false
                 | _ -> this.Error(sprintf "Could not find field of F# anonymous record type: %s.%s" typ.Entity.Value.FullName field)
