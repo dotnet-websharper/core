@@ -174,6 +174,8 @@ type UN =
     | UN0
     | UN1 of int 
     | UN2 of string
+    member this.OrDefault d = match this with UN1 x -> x | _ -> d
+    member this.IsEmpty = match this with UN0 -> true | _ -> false
 
 [<JavaScript>]
 type Abcde = { A: string; B: string; C: string; D: string; E: string }
@@ -538,6 +540,10 @@ let Tests =
             equal !o "3"
             fn (UN2 "hi")
             equal !o "hi"
+            equal (UN0.OrDefault 5) 5
+            equal ((UN1 3).OrDefault 5) 3
+            isTrue UN0.IsEmpty
+            isFalse (UN1 3).IsEmpty
         }
 
         Test "Object with `as` alias" {
