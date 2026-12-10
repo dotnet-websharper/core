@@ -175,6 +175,16 @@ let rec getTypedConstantValue (c: TypedConstant) =
         c.Values |> Seq.map getTypedConstantValue |> Array.ofSeq |> box
     | _ -> c.Value 
 
+/// Signature of an anonymous delegate type, with the default values of the parameters
+let anonymousDelegateFormat =
+    SymbolDisplayFormat(
+        typeQualificationStyle = SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces,
+        genericsOptions = SymbolDisplayGenericsOptions.IncludeTypeParameters,
+        memberOptions = (SymbolDisplayMemberOptions.IncludeParameters ||| SymbolDisplayMemberOptions.IncludeType ||| SymbolDisplayMemberOptions.IncludeRef),
+        parameterOptions = (SymbolDisplayParameterOptions.IncludeType ||| SymbolDisplayParameterOptions.IncludeName ||| SymbolDisplayParameterOptions.IncludeDefaultValue ||| SymbolDisplayParameterOptions.IncludeParamsRefOut),
+        miscellaneousOptions = SymbolDisplayMiscellaneousOptions.UseSpecialTypes
+    )
+
 let numericTypes =
     HashSet [
         "System.Byte" 
@@ -346,7 +356,12 @@ type SymbolReader(comp : WebSharper.Compiler.Compilation) as self =
         let res =
             Hashed {
                 Assembly = comp.FindProxiedAssembly(getContainingAssemblyName x)
-                FullName = getTypeFullName x
+                FullName =
+                    if x.IsAnonymousType && x.TypeKind = TypeKind.Delegate then
+                        // anonymous delegates (lambdas with default values or params) all have an empty name,
+                        // their signature tells them apart
+                        "<>f__AnonymousDelegate" + x.DelegateInvokeMethod.ToDisplayString(anonymousDelegateFormat)
+                    else getTypeFullName x
             }
 
         this.RegisterCustomType res x
