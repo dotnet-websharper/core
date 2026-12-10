@@ -923,6 +923,10 @@ x: Equal(a, 1);
             Equal(f(), "a1", "natural type lambda, all defaults");
             Equal(f(2), "a2", "natural type lambda, one default");
             Equal(f(3, "b"), "b3", "natural type lambda, no defaults");
+            var g = (string t = "x") => t;
+            var h = (string t = "y") => t;
+            Equal(g(), "x", "second natural type lambda");
+            Equal(h(), "y", "natural type lambda differing only in default value");
         }
 
         [Test("Extension syntax")]
