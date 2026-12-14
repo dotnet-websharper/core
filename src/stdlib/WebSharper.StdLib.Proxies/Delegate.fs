@@ -53,8 +53,9 @@ type internal DelegateProxy =
         if (JS.Not del) then null
         elif (JS.In "$Target" del) then del?``$Target``
         elif (JS.In "$Invokes" del) then 
-            let inv = del?``$Invokes`` : (_ * _)[]
-            snd inv.[inv.Length - 1]
+            // the target of the last delegate in the invocation list
+            let inv = del?``$Invokes`` : obj[]
+            DelegateProxy.DelegateTarget inv.[inv.Length - 1]
         else null
 
     [<Inline>]

@@ -136,6 +136,12 @@ namespace WebSharper.CSharp.Tests
         {
             var d = new Func<int>(f1);
             Equal(d.Target, this);
+            var other = new DelegateTests();
+            var combined = (Func<int>)Delegate.Combine(new Func<int>(other.f1), d);
+            IsTrue(ReferenceEquals(combined.Target, this), "combined delegate: target of the last one");
+            combined = (Func<int>)Delegate.Combine(d, new Func<int>(other.f1));
+            IsTrue(ReferenceEquals(combined.Target, other), "combined delegate: target of the last one");
+            IsTrue(new Action(DoNothing).Target == null, "static method");
         }
 
         [Test]
