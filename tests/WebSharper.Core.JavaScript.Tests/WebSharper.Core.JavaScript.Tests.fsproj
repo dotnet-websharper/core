@@ -14,6 +14,7 @@
     <Compile Include="CompilerTests.fs" />
     <Compile Include="MetadataTests.fs" />
     <Compile Include="SubstitutionTests.fs" />
+    <Compile Include="TypeScriptTests.fs" />
     <Compile Include="Program.fs" />
     <Content Include="App.config">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
