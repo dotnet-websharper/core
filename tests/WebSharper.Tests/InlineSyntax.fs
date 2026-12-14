@@ -76,6 +76,26 @@ let labels (r: int[]) = X<unit>
 [<Inline "function f(x = 2, y = x * 3) { return x + y } return [f(), f(1), f(1, 1)]">]
 let functionDefaults () = X<int[]>
 
+// TypeScript annotations: types are only written to TypeScript output
+
+[<Inline "($x as any as number[]).length">]
+let tsCast (x: obj) = X<int>
+
+[<Inline "((a: number, b?: number) => a + (b ?? 1))($x)">]
+let tsArrowParameters (x: int) = X<int>
+
+[<Inline "function f(x: number, ...r: number[]) { const y: number = x * 2; return y + r.length } return f($x, 1, 2)">]
+let tsFunctionParameters (x: int) = X<int>
+
+[<Inline "$x as T[]">]
+let tsGenericCast<'T> (x: obj) = X<'T[]>
+
+[<Inline "$x as Map<string, Array<number>> | null">]
+let tsGenericTypeCast (x: obj) = X<obj>
+
+[<Inline "$x as $wstype(\"WebSharper.StdLib/System.Collections.Generic.IEnumerable`1\")<number>">]
+let tsWSTypeCast (x: obj) = X<seq<int>>
+
 [<JavaScript>]
 let Tests =
     TestCategory "Inline JavaScript syntax" {
@@ -127,6 +147,15 @@ let Tests =
         Test "Generators" {
             equal (generator ()) [| 1; 2; 3 |]
             equal (generatorDeclaration 3) [| 0; 1; 2 |]
+        }
+
+        Test "TypeScript annotations" {
+            equal (tsCast [| 1; 2 |]) 2
+            equal (tsArrowParameters 2) 3
+            equal (tsFunctionParameters 3) 8
+            equal (tsGenericCast<string> [| "a" |]) [| "a" |]
+            isTrue (tsGenericTypeCast null = null)
+            equal (Array.ofSeq (tsWSTypeCast [| 1; 2 |])) [| 1; 2 |]
         }
 
         Test "Async functions" {

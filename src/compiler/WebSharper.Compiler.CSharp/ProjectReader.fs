@@ -1420,7 +1420,7 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                     checkNotAbstract() 
                     try
                         let thisVar = if getKind() = N.Static then None else Some (Id.NewThis())
-                        let parsed = WebSharper.Compiler.Recognize.createInline comp.MutableExternals thisVar (getVars()) mAnnot.Pure (getImport()) dollarVars comp.AssemblyName js
+                        let parsed = WebSharper.Compiler.Recognize.createInline comp.MutableExternals thisVar (getVars()) mAnnot.Pure (getImport()) dollarVars comp.AssemblyName (Seq.append meth.ContainingType.TypeParameters meth.TypeParameters |> Seq.map (fun p -> p.Name) |> List.ofSeq) js
                         List.iter warn parsed.Warnings
                         addMethod (Some (meth, memdef)) mAnnot mdef (N.Inline ta) true parsed.Expr
                     with e ->
@@ -1431,7 +1431,7 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                 | A.MemberKind.Direct (js, dollarVars) ->
                     try
                         let thisVar = if getKind() = N.Static then None else Some (Id.NewThis())
-                        let parsed = WebSharper.Compiler.Recognize.parseDirect comp.MutableExternals thisVar (getVars()) dollarVars comp.AssemblyName js
+                        let parsed = WebSharper.Compiler.Recognize.parseDirect comp.MutableExternals thisVar (getVars()) dollarVars comp.AssemblyName (Seq.append meth.ContainingType.TypeParameters meth.TypeParameters |> Seq.map (fun p -> p.Name) |> List.ofSeq) js
                         List.iter warn parsed.Warnings
                         addMethod (Some (meth, memdef)) mAnnot mdef (getKind()) true parsed.Expr
                     with e ->
@@ -1500,14 +1500,14 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                     addConstructor (Some (meth, memdef)) mAnnot cdef N.NoFallback true Undefined
                 | A.MemberKind.Inline (js, ta, dollarVars) ->
                     try
-                        let parsed = WebSharper.Compiler.Recognize.createInline comp.MutableExternals None (getVars()) mAnnot.Pure (getImport()) dollarVars comp.AssemblyName js
+                        let parsed = WebSharper.Compiler.Recognize.createInline comp.MutableExternals None (getVars()) mAnnot.Pure (getImport()) dollarVars comp.AssemblyName (Seq.append meth.ContainingType.TypeParameters meth.TypeParameters |> Seq.map (fun p -> p.Name) |> List.ofSeq) js
                         List.iter warn parsed.Warnings
                         addConstructor (Some (meth, memdef)) mAnnot cdef (N.Inline ta) true parsed.Expr 
                     with e ->
                         error ("Error parsing inline JavaScript: " + e.Message)
                 | A.MemberKind.Direct (js, dollarVars) ->
                     try
-                        let parsed = WebSharper.Compiler.Recognize.parseDirect comp.MutableExternals None (getVars()) dollarVars comp.AssemblyName js
+                        let parsed = WebSharper.Compiler.Recognize.parseDirect comp.MutableExternals None (getVars()) dollarVars comp.AssemblyName (Seq.append meth.ContainingType.TypeParameters meth.TypeParameters |> Seq.map (fun p -> p.Name) |> List.ofSeq) js
                         List.iter warn parsed.Warnings
                         addConstructor (Some (meth, memdef)) mAnnot cdef N.Static true parsed.Expr 
                     with e ->

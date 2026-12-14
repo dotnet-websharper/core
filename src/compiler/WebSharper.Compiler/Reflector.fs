@@ -425,7 +425,8 @@ let private trAsm (prototypes: IDictionary<string, string>) (assembly : PE) =
                         Some (Id.New "this")
                     else
                         None
-                let parsed = inlAttr |> Option.map (WebSharper.Compiler.Recognize.createInline emptyMutableExternals thisArg vars opts.IsPure import [||] asmName)
+                let genNames = List.ofArray typeCtx.TypeParameters @ List.ofArray (genericNames (meth.GetGenericParameters()))
+                let parsed = inlAttr |> Option.map (WebSharper.Compiler.Recognize.createInline emptyMutableExternals thisArg vars opts.IsPure import [||] asmName genNames)
 
                 let kindWithoutMacros =
                     if inlAttr.IsSome then Some (Inline (true, false)) else

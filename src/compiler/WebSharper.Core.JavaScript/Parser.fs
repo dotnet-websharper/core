@@ -148,6 +148,52 @@ let (|UnaryOp|_|) (t: L.IToken) =
     | _ ->
         None
 
+/// The source text of a token in a TypeScript type
+let private typeTokenText (t: L.IToken) =
+    match t.Lexeme with
+    | L.Identifier n
+    | L.NumericLiteral n -> n
+    | L.Punctuator s -> string s
+    | L.ReservedWord k -> string k
+    | L.StringLiteral s -> "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\""
+    | _ -> error t "Unexpected token in a TypeScript type."
+
+/// Reads a TypeScript type annotation, after `:` or `as`.
+/// Only the extent of the type is found here: its text is returned as a type name,
+/// the compiler parses the type itself. With `stopAtArrow`, a `=>` outside brackets ends the type.
+let private typeAnnotation (stopAtArrow: bool) i =
+    let parts = ResizeArray()
+    let take (t: L.IToken) =
+        parts.Add (typeTokenText t)
+        skipDiv i
+    let rec loop depth expectOperand =
+        let t = peek i
+        if depth > 0 then
+            match t.Lexeme with
+            | L.EndOfInput -> error t "Unexpected end of input in a TypeScript type."
+            | L.Punctuator (Sy.``(`` | Sy.``[`` | Sy.``{`` | Sy.``<``) -> take t; loop (depth + 1) true
+            | L.Punctuator (Sy.``)`` | Sy.``]`` | Sy.``}`` | Sy.``>``) -> take t; loop (depth - 1) false
+            | L.Punctuator Sy.``>>`` when depth >= 2 -> take t; loop (depth - 2) false
+            | L.Punctuator Sy.``>>>`` when depth >= 3 -> take t; loop (depth - 3) false
+            | _ -> take t; loop depth true
+        elif expectOperand then
+            match t.Lexeme with
+            | L.ReservedWord (Kw.``typeof`` | Kw.``new``) -> take t; loop 0 true
+            | L.Identifier _ | L.ReservedWord _ | L.NumericLiteral _ | L.StringLiteral _ -> take t; loop 0 false
+            | L.Punctuator (Sy.``(`` | Sy.``[`` | Sy.``{``) -> take t; loop 1 true
+            | L.Punctuator (Sy.``|`` | Sy.``&`` | Sy.``-``) -> take t; loop 0 true
+            | _ -> error t "Expecting a TypeScript type."
+        else
+            match t.Lexeme with
+            | L.Punctuator (Sy.``|`` | Sy.``&`` | Sy.``.``) -> take t; loop 0 true
+            | L.Punctuator (Sy.``[`` | Sy.``<``) -> take t; loop 1 true
+            | L.Punctuator Sy.``(`` when parts.Count > 0 && (parts[parts.Count - 1] = "$wstype" || parts[parts.Count - 1] = "$import") ->
+                take t; loop 1 false
+            | L.Punctuator Sy.``=>`` when not stopAtArrow -> take t; loop 0 true
+            | _ -> ()
+    loop 0 true
+    S.Var (S.Id.New (String.concat " " parts, typn = true))
+
 /// Converts the items of a parenthesized expression to arrow function parameters:
 /// `x`, `x = default` and a final `...rest`
 let private toParams (t: L.IToken) (items: list<S.Expression>) =
@@ -181,11 +227,13 @@ let rec primExpr i =
         | L.Punctuator Sy.``(`` ->
             // async (...) => ... or a call of a function named async
             skipRx i
-            let args = argumentsList i
+            let args = parenItems i
             if isSymbol Sy.``=>`` i && not (peek i).FollowsLineTerminator then
                 skipRx i
                 arrowBody S.Async (toParams n args) i
             else
+                if args |> List.exists isTypedParam then
+                    error n "TypeScript parameter annotations are only allowed in arrow function parameters."
                 S.Application (S.Var (S.Id.New "async"), [], args)
         | _ -> S.Var (S.Id.New "async")
     | L.Identifier x ->
@@ -210,11 +258,13 @@ let rec primExpr i =
     | L.Punctuator Sy.``(`` ->
         skipRx i
         // parenthesized expression or arrow function parameters
-        let items = argumentsList i
+        let items = parenItems i
         if isSymbol Sy.``=>`` i then
             skipRx i
             arrowBody S.Normal (toParams t items) i
         else
+            if items |> List.exists isTypedParam then
+                error t "TypeScript parameter annotations are only allowed in arrow function parameters."
             match items with
             | [] -> error t "Expecting a primary expression."
             | _ ->
@@ -445,6 +495,45 @@ and argumentsList i =
 
 and arguments i = argumentsList i
 
+/// Items after `(` of a parenthesized expression or of arrow function parameters,
+/// up to and including `)`. Parameters can have TypeScript annotations: `x: T`, `x?: T`, `...r: T[]`.
+and parenItems i =
+    let rec loop acc =
+        let t = peek i
+        match t.Lexeme with
+        | L.Punctuator Sy.``)`` -> skipDiv i; List.rev acc
+        | _ ->
+            let e = spreadOrAssignExpr i
+            let e =
+                if isSymbol Sy.``:`` i then
+                    let typed (id: S.Id) =
+                        skipRx i
+                        S.Var (id.WithType (typeAnnotation false i))
+                    match S.IgnoreExprPos e with
+                    | S.Var id when not id.IsTypeName ->
+                        let p = typed id
+                        if isSymbol Sy.``=`` i then
+                            skipRx i
+                            S.Binary (p, B.``=``, assignExpr true i)
+                        else p
+                    | S.Spread (S.IgnoreEPos (S.Var id)) -> S.Spread (typed id)
+                    | _ -> error (peek i) "Expecting ',' or ')'."
+                else e
+            let t = peek i
+            match t.Lexeme with
+            | L.Punctuator Sy.``)`` -> skipDiv i; List.rev (e :: acc)
+            | L.Punctuator Sy.``,`` -> skipRx i; loop (e :: acc)
+            | _ -> error t "Expecting ',' or ')'."
+    loop []
+
+/// An arrow function parameter with a TypeScript annotation or marked optional
+and isTypedParam e =
+    match S.IgnoreExprPos e with
+    | S.Var id
+    | S.Binary (S.IgnoreEPos (S.Var id), B.``=``, _)
+    | S.Spread (S.IgnoreEPos (S.Var id)) -> id.Type.IsSome || id.Optional
+    | _ -> false
+
 and postfixExpr i =
     postfixExprTail i (lhsExpr i)
 
@@ -528,8 +617,21 @@ and logicalExprTail allowIn i e =
         match stack with
         | (a, o) :: rest -> reduce (app a o b) rest
         | [] -> b
+    // `e as T` binds like a relational operator: the tighter operators before it apply first
+    let rec reduceTight b stack =
+        match stack with
+        | (a, o) :: rest when prec o <= 5 -> reduceTight (app a o b) rest
+        | _ -> b, stack
     let rec loop e stack =
-        match parse (peek i) with
+        let t = peek i
+        match t.Lexeme with
+        | L.Identifier "as" when not t.FollowsLineTerminator ->
+            skipDiv i
+            let typ = typeAnnotation false i
+            let e, stack = reduceTight e stack
+            loop (S.Cast (typ, e)) stack
+        | _ ->
+        match parse t with
         | Some op -> skipRx i; loop (unaryExpr i) (add e op stack)
         | None -> reduce e stack
     loop e []
@@ -542,6 +644,11 @@ and condExprTail allowIn i e =
     match t.Lexeme with
     | L.Punctuator Sy.``?`` ->
         skipRx i
+        match S.IgnoreExprPos e, (peek i).Lexeme with
+        | S.Var id, L.Punctuator (Sy.``:`` | Sy.``)`` | Sy.``,``) when not id.IsTypeName ->
+            // `x?` of an optional arrow function parameter `(x?: T) => ...`, checked by parenItems
+            S.Var { id with Optional = true }
+        | _ ->
         let e2 = assignExpr true i
         let t = peek i
         match t.Lexeme with
@@ -768,9 +875,14 @@ and varDecl allowIn i =
     let t = readRx i
     match t.Lexeme with
     | L.Identifier id ->
+        let id =
+            if isSymbol Sy.``:`` i then
+                skipRx i
+                (S.Id.New id).WithType (typeAnnotation false i)
+            else S.Id.New id
         match (peek i).Lexeme with
-        | L.Punctuator Sy.``=`` -> skipRx i; (S.Id.New id, Some (assignExpr allowIn i))
-        | _ -> (S.Id.New id, None)
+        | L.Punctuator Sy.``=`` -> skipRx i; (id, Some (assignExpr allowIn i))
+        | _ -> (id, None)
     | L.Punctuator (Sy.``[`` | Sy.``{``) ->
         error t "Currently unsupported: destructuring in inline JavaScript."
     | _ ->
@@ -1037,13 +1149,26 @@ and formals i =
             let t = readRx i
             match t.Lexeme with
             | L.Identifier id ->
+                let id = typed (S.Id.New(id, rest = true))
                 symbolRx Sy.``)`` i
-                List.rev (S.Id.New(id, rest = true) :: acc)
+                List.rev (id :: acc)
             | _ -> error t "Expecting an identifier."
         | L.Punctuator (Sy.``[`` | Sy.``{``) ->
             error t "Currently unsupported: destructuring in inline JavaScript."
         | _ -> error t "Expecting ')' or an identifier."
+    /// TypeScript annotation `x: T` or `x?: T`
+    and typed (id: S.Id) =
+        let id =
+            if isSymbol Sy.``?`` i then
+                skipRx i
+                { id with Optional = true }
+            else id
+        if isSymbol Sy.``:`` i then
+            skipRx i
+            id.WithType (typeAnnotation false i)
+        else id
     and s1 id acc =
+        let id = typed id
         let id =
             match (peek i).Lexeme with
             | L.Punctuator Sy.``=`` ->

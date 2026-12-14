@@ -353,6 +353,8 @@ let toChar s i =
     | _ -> char i
 
 let peekChar s = toChar s (peek s)
+/// The next character, or '\000' at the end of the input, where a punctuator may end
+let peekCharOrEnd s = match peek s with -1 -> '\000' | i -> char i
 let skipChar s = toChar s (skip s)
 let readChar s = toChar s (read s)
 
@@ -775,10 +777,10 @@ let lexToken s =
             loop ()
         | Kind.``!`` ->
             skip s |> ignore
-            match peekChar s with
+            match peekCharOrEnd s with
             | '=' ->
                 skip s |> ignore
-                match peekChar s with
+                match peekCharOrEnd s with
                 | '=' ->
                     skip s |> ignore
                     Punctuator Symbol.``!==``
@@ -791,7 +793,7 @@ let lexToken s =
             lexDoubleQuotedString s
         | Kind.``%`` ->
             skip s |> ignore
-            match peekChar s with
+            match peekCharOrEnd s with
             | '=' ->
                 skip s |> ignore
                 Punctuator Symbol.``%=``
@@ -799,7 +801,7 @@ let lexToken s =
                 Punctuator Symbol.``%``
         | Kind.``&`` ->
             skip s |> ignore
-            match peekChar s with
+            match peekCharOrEnd s with
             | '=' ->
                 skip s |> ignore
                 Punctuator Symbol.``&=``
@@ -824,7 +826,7 @@ let lexToken s =
             Punctuator Symbol.``)``
         | Kind.``*`` ->
             skip s |> ignore
-            match peekChar s with
+            match peekCharOrEnd s with
             | '=' ->
                 skip s |> ignore
                 Punctuator Symbol.``*=``
@@ -893,13 +895,13 @@ let lexToken s =
             Punctuator Symbol.``;``
         | Kind.``<`` ->
             skip s |> ignore
-            match peekChar s with
+            match peekCharOrEnd s with
             | '=' ->
                 skip s |> ignore
                 Punctuator Symbol.``<=``
             | '<' ->
                 skip s |> ignore
-                match peekChar s with
+                match peekCharOrEnd s with
                 | '=' ->
                     skip s |> ignore
                     Punctuator Symbol.``<<=``
@@ -909,13 +911,13 @@ let lexToken s =
                 Punctuator Symbol.``<``
         | Kind.``=`` ->
             skip s |> ignore
-            match peekChar s with
+            match peekCharOrEnd s with
             | '>' ->
                 skip s |> ignore
                 Punctuator Symbol.``=>``
             | '=' ->
                 skip s |> ignore
-                match peekChar s with
+                match peekCharOrEnd s with
                 | '=' ->
                     skip s |> ignore
                     Punctuator Symbol.``===``
@@ -925,19 +927,19 @@ let lexToken s =
                 Punctuator Symbol.``=``
         | Kind.``>`` ->
             skip s |> ignore
-            match peekChar s with
+            match peekCharOrEnd s with
             | '=' ->
                 skip s |> ignore
                 Punctuator Symbol.``>=``
             | '>' ->
                 skip s |> ignore
-                match peekChar s with
+                match peekCharOrEnd s with
                 | '=' ->
                     skip s |> ignore
                     Punctuator Symbol.``>>=``
                 | '>' ->
                     skip s |> ignore
-                    match peekChar s with
+                    match peekCharOrEnd s with
                     | '=' ->
                         skip s |> ignore
                         Punctuator Symbol.``>>>=``
@@ -985,7 +987,7 @@ let lexToken s =
             Punctuator Symbol.``]``
         | Kind.``^`` ->
             skip s |> ignore
-            match peekChar s with
+            match peekCharOrEnd s with
             | '=' ->
                 skip s |> ignore
                 Punctuator Symbol.``^=``
@@ -993,7 +995,7 @@ let lexToken s =
                 Punctuator Symbol.``^``
         | Kind.``|`` ->
             skip s |> ignore
-            match peekChar s with
+            match peekCharOrEnd s with
             | '|' ->
                 skip s |> ignore
                 match peek s with

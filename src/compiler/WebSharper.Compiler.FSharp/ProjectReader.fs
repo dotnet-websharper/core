@@ -483,7 +483,7 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
             let thisVar = Id.NewThis()
             try 
                 let nr = N.Inline ta
-                let parsed = WebSharper.Compiler.Recognize.createInline comp.MutableExternals (Some thisVar) vars mAnnot.Pure (mAnnot.Import |> Option.map comp.JSImport) dollarVars comp.AssemblyName js
+                let parsed = WebSharper.Compiler.Recognize.createInline comp.MutableExternals (Some thisVar) vars mAnnot.Pure (mAnnot.Import |> Option.map comp.JSImport) dollarVars comp.AssemblyName (meth.GenericParameters |> Seq.map (fun p -> p.Name) |> List.ofSeq) js
                 let warn m = comp.AddWarning(Some (CodeReader.getRange meth.DeclarationLocation), SourceWarning m)
                 List.iter warn parsed.Warnings
                 let memdef = sr.ReadMember(meth, cls)
@@ -922,7 +922,7 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                         let vars, thisVar = getVarsAndThis()
                         try 
                             let nr = N.Inline ta
-                            let parsed = WebSharper.Compiler.Recognize.createInline comp.MutableExternals thisVar vars mAnnot.Pure (getImport()) dollarVars comp.AssemblyName js
+                            let parsed = WebSharper.Compiler.Recognize.createInline comp.MutableExternals thisVar vars mAnnot.Pure (getImport()) dollarVars comp.AssemblyName (meth.GenericParameters |> Seq.map (fun p -> p.Name) |> List.ofSeq) js
                             List.iter warn parsed.Warnings
                             if addModuleValueProp nr parsed.Expr then
                                 addMethod None mAnnot mdef nr true None parsed.Expr   
@@ -935,7 +935,7 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                     | A.MemberKind.Direct (js, dollarVars) ->
                         let vars, thisVar = getVarsAndThis()
                         try
-                            let parsed = WebSharper.Compiler.Recognize.parseDirect comp.MutableExternals thisVar vars dollarVars comp.AssemblyName js
+                            let parsed = WebSharper.Compiler.Recognize.parseDirect comp.MutableExternals thisVar vars dollarVars comp.AssemblyName (meth.GenericParameters |> Seq.map (fun p -> p.Name) |> List.ofSeq) js
                             List.iter warn parsed.Warnings
                             addM (getKind()) true None parsed.Expr
                         with e ->
@@ -979,7 +979,7 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                     | A.MemberKind.Inline (js, ta, dollarVars) ->
                         let vars, thisVar = getVarsAndThis()
                         try
-                            let parsed = WebSharper.Compiler.Recognize.createInline comp.MutableExternals thisVar vars mAnnot.Pure (getImport()) dollarVars comp.AssemblyName js
+                            let parsed = WebSharper.Compiler.Recognize.createInline comp.MutableExternals thisVar vars mAnnot.Pure (getImport()) dollarVars comp.AssemblyName (meth.GenericParameters |> Seq.map (fun p -> p.Name) |> List.ofSeq) js
                             List.iter warn parsed.Warnings
                             addC (N.Inline ta) true None parsed.Expr 
                         with e ->
@@ -987,7 +987,7 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                     | A.MemberKind.Direct (js, dollarVars) ->
                         let vars, thisVar = getVarsAndThis()
                         try
-                            let parsed = WebSharper.Compiler.Recognize.parseDirect comp.MutableExternals thisVar vars dollarVars comp.AssemblyName js
+                            let parsed = WebSharper.Compiler.Recognize.parseDirect comp.MutableExternals thisVar vars dollarVars comp.AssemblyName (meth.GenericParameters |> Seq.map (fun p -> p.Name) |> List.ofSeq) js
                             List.iter warn parsed.Warnings
                             addC N.Static true None parsed.Expr 
                         with e ->

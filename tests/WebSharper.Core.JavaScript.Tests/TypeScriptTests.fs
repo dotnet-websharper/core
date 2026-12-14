@@ -37,6 +37,34 @@ let private parseFails s =
         false
     with TSType.TypeParseError _ -> true
 
+module P = WebSharper.Core.JavaScript.Parser
+module S = WebSharper.Core.JavaScript.Syntax
+type private B = S.BinaryOperator
+
+let rec private noPos (e: S.Expression) =
+    match e with
+    | S.ExprPos (e, _) -> noPos e
+    | S.Cast (t, e) -> S.Cast (noPos t, noPos e)
+    | S.Binary (a, o, b) -> S.Binary (noPos a, o, noPos b)
+    | S.Conditional (a, b, c) -> S.Conditional (noPos a, noPos b, noPos c)
+    | e -> e
+
+let private jsExpr s = P.ParseExpression (P.Source.FromString s) |> noPos
+
+let private jsFails s =
+    try
+        jsExpr s |> ignore
+        false
+    with P.ParserError _ -> true
+
+let private jsStmt s =
+    match P.ParseProgram (P.Source.FromString s) with
+    | [ s ] -> S.IgnoreStatementPos s
+    | _ -> failwith "Not a single statement."
+
+let private jsVar n = S.Var (S.Id.New n)
+let private typeText t = S.Var (S.Id.New (t, typn = true))
+
 let private parseG s =
     TSType.ParseWith (function "T" -> Some 0 | "U" -> Some 1 | _ -> None) s
 
@@ -119,6 +147,59 @@ let Run () =
     Test "attribute text outside the subset is kept" {
         TSType.Parse "keyof A" =? TSType.Named [ "keyof A" ]
         TSType.Parse "number" =? num
+    }
+
+    Section "TypeScript in inline JavaScript"
+
+    Test "as casts" {
+        jsExpr "$0 as number" =? S.Cast (typeText "number", S.Var (S.Id.New "$0"))
+        // `as` binds tighter than equality, looser than addition
+        jsExpr "a + b as number" =? S.Cast (typeText "number", S.Binary (jsVar "a", B.``+``, jsVar "b"))
+        jsExpr "a === b as number" =? S.Binary (jsVar "a", B.``===``, S.Cast (typeText "number", jsVar "b"))
+        jsExpr "a as any as T" =? S.Cast (typeText "T", S.Cast (typeText "any", jsVar "a"))
+        jsExpr "(a as Map<string, Array<number>>).size" =?
+            S.Binary (S.Cast (typeText "Map < string , Array < number >>", jsVar "a"), B.``.``, S.Constant (S.String "size"))
+        jsExpr "a as (x: number) => void" =? S.Cast (typeText "( x : number ) => void", jsVar "a")
+        jsExpr "a as number[] | null" =? S.Cast (typeText "number [ ] | null", jsVar "a")
+        jsExpr "a as number ? 1 : 2" =? S.Conditional (S.Cast (typeText "number", jsVar "a"), S.Constant (S.Number "1"), S.Constant (S.Number "2"))
+        jsExpr "$x as $wstype(\"A/B`1\")<number>" =? S.Cast (typeText "$wstype ( \"A/B`1\" ) < number >", jsVar "$x")
+        TSType.ParseWith (fun _ -> None) "$wstype ( \"A/B`1\" ) < number >" =? TSType.Generic (wstype "A" "B`1", [ num ])
+        // a type at the end of the template
+        jsExpr "a as Array<number>" =? S.Cast (typeText "Array < number >", jsVar "a")
+        // `as` is still a usable name
+        jsExpr "as + 1" =? S.Binary (jsVar "as", B.``+``, S.Constant (S.Number "1"))
+    }
+
+    Test "arrow function parameter annotations" {
+        match jsExpr "(x: number, y?: string, ...r: T[]) => x" with
+        | S.Lambda (None, [ x; y; r ], _, true, _) ->
+            x.Type =? Some (typeText "number")
+            (y.Optional, y.Type) =? (true, Some (typeText "string"))
+            (r.Rest, r.Type) =? (true, Some (typeText "T [ ]"))
+        | e -> failwithf "Unexpected: %A" e
+    }
+
+    Test "arrow function parameter with function type and default" {
+        match jsExpr "(f: (a: number) => void = g) => f" with
+        | S.Lambda (None, [ f ], _, true, _) ->
+            f.Type =? Some (typeText "( a : number ) => void")
+            f.DefaultValue.IsSome =? true
+        | e -> failwithf "Unexpected: %A" e
+    }
+
+    Test "parenthesized expressions" {
+        // a conditional is not mistaken for an optional parameter
+        jsExpr "(a ? b : c)" =? S.Conditional (jsVar "a", jsVar "b", jsVar "c")
+        jsFails "(x: number)" =? true
+    }
+
+    Test "function parameter and variable annotations" {
+        match jsStmt "function f(x: number, y?: string) { var z: number = x; }" with
+        | S.Function (_, [ x; y ], Some [ S.IgnoreSPos (S.Vars ([ z, Some _ ], _)) ], _) ->
+            x.Type =? Some (typeText "number")
+            (y.Optional, y.Type) =? (true, Some (typeText "string"))
+            z.Type =? Some (typeText "number")
+        | s -> failwithf "Unexpected: %A" s
     }
 
     Report ()

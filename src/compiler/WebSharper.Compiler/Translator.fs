@@ -346,8 +346,16 @@ type GenericInlineResolver (generics, tsGenerics) =
 
     let subt (t: TSType) = t.SubstituteGenerics(tsGenerics)
 
+    /// Types can be TypeScript types, from annotations in inline JavaScript
+    let subsAny (t: Type) =
+        match t with
+        | TSType ts -> TSType (subt ts)
+        | _ -> subs t
+
     override this.TransformId var =
-        var.SubstituteGenerics(gs)
+        match var.TSType with
+        | Some ts -> var.ToTSType(fun _ -> subt ts)
+        | _ -> var.SubstituteGenerics(gs)
 
     override this.TransformCall (thisObj, typ, meth, args) =
         Call (
@@ -418,7 +426,7 @@ type GenericInlineResolver (generics, tsGenerics) =
         Function(
             args |> List.map this.TransformId, 
             arr,
-            ret |> Option.map subs, 
+            ret |> Option.map subsAny, 
             body |> this.TransformStatement
         )
 

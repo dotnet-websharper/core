@@ -347,7 +347,7 @@ type Compilation(meta: Info, ?hasGraph) =
             //Substitution(args).TransformExpression(parsed)
             let dollarVars = if isNull dollarVars then [||] else dollarVars
             let position = if obj.ReferenceEquals(position, null) then None else Some position
-            let parsed = Recognize.createInline mutableExternals None vars false None dollarVars this.AssemblyName inl
+            let parsed = Recognize.createInline mutableExternals None vars false None dollarVars this.AssemblyName [] inl
             parsed.Warnings |> List.iter (fun msg -> this.AddWarning(position, SourceWarning msg))
             Substitution(args).TransformExpression(parsed.Expr)
         
