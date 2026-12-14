@@ -789,7 +789,7 @@ let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattene
             let getSignature baseGen isInstToStatic =         
                 if output = O.JavaScript then TSType.Any else
                 match IgnoreExprSourcePos body with
-                | Function (_, _, ret, _) ->
+                | Function (fargs, _, ret, _) ->
                     //let isUnionCaseMethod =
                     //    if isUnion then
                     //        match m.Value.ReturnType with
@@ -823,6 +823,15 @@ let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattene
                             else 
                                 r
                         let pts = typeOfParams opts gsArr p
+                        // parameter types given by a Type attribute (the instance can be the first argument)
+                        let pts =
+                            let extra = List.length fargs - List.length pts
+                            if extra < 0 then pts else
+                            List.map2 (fun (a: Id) t ->
+                                match a.TSType with
+                                | Some ts -> ts
+                                | None -> t
+                            ) (List.skip extra fargs) pts
                         let argCount = match IgnoreExprSourcePos body with Function (args, _, _, _) -> List.length args | _ -> -1
                         let withThis thisT pts =
                             // the instance is passed as `this`

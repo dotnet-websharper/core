@@ -159,13 +159,16 @@ type NameAttribute private () =
     [<Obsolete("Full names are no longer usable, specify a simple name.")>]
     new ([<ParamArray>] names: string []) = NameAttribute()
 
-/// Specifies TypeScript type annotation for a Proxy or Stub type declaration.
-[<Sealed; U(T.Class|||T.Struct|||T.Interface|||T.Enum|||T.GenericParameter)>]
+/// Specifies a TypeScript type for a Proxy or Stub type declaration, or for the
+/// parameters and return value of a member translated to JavaScript.
+[<Sealed; U(T.Class|||T.Struct|||T.Interface|||T.Enum|||T.GenericParameter|||T.Method|||T.Property|||T.Parameter|||T.ReturnValue)>]
 type TypeAttribute private () =
     inherit A()
 
-    /// Occurrences of this or the proxied .NET type will be annotated with this TypeScript type.
-    /// Supports generics, generic parameter name must match the .NET generic parameter name.
+    /// On a type, occurrences of this or the proxied .NET type will be annotated with this TypeScript type.
+    /// On a parameter, the return value, a method or a property, sets the TypeScript type
+    /// of the parameter or the return value in the TypeScript output and declarations.
+    /// Generic parameters can be referred to by name or as $0, $1, ...: class generics first, then method generics.
     new (tsType: string) = TypeAttribute()
 
 /// Specifies that current Stub type or member is using an export of a JS module.

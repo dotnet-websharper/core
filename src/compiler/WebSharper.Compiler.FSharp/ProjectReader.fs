@@ -625,6 +625,56 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
             let error m = comp.AddError(Some (CodeReader.getRange meth.DeclarationLocation), SourceError m)
             let warn m = comp.AddWarning(Some (CodeReader.getRange meth.DeclarationLocation), SourceWarning m)
 
+            /// TypeScript type from a WebSharper.Type attribute on a parameter, the return value or the member
+            let tsTypeAttribute (attrs: seq<FSharpAttribute>) =
+                attrs |> Seq.tryPick (fun a ->
+                    if a.AttributeType.TryFullName = Some "WebSharper.TypeAttribute" then
+                        match Seq.tryHead a.ConstructorArguments with
+                        | Some (_, (:? string as t)) ->
+                            let gs = meth.GenericParameters |> Seq.map (fun p -> p.Name) |> List.ofSeq
+                            try Some (TSType.ParseWith (fun n -> List.tryFindIndex ((=) n) gs) t)
+                            with e ->
+                                error ("Error parsing TypeScript type of Type attribute: " + e.Message)
+                                None
+                        | _ -> None
+                    else None
+                )
+
+            let withParamTSType (p: option<FSharpParameter>) (i: Id) =
+                match p |> Option.bind (fun p -> tsTypeAttribute p.Attributes) with
+                | Some t -> i.WithType(Some (TSType t))
+                | None -> i
+
+            let returnTSType () =
+                match tsTypeAttribute meth.ReturnParameter.Attributes with
+                | Some t -> Some t
+                | None -> tsTypeAttribute meth.Attributes
+
+            /// TypeScript type from a WebSharper.Type attribute on a parameter, the return value or the member
+            let tsTypeAttribute (attrs: seq<FSharpAttribute>) =
+                attrs |> Seq.tryPick (fun a ->
+                    if a.AttributeType.TryFullName = Some "WebSharper.TypeAttribute" then
+                        match Seq.tryHead a.ConstructorArguments with
+                        | Some (_, (:? string as t)) ->
+                            let gs = meth.GenericParameters |> Seq.map (fun p -> p.Name) |> List.ofSeq
+                            try Some (TSType.ParseWith (fun n -> List.tryFindIndex ((=) n) gs) t)
+                            with e ->
+                                error ("Error parsing TypeScript type of Type attribute: " + e.Message)
+                                None
+                        | _ -> None
+                    else None
+                )
+
+            let withParamTSType (p: option<FSharpParameter>) (i: Id) =
+                match p |> Option.bind (fun p -> tsTypeAttribute p.Attributes) with
+                | Some t -> i.WithType(Some (TSType t))
+                | None -> i
+
+            let returnTSType () =
+                match tsTypeAttribute meth.ReturnParameter.Attributes with
+                | Some t -> Some t
+                | None -> tsTypeAttribute meth.Attributes
+
             match mAnnot.Kind with
             | Some A.MemberKind.Stub
             | Some (A.MemberKind.Remote _) -> ()
@@ -680,7 +730,7 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                                 | _ -> ()
                                 for x, p in a ->   
                                     x, 
-                                    (CodeReader.namedId None (isOpt || Option.exists isOptionalParam p) x, 
+                                    (CodeReader.namedId None (isOpt || Option.exists isOptionalParam p) x |> withParamTSType p, 
                                         if CodeReader.isByRef x.FullType 
                                         then CodeReader.ByRefArg 
                                         else
@@ -833,6 +883,10 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                                     if returnType = VoidType then
                                         Function(vars, thisVar, None, ExprStatement b)
                                     else
+                                        let returnType =
+                                            match returnTSType () with
+                                            | Some t -> TSType t
+                                            | None -> returnType
                                         Function(vars, thisVar, Some returnType, Return b)
                         let currentMethod =
                             match memdef with

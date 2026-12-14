@@ -96,6 +96,16 @@ let tsGenericTypeCast (x: obj) = X<obj>
 [<Inline "$x as $wstype(\"WebSharper.StdLib/System.Collections.Generic.IEnumerable`1\")<number>">]
 let tsWSTypeCast (x: obj) = X<seq<int>>
 
+// Type attributes on parameters and return values
+
+[<JavaScript>]
+let typedLength ([<Type "string | unknown[]">] x: obj) : [<return: Type "number">] obj =
+    x?length
+
+[<JavaScript>]
+let typedFirst<'T> ([<Type "T[]">] xs: obj) : [<return: Type "T">] obj =
+    (As<obj[]> xs).[0]
+
 [<JavaScript>]
 let Tests =
     TestCategory "Inline JavaScript syntax" {
@@ -156,6 +166,12 @@ let Tests =
             equal (tsGenericCast<string> [| "a" |]) [| "a" |]
             isTrue (tsGenericTypeCast null = null)
             equal (Array.ofSeq (tsWSTypeCast [| 1; 2 |])) [| 1; 2 |]
+        }
+
+        Test "Type attributes" {
+            equal (typedLength "abc") (box 3)
+            equal (typedLength [| 1; 2 |]) (box 2)
+            equal (typedFirst<int> [| box 5 |]) (box 5)
         }
 
         Test "Async functions" {

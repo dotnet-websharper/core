@@ -1331,13 +1331,40 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                             } : CodeReader.CSharpMethod
                     | k -> failwithf "Unexpected method kind: %s" (System.Enum.GetName(typeof<MethodKind>, k))
                     
+            /// TypeScript type from a WebSharper.Type attribute on a parameter, the return value or the method
+            let tsTypeAttribute (attrs: seq<AttributeData>) =
+                attrs |> Seq.tryPick (fun a ->
+                    if not (isNull a.AttributeClass) && a.AttributeClass.ToDisplayString() = "WebSharper.TypeAttribute" then
+                        match Seq.tryHead a.ConstructorArguments with
+                        | Some arg when (arg.Value :? string) ->
+                            let gs =
+                                Seq.append meth.ContainingType.TypeParameters meth.TypeParameters
+                                |> Seq.map (fun p -> p.Name) |> List.ofSeq
+                            try Some (TSType.ParseWith (fun n -> List.tryFindIndex ((=) n) gs) (arg.Value :?> string))
+                            with e ->
+                                error ("Error parsing TypeScript type of Type attribute: " + e.Message)
+                                None
+                        | _ -> None
+                    else None
+                )
+
             let getBody isInline =
                 if meth.IsAbstract then Undefined else
-                let parsed = getParsed() 
-                let args = parsed.Parameters |> List.map (fun p -> p.ParameterId)
+                let parsed = getParsed()
+                let args =
+                    parsed.Parameters |> List.map (fun p ->
+                        // generated members have parameters without a symbol
+                        if isNull p.Symbol then p.ParameterId else
+                        match tsTypeAttribute (p.Symbol.GetAttributes()) with
+                        | Some t when not (isInline || makeInline) -> p.ParameterId.WithType(Some (TSType t))
+                        | _ -> p.ParameterId
+                    )
                 let returnType =
                     if obj.ReferenceEquals(parsed.ReturnType, Unchecked.defaultof<_>) then None
-                    else Some parsed.ReturnType
+                    else
+                        match tsTypeAttribute (Seq.append (meth.GetReturnTypeAttributes()) (meth.GetAttributes())) with
+                        | Some t when parsed.ReturnType <> VoidType && not (isInline || makeInline) -> Some (TSType t)
+                        | _ -> Some parsed.ReturnType
                 if isInline || makeInline then
                     match parsed.Body with
                     | IgnoreSourcePos.Return e ->
