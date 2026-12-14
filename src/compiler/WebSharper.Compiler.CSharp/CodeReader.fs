@@ -3557,12 +3557,19 @@ type RoslynTransformer(env: Environment) =
                         NonGeneric (TypeDefinition { Assembly = "netstandard"; FullName = "System.InvalidCastException" }),
                         Constructor { CtorParameters = [ NonGenericType Definitions.String ] },
                         [ Value (String ("Unable to cast object to type '" + toSymbol.ToDisplayString() + "'.")) ])
-                Let(v, expression,
-                    Conditional((Var v ^== Value Null) ^|| TypeCheck(Var v, toTyp), Var v, StatementExpr(Throw invalidCast, None)))
+                let checkedExpr =
+                    Let(v, expression,
+                        Conditional((Var v ^== Value Null) ^|| TypeCheck(Var v, toTyp), Var v, StatementExpr(Throw invalidCast, None)))
+                // typed as the target type in TypeScript output
+                Coerce(checkedExpr, fromTyp, toTyp)
             else
             match fromTyp, toTyp with
             | ConcreteType { Generics = []; Entity = ft }, ConcreteType { Generics = []; Entity = tt } ->
-                NumericConversion ft tt expression
+                let converted = NumericConversion ft tt expression
+                // no conversion in JavaScript: keep the target type for TypeScript output
+                if obj.ReferenceEquals(converted, expression) then
+                    Coerce(expression, fromTyp, toTyp)
+                else converted
             | _ ->
                 Coerce(expression, fromTyp, toTyp)
         elif symbol.MethodKind = MethodKind.Constructor then

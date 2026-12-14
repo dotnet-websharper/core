@@ -1119,8 +1119,11 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
             let res = Substitution(args, ?thisObj = thisObj).TransformExpression(ge)
             let trRes = if isCompiled then res else this.TransformExpression res
             if assertReturnType then
-                let t = comp.TypeTranslator.TSTypeOf retTyp
-                Cast(t, trRes)
+                // through `any`, an assertion to an unrelated type is an error in TypeScript
+                match comp.TypeTranslator.TSTypeOf retTyp, trRes with
+                | TSType.Any, _ -> Cast(TSType.Any, trRes)
+                | t, Cast(TSType.Any, _) -> Cast(t, trRes)
+                | t, _ -> Cast(t, Cast(TSType.Any, trRes))
             else trRes
         with _ ->
             failwithf "Error during applying inline: %s" (Debug.PrintExpression expr)

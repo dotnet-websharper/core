@@ -224,6 +224,12 @@ let hasNoStatements b = List.isEmpty b.Statements
 
 let (|MayCastAny|) = function I.Cast(TSType.Any, x) | x -> x
 
+/// Skips TypeScript casts, for example `<T><any>x` of `As<'T>`
+let rec (|IgnoreCasts|) e =
+    match e with
+    | I.Cast (_, x) -> (|IgnoreCasts|) x
+    | _ -> e
+
 let rec (|PropSet|_|) expr =
     match IgnoreExprSourcePos expr with
     | Unary (UnaryOperator.``void``, I.ItemSet (MayCastAny(I.Var objVar), I.Value (String field), value))
@@ -378,7 +384,7 @@ let optimize expr =
         let eq = (v = Null)
         Value (Bool (if op = BinaryOperator.``==`` || op = BinaryOperator.``===`` then eq else not eq))
     // eta-reduction
-    | Function (vars, None, _, I.Return (I.Application (f, args, { KnownLength = Some i }) | I.Cast (_, I.Application (f, args, { KnownLength = Some i }))))
+    | Function (vars, None, _, I.Return (IgnoreCasts (I.Application (f, args, { KnownLength = Some i }))))
         when List.length args = i && sameVars vars args && isPureExpr f && VarsNotUsed(vars).Get(f) ->
         f
     // created for sprintf

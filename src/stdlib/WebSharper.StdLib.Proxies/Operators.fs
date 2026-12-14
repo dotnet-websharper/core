@@ -433,7 +433,7 @@ let Tanh (x: 'T) = X<'T>
 let inline Truncate<'T> (x: 'T) =
     if x <. 0 then Ceiling x else Floor x
 
-[<Inline "$x">]
+[<Inline "$x as any as T">]
 let Unbox (x: obj) = X<'T>
 
 [<Inline "$x == null">]

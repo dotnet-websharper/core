@@ -507,8 +507,12 @@ and Expression (expression) =
     | S.Super ->
         Word "super"    
     | S.Cast (t, e) ->
-        Token "<" ++ Expression t ++ Token ">"
-        ++ ParensExpression 1 e 
+        // `(x as T)`: an angle bracket assertion `<T>x` after a `<` comparison reads as a generic call
+        let operand =
+            match S.IgnoreExprPos e with
+            | S.Cast _ -> Expression e // already in parentheses
+            | _ -> ParensExpression 1 e
+        Token "(" ++ operand ++ Word "as" ++ Expression t ++ Token ")"
     | S.ClassExpr (n, b, i, ms) ->
         Word "class" 
         ++ Optional Id n 

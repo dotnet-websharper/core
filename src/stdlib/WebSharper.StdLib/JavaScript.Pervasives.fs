@@ -29,7 +29,7 @@ open WebSharper
 module M = WebSharper.Core.Macros
 
 /// Casts an object to the desired type.
-[<Inline "$x">]
+[<Inline "$x as any as T">]
 let As<'T> (x: obj) = X<'T>
 
 [<Inline "$x * $y">]

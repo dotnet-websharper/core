@@ -623,6 +623,11 @@ let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattene
                 if output = O.JavaScript then 
                     this.TransformExpression b
                 else 
+                    match a, b with
+                    | TSType.Any, IgnoreExprSourcePos (Cast (TSType.Any, _)) ->
+                        // `<any><any>x` from nested casts, such as `As` of a cast value
+                        this.TransformExpression b
+                    | _ ->
                     base.TransformCast(resModule a, b)
 
             override this.TransformNewTuple(a, t) =

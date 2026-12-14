@@ -262,11 +262,11 @@ type TypeTranslator(lookupType: TypeDefinition -> LookupTypeResult, ?tsTypeOfAdd
             | _ -> failwith "only 1 and 2-dim arrays are supported"
         | TupleType (ts, _) -> TSType.Tuple (ts |> List.map (this.TSTypeOf))
         | FSharpFuncType (a, r) -> 
-            let ta =
-                match a with
-                | VoidType -> []
-                | _ -> [this.TSTypeOf a]
-            TSType.Lambda(ta, this.TSTypeOf r)
+            match a with
+            | VoidType ->
+                // called with or without the unit argument
+                TSType.LambdaWithOpt([ TSType.Void, true ], this.TSTypeOf r)
+            | _ -> TSType.Lambda([ this.TSTypeOf a ], this.TSTypeOf r)
         | ByRefType t -> 
             TSType.Generic (tsTypeOfAddress ByRefAddress, [this.TSTypeOf t])
         | VoidType -> TSType.Void
