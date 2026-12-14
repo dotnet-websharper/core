@@ -751,7 +751,7 @@ type NumericMacro() =
                 if name = "System.Single" || name = "System.Double" then
                     exprParse
                     <| toNumber x
-                    <| fun _ -> ex
+                    <| fun _ -> StatementExpr(Throw ex, None)
                     <| fun id -> Var id
                     |> MacroOk
                 else MacroFallback
