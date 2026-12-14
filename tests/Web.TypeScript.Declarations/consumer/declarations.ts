@@ -77,14 +77,13 @@ if (tree.$ === 1) {
 const emptyNumbers: Tree<number> = TreeClass.Leaf;
 const emptyStrings: Tree<string> = TreeClass.Leaf;
 
-// A union represented by null: instance members take the value as `this`
+// A union represented by null: instance members take the value as first argument
 
 declare const maybe: Maybe<number>;
-const orDefault: (this: Maybe<number>, d: number) => number = OrDefault;
-const value: number = orDefault.call(maybe, 0);
+const value: number = OrDefault(maybe, 0);
 // @ts-expect-error the default has the type of the value
-const wrongDefault: (this: Maybe<number>, d: string) => string = OrDefault;
-// @ts-expect-error called without a value as `this`
+const wrongDefault: string = OrDefault(maybe, "x");
+// @ts-expect-error called without the value
 OrDefault(0);
 if (maybe !== null) {
   const x: number = maybe.$0;

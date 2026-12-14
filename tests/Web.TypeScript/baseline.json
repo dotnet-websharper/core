@@ -69,7 +69,6 @@
     "WebSharper.Tests/WebSharper.Tests.Object.ClassWithNoPrototype.ts": 4,
     "WebSharper.Tests/WebSharper.Tests.Optimizations.ts": 1,
     "WebSharper.Tests/WebSharper.Tests.Regression.Bug553.C.ts": 5,
-    "WebSharper.Tests/WebSharper.Tests.TypeScriptDeclarations.Api.ts": 1,
     "WebSharper.Web.Tests/$Generated.ts": 4,
     "WebSharper.Web.Tests/$StartupCode_ClientSideJson.ts": 1,
     "WebSharper.Web.Tests/$StartupCode_Remoting.ts": 2,

@@ -791,7 +791,15 @@ let rec transformExpression (env: Environment) (expr: FSharpExpr) =
             | _ ->
             match IgnoreExprSourcePos (tr func) with
             | CallNeedingMoreArgs(thisObj, td, m, ca) ->
-                Call(thisObj, td, m, ca @ (args |> List.map trArg))
+                let moreArgs =
+                    match args with
+                    | [a] when isUnit a.Type ->
+                        // the method has no unit parameter
+                        match IgnoreExprSourcePos (trArg a) with
+                        | Undefined | Value Null -> []
+                        | ta -> [ta]
+                    | _ -> args |> List.map trArg
+                Call(thisObj, td, m, ca @ moreArgs)
             | trFunc ->
                 match args with
                 | [a] when isUnit a.Type ->

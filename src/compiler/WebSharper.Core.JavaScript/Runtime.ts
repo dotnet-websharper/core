@@ -68,7 +68,7 @@ export function GetOptional<T>(value: T | undefined): { $: 1, $0: T } | null {
   return (value === void 0) ? null : { $: 1, $0: value };
 }
 
-export function GetValueOptional(value) {
+export function GetValueOptional<T>(value: T | undefined): { $: 0 } | { $: 1, $0: T } {
   return (value === void 0) ? { $: 0 } : { $: 1, $0: value };
 }
 

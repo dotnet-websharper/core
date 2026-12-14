@@ -826,13 +826,7 @@ let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattene
                             let thisT = tsTypeOf gsArr (NonGenericType typ) |> addGenerics cgen
                             if argCount = List.length pts then withThis thisT pts else TSType.Lambda(thisT :: pts, tsTypeOf gsArr r)
                         else
-                            match p, pts with
-                            | ConcreteType ct :: _, thisT :: pts when ct.Entity = typ && argCount = List.length pts ->
-                                // F# compiles instance members of unions represented by null to static methods taking
-                                // the instance first, the JavaScript function reads it as `this`
-                                withThis thisT pts
-                            | _ ->
-                                TSType.Lambda(pts, tsTypeOf gsArr r)
+                            TSType.Lambda(pts, tsTypeOf gsArr r)
                 | _ ->
                     let r = m.Value.ReturnType
                     let r =
