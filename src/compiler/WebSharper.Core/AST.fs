@@ -1519,6 +1519,12 @@ module JSRuntime =
         runtimeFunc "Lazy" Pure [Lambda([i], None, factory setInstance)]
     let PrintObject obj = runtimeFunc "PrintObject" Pure [obj]
     let GetOptional value = runtimeFunc "GetOptional" Pure [value]
+    let GetValueOptional value = runtimeFunc "GetValueOptional" Pure [value]
+    /// Reads an optional field holding the value of an option or voption of type `t`
+    let GetOptionalOfType (t: Type) value =
+        match t with
+        | ConcreteType ct when ct.Entity = Definitions.FSharpValueOption -> GetValueOptional value
+        | _ -> GetOptional value
     let SetOptional obj field value = runtimeFunc "SetOptional" NonPure [obj; field; value]
     let DeleteEmptyFields obj fields = runtimeFunc "DeleteEmptyFields" NonPure [obj; NewArray fields] 
     let CombineDelegates dels = runtimeFunc "CombineDelegates" Pure [dels]  

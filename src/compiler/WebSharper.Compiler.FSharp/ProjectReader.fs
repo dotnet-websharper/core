@@ -824,10 +824,16 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                                         | Member.Implementation (_, mdef) ->
                                             mdef.Value.ReturnType
                                         | _ -> VoidType
+                                    // instance members compiled as static methods (UseNullAsTrueValue unions,
+                                    // CompilationRepresentation Static) take the instance as first argument
+                                    let vars, thisVar =
+                                        match memdef with
+                                        | Member.Method (false, _) -> Option.toList env.This @ vars, None
+                                        | _ -> vars, env.This
                                     if returnType = VoidType then
-                                        Function(vars, env.This, None, ExprStatement b)
+                                        Function(vars, thisVar, None, ExprStatement b)
                                     else
-                                        Function(vars, env.This, Some returnType, Return b)
+                                        Function(vars, thisVar, Some returnType, Return b)
                         let currentMethod =
                             match memdef with
                             | Member.Method (_, m) -> 
@@ -941,7 +947,7 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                         jsMethod true
                     | A.MemberKind.OptionalField ->
                         if meth.IsPropertyGetterMethod then
-                            let i = JSRuntime.GetOptional (ItemGet(Hole 0, Value (String meth.CompiledName.[4..]), Pure))
+                            let i = JSRuntime.GetOptionalOfType mdef.Value.ReturnType (ItemGet(Hole 0, Value (String meth.CompiledName.[4..]), Pure))
                             addM nrInline true None i
                         elif meth.IsPropertySetterMethod then  
                             let i = JSRuntime.SetOptional (Hole 0) (Value (String meth.CompiledName.[4..])) (Hole 1)

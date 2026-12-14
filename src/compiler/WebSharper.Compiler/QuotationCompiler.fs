@@ -241,7 +241,7 @@ type QuotationCompiler (meta : M.Info) =
                         jsMember true
                     | A.MemberKind.OptionalField ->
                         if m.Name.StartsWith("get_") then
-                            let i = JSRuntime.GetOptional (ItemGet(Hole 0, Value (String m.Name.[4..]), Pure))
+                            let i = JSRuntime.GetOptionalOfType mdef.Value.ReturnType (ItemGet(Hole 0, Value (String m.Name.[4..]), Pure))
                             addMethod nrInline true i
                         elif m.Name.StartsWith("set_") then  
                             let i = JSRuntime.SetOptional (Hole 0) (Value (String m.Name.[4..])) (Hole 1)

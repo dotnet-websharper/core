@@ -1445,7 +1445,7 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                 | A.MemberKind.OptionalField ->
                     let mN = mdef.Value.MethodName
                     if mN.StartsWith "get_" then
-                        let i = JSRuntime.GetOptional (ItemGet(Hole 0, Value (String mN.[4..]), Pure))
+                        let i = JSRuntime.GetOptionalOfType mdef.Value.ReturnType (ItemGet(Hole 0, Value (String mN.[4..]), Pure))
                         addMethod (Some (meth, memdef)) mAnnot mdef nrInline true i
                     elif mN.StartsWith "set_" then  
                         let i = JSRuntime.SetOptional (Hole 0) (Value (String mN.[4..])) (Hole 1)

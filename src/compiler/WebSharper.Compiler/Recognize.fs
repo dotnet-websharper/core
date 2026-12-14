@@ -267,6 +267,7 @@ let wsRuntimeFunctions =
         "PrintObject"
         "DeleteEmptyFields"
         "GetOptional"
+        "GetValueOptional"
         "SetOptional"
         "SetOrDelete"
         "Apply"
