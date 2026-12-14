@@ -53,6 +53,10 @@ let Tests =
 
         Test "Double.Parse" {
             equal (D.Parse "1.5E3") 1.5E3
+            raises (D.Parse "abc")
+            equal (System.Single.Parse "2.5") 2.5f
+            raises (System.Single.Parse "abc")
+            equal (try D.Parse "abc" |> ignore; "" with :? System.FormatException -> "FormatException") "FormatException"
         }
 
     }
