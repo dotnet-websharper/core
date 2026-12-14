@@ -201,3 +201,62 @@ export default interface MyInterface {
 import MyInterface from "./WebSharper.Tests.MyInterface"
 export function getIntfObj():MyInterface
 ```
+
+
+## Stating TypeScript types
+
+The TypeScript output (`.ts`) and the declarations (`.d.ts`) take their types from the .NET types. Where the .NET type says too little, for example for `obj`, an erased union or a JavaScript value used in several ways, you can state the TypeScript type yourself. These annotations only affect TypeScript output, the `.js` output is the same with or without them.
+
+### Which tool to use
+
+- To type the result of an expression, cast it: `As<'T>`, `unbox`, `:?>` and C# casts are written as TypeScript casts.
+- To type values inside inline JavaScript, use TypeScript syntax in the `Inline` or `Direct` template.
+- To type the parameters or the return value of a member translated to JavaScript, put a `Type` attribute on them.
+- To type all occurrences of a proxied or stub type, put a `Type` attribute on the type.
+
+### Casts
+
+`As<'T> x`, `unbox<'T> x`, `x :?> 'T` and C# explicit casts such as `(Action)d` are written as `((x as any) as T)` in `.ts` output, as they state a type that TypeScript cannot check. Casts that convert a value, for example between numeric types, are unchanged.
+
+### TypeScript syntax in inline JavaScript
+
+`Inline` and `Direct` templates accept these TypeScript forms:
+
+- `expr as T`, a type assertion, with the precedence of a relational operator: `a + b as number` casts the sum.
+- Parameter annotations in arrow functions and `function`s: `(x: number, y?: string, ...rest: number[]) => ...`.
+- Variable annotations: `const n: number = $x`.
+
+```fsharp
+[<Inline "($x as any as number[]).length">]
+let count (x: obj) = X<int>
+
+[<Inline "$x as T[]">]
+let asArray<'T> (x: obj) = X<'T[]>
+```
+
+A type in a template can name the generic parameters of the member, class generics first: `T` above is replaced with the type argument at each call. Return type annotations of functions (`(): T =>`) and explicit type arguments of calls (`f<T>(x)`) are not supported.
+
+### Type attribute on parameters and return values
+
+On a member translated to JavaScript, `[<Type "...">]` on a parameter sets its TypeScript type, and on the return value (`[<return: Type "...">]` in F#, `[return: Type("...")]` in C#) or on the member, the return type:
+
+```fsharp
+[<JavaScript>]
+let length ([<Type "string | unknown[]">] x: obj) : [<return: Type "number">] obj =
+    x?length
+```
+
+```typescript
+export function length(x: string | unknown[]): number
+```
+
+### TypeScript type syntax
+
+The `Type` attribute and the templates accept the following subset of TypeScript type syntax. Anything else is reported as an error in templates. In a `Type` attribute on a type, text that cannot be parsed is written to the output as it is.
+
+- Primitive and named types: `number`, `string`, `boolean`, `void`, `any`, `unknown`, `never`, `null`, `undefined`, `Dom.Element`, string and number literal types such as `'a'` or `1`.
+- Generic types `Map<string, number>`, arrays `number[]`, tuples `[number, string]`, unions `A | B` and intersections `A & B`, in parentheses where needed: `(number | string)[]`.
+- Function types `(a: number, b?: string, ...r: number[]) => void`, with an optional `this: T` parameter, and constructor types `new (a: number) => T`.
+- Object types `{ a: number; b?: string; f(x: number): void }` and index signatures `{ [key: string]: number }`.
+- Generic parameters by name, or by position as `$0`, `$1`, class generics first.
+- `$wstype(Assembly/Full.TypeName)` for the TypeScript type WebSharper generates for a .NET type, with type arguments as `$wstype(...)<T>`, and `$import(Name, module)` for an export of a JavaScript module. In inline JavaScript, write the arguments as string literals: `$wstype("WebSharper.StdLib/System.Collections.Generic.IEnumerable`1")<T>`.
