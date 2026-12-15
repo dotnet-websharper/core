@@ -2482,7 +2482,7 @@ module internal Fetch =
                     "signal", Dom.Interfaces.AbortSignal.Type
                 ]
         }
-        |> WithTSType "Request"
+        |> WithTSType "RequestInit"
 
     let Body =
         Instance [

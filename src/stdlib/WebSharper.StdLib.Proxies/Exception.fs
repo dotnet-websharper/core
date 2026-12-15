@@ -43,7 +43,7 @@ type private ExceptionProxy =
     static member CtorProxy (message: string, inner: exn) = Exception.withInner (message, inner)
 
     member this.Message with [<Inline "$this.message">] get () = X<string>
-    member this.InnerException with [<Inline "$this.inner">] get () = X<System.Exception>
+    member this.InnerException with [<Inline "($this as any).inner">] get () = X<System.Exception>
     member this.StackTrace with [<Inline "$this.stack">] get () = X<string>
 
 [<Proxy(typeof<MatchFailureException>)>]

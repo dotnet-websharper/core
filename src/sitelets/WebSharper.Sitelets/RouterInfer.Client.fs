@@ -221,7 +221,7 @@ type RoutingMacro() =
                 | _ ->
                 match annot.FormData with
                 | Some _ ->
-                    Call(None, NonGeneric routerOpsModule, NonGeneric FormDataOp, [ queryRouter t name r ])
+                    Call(None, NonGeneric routerOpsModule, Generic FormDataOp [ t ], [ queryRouter t name r ])
                 | _ -> 
                 match annot.Json with
                 | Some _ ->
@@ -336,7 +336,7 @@ type RoutingMacro() =
                                                             queryFields <- queryFields |> Option.map (fun q -> q.Remove f.Name)
                                                             queryRouter2 fTyp f.Name r (qName |> Option.defaultValue f.Name)
                                                         elif formDataFields |> Option.exists (fun q -> q.Remove f.Name) then
-                                                            Call(None, NonGeneric routerOpsModule, NonGeneric FormDataOp, [ queryRouter fTyp f.Name r ])
+                                                            Call(None, NonGeneric routerOpsModule, Generic FormDataOp [ fTyp ], [ queryRouter fTyp f.Name r ])
                                                         elif jsonField |> Option.exists (fun j -> j = f.Name) then
                                                             Call(None, NonGeneric routerOpsModule, Generic JsonOp [ fTyp ], [])
                                                         elif annot.IsWildcard then wildCardRouter fTyp

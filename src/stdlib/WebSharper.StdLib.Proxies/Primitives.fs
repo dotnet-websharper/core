@@ -31,13 +31,13 @@ type internal N =
         let x : float = JS.Plus s
         if x !==. (x -. (x %. 1)) then
             raise (System.FormatException "Input string was not in a correct format.")
-        elif (x <. min) || (x >. max) then
+        elif (x <. As<float> min) || (x >. As<float> max) then
             raise (System.OverflowException overflowMsg)
         else As<'T> x
 
     static member TryParse<'T>(s: string, min: 'T, max: 'T, r: outref<'T>) =
         let x : float = JS.Plus s
-        let ok = x ===. (x -. (x %. 1)) && (x >=. min) && (x <=. max)
+        let ok = x ===. (x -. (x %. 1)) && (x >=. As<float> min) && (x <=. As<float> max)
         // like .NET, the out value is 0 when parsing fails
         r <- if ok then As<'T> x else As<'T> 0
         ok
@@ -46,14 +46,14 @@ type internal N =
         let x = bigint.Parse s
         if x !==. (x -. (x %. 1L)) then
             raise (System.FormatException "Input string was not in a correct format.")
-        elif (x <. min) || (x >. max) then
+        elif (x <. As<bigint> min) || (x >. As<bigint> max) then
             raise (System.OverflowException overflowMsg)
         else As<'T> x
 
     static member TryParseBigInt<'T>(s: string, min: 'T, max: 'T, r: outref<'T>) =
         match bigint.TryParse s with
         | true, x ->
-            let ok = x ===. (x -. (x %. 1L)) && (x >=. min) && (x <=. max)
+            let ok = x ===. (x -. (x %. 1L)) && (x >=. As<bigint> min) && (x <=. As<bigint> max)
             r <- if ok then As<'T> x else As<'T> 0L
             ok
         | _ -> r <- As<'T> 0L; false

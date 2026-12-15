@@ -96,7 +96,7 @@ module Provider =
         ()
         fun () x ->
             if JS.TypeOf x ===. JS.Object && x !=. null then
-                let o = New []
+                let o : obj = New []
                 let tag = x?("$")
                 let tagName, fields = cases.[tag]
                 if JS.TypeOf discr = JS.Kind.String then o?(As<string> discr) <- tagName
@@ -123,9 +123,9 @@ module Provider =
             let e = encEl()
             box (Array.map e a)
 
-    let EncodeSeq (encEl: (unit -> 'T -> obj)) : (unit -> 'T[] -> obj) =
+    let EncodeSeq (encEl: (unit -> 'T -> obj)) : (unit -> seq<'T> -> obj) =
         ()
-        fun () (a: 'T[]) ->
+        fun () (a: seq<'T>) ->
             let e = encEl()
             box (Seq.map e a |> Array.ofSeq)
 
@@ -179,7 +179,8 @@ module Provider =
             for x in d :> seq<'T> do o.Push(e x) |> ignore
             box o
 
-    let DecodeTuple (decs: (unit -> obj -> obj)[]) : (unit -> obj -> obj[]) =
+    // the result is a tuple of any length: obj
+    let DecodeTuple (decs: (unit -> obj -> obj)[]) : (unit -> obj -> obj) =
         As (EncodeTuple decs)
 
     let DecodeDateTime() =
@@ -218,7 +219,7 @@ module Provider =
     let DecodeRecord (t: obj -> 'T) (fields: (string * (unit -> obj -> obj) * OptionalFieldKind)[]) : (unit -> obj -> 'T) =
         ()
         fun () (x: obj) ->
-            let o = New []
+            let o : obj = New []
             fields |> Array.iter (fun (name, dec, kind) ->
                 match kind with
                 | OptionalFieldKind.NotOption ->
@@ -237,7 +238,7 @@ module Provider =
                     if x?(name) ===. JS.Undefined then
                         o?(name) <- (dec () x?(name))
                 | _ -> failwith "Invalid field option kind")
-            if t ===. JS.Undefined then o else t o
+            if t ===. JS.Undefined then As<'T> o else t o
 
     let DecodeClass (t: obj -> 'T) (fields: (string * (unit -> obj -> obj) * OptionalFieldKind)[]) (subClassDecoders: (unit -> obj -> 'T)[]) : (unit -> obj -> 'T) =
         ()
@@ -257,7 +258,7 @@ module Provider =
         ()
         fun () (x: obj) ->
             if JS.TypeOf x ===. JS.Object && x !=. null then
-                let o = New []
+                let o : obj = New []
                 let tag =
                     // [<NamedUnionCases(discr)>]
                     if JS.TypeOf discr ===. JS.Kind.String then
@@ -287,7 +288,7 @@ module Provider =
                                 then Some (dec () x?(``to``))
                                 else None
                         | _ -> failwith "Invalid field option kind")
-                if t ===. JS.Undefined then o else t o
+                if t ===. JS.Undefined then As<'T> o else t o
             else x :?> 'T // [<Constant>]
 
     let DecodeArray (decEl :(unit -> obj -> 'T)) : (unit -> obj -> 'T[]) =
@@ -387,6 +388,18 @@ module Macro =
             | None ->
                 failwithf "Json macro failed to find method %s.%s" providerType.Value.FullName f
 
+        /// a call with type arguments, so that TypeScript does not infer `unknown` for them
+        let invokeGeneric (comp: M.ICompilation) isEnc n (gs: Type list) args = 
+            let f = (if isEnc then "Encode" else "Decode") + n
+            let m = comp.GetClassInfo(providerType).Value.Methods.Keys |> Seq.tryFind (fun m -> m.Value.MethodName = f)
+            match m with 
+            | Some m when m.Value.Generics = gs.Length ->
+                Call(None, NonGeneric providerType, Generic m gs, args)
+            | Some m ->
+                Call(None, NonGeneric providerType, NonGeneric m, args)
+            | None ->
+                failwithf "Json macro failed to find method %s.%s" providerType.Value.FullName f
+
         let invokeId (comp: M.ICompilation) = 
             let m = comp.GetClassInfo(providerType).Value.Methods.Keys |> Seq.tryFind (fun m -> m.Value.MethodName = "Id")
             match m with 
@@ -421,6 +434,7 @@ module Macro =
             let addTypeDep td = param.Dependencies.Add (M.TypeNode td)
             let comp = param.Compilation
             let call = invoke comp isEnc
+            let callGeneric = invokeGeneric comp isEnc
             let ident = lazy invokeId comp 
             let isIdent r =
                 match r with 
@@ -439,7 +453,7 @@ module Macro =
                         ok ident.Value
                     else
                         itemEncoder >>= fun e ->
-                        ok (call "Array" [e])
+                        ok (callGeneric "Array" [t] [e])
                 | C (T "System.Collections.Generic.IEnumerable`1", [t]) ->
                     let itemEncoder = encode t
                     if not isEnc && isIdent itemEncoder then

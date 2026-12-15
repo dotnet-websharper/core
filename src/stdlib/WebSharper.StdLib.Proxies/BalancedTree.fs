@@ -116,7 +116,7 @@ module internal BalancedTree =
 
     /// Unzips a tree into a matching node and a spine.
     let Lookup (k: 'T) (t: Tree<'T>) =
-        let mutable spine = [||]
+        let mutable spine : (bool * 'T * Tree<'T>)[] = [||]
         let mutable t = t
         let mutable loop = true
         while loop do

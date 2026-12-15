@@ -168,10 +168,9 @@ let getHashCode(o: obj) = X<int>
 
 let hashObject (o: obj) =
     if JS.In "GetHashCode" o then getHashCode o else
-        let (++) = hashMix
         let h = ref 0
         JS.ForEach o (fun key ->
-            h := !h ++ hashString key ++ Unchecked.hash ((?) o key)
+            h := hashMix (hashMix !h (hashString key)) (Unchecked.hash ((?) o key))
             false)
         !h
 
