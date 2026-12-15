@@ -480,11 +480,34 @@ let packageTypeWith (factories: bool) (output: O) (refMeta: M.Info) (current: M.
         lazy 
         classRes.Values |> Seq.map (fun (_, classId, outerClassId) -> outerClassId, classId) |> dict
 
+    /// the types of a flattened package (a library with dead code elimination), each written to its own module named
+    /// by the type's name (the assembly of a proxied type differs from the one of its module)
+    let packagedTypes =
+        lazy
+        Seq.append current.Classes.Keys current.Interfaces.Keys
+        |> Seq.map (fun t -> t.Value.FullName.Replace('+', '.'))
+        |> HashSet
+
+    /// A type whose module dead code elimination left out of a flattened package: its TypeScript type is any.
+    let isLeftOut (a: Address) =
+        flattened && output <> O.JavaScript &&
+        match a.Module with
+        | DotNetType m -> not (packagedTypes.Value.Contains(m.TypeName.Replace('+', '.')))
+        | _ -> false
+
+    /// an interface that can be extended or implemented: not one left out of the package (any)
+    let isDeclaredType (t: TSType) =
+        match t with
+        | TSType.Any
+        | TSType.Generic (TSType.Any, _) -> false
+        | _ -> true
+
     let tsTypeOfAddress (a: Address) =
         let t = a.Address |> List.rev
         match a.Module with
         | StandardLibrary
         | ImportedFile _ -> TSType.Named t
+        | DotNetType _ when isLeftOut a -> TSType.Any
         | JavaScriptModule _ 
         | NpmPackage _
         | DotNetType _ ->
@@ -552,6 +575,7 @@ let packageTypeWith (factories: bool) (output: O) (refMeta: M.Info) (current: M.
     let resModule (t: TSType) =
         if output = O.JavaScript then t else 
         t.ResolveAddress (fun a ->
+            if isLeftOut a then TSType.Any else
             let a =
                 match a.Address with
                 | [] -> { a with Address = [ "default" ] }
@@ -1613,7 +1637,27 @@ let packageTypeWith (factories: bool) (output: O) (refMeta: M.Info) (current: M.
                     :: List.ofSeq members, cgen, bgen)
             let implements =
                 if output = O.JavaScript then [] else
-                c.Implements |> List.map typeTranslator.TSInterfaceTypeOfConcrete
+                // with dead code elimination, the class can lack members of an interface it implements; TypeScript
+                // types are structural, so the class is still usable as the interface where it has the members
+                let implementsAll =
+                    if not flattened then fun _ -> true else
+                    let names = HashSet<string>()
+                    let addNames (cls: M.ClassInfo) =
+                        for mi in cls.Methods.Values do
+                            match withoutMacros mi.CompiledForm with
+                            | M.Instance (n, _, _) -> names.Add n |> ignore
+                            | _ -> ()
+                    addNames c
+                    for bcls, _ in baseClassInfos.Value.Values do addNames bcls
+                    let rec all (i: TypeDefinition) =
+                        match allInterfaces.TryFind i with
+                        | Some intf ->
+                            intf.Methods.Values |> Seq.forall (fun (n, _, _) -> names.Contains n)
+                            && intf.Extends |> List.forall (fun e -> all e.Entity)
+                        | _ -> true
+                    fun (i: Concrete<TypeDefinition>) -> all i.Entity
+                c.Implements |> List.filter implementsAll |> List.map typeTranslator.TSInterfaceTypeOfConcrete
+                |> List.filter isDeclaredType
             let classDecl = Class(classId, baseType, implements, List.ofSeq members, cgen, bgen)
             match baseType with
             | Some b ->
@@ -1695,7 +1739,7 @@ let packageTypeWith (factories: bool) (output: O) (refMeta: M.Info) (current: M.
 
             let extends =
                 if output = O.JavaScript then [] else
-                i.Extends |> List.map typeTranslator.TSInterfaceTypeOfConcrete
+                i.Extends |> List.map typeTranslator.TSInterfaceTypeOfConcrete |> List.filter isDeclaredType
 
             addStatement <| export true (
                 Interface(classId, extends, imems, gen)

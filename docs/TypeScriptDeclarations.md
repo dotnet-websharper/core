@@ -27,6 +27,12 @@ This is how you can upgrade a WebSharper library project to produce code output 
   ```
 * Build your project which now writes dead code eliminated output to `build` folder, then packages it into a `tgz` package with `npm`. You can test locally with `npm install PathToTgz`, and run `npm publish PathToTgz` when ready to push to the public registry.
 
+## TypeScript modules
+
+With the [`ts`](CompilerSettings.md#ts) setting (or the `WebSharperTypeScriptOutput` MSBuild property), WebSharper also writes each generated module as TypeScript (`.ts`), next to the `.js`, so that TypeScript code can import WebSharper code and a TypeScript build or bundler can type-check it. The `.ts` modules take the place of the generated `.d.ts` files. A `javascriptExport` library also gets an `index.ts` next to `index.js`.
+
+The generated `.ts` compiles without errors with TypeScript's default settings, not yet with `strict`. As TypeScript also checks `.ts` files in `node_modules` (`skipLibCheck` only skips `.d.ts` files), an npm package for TypeScript users should ship the `.d.ts` declarations rather than the `.ts` modules.
+
 ## Type translations
 
 - Numeric values except `int64` and `uint64` are translated to type `number`. Also `DateTime` and `TimeSpan` are translated to type `number`.

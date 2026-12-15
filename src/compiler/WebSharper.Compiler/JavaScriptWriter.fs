@@ -952,6 +952,8 @@ and transformTypeName (env: Environment) (isDeclaringParameter: bool) (typ: TSTy
         trN n + "[]"
     | TSType.Generic (TSType.Named ["Array"], [ t ]) ->
         "(" + trN t + ")[]"
+    // a type that is not available, such as one left out by dead code elimination
+    | TSType.Generic (TSType.Any, _) -> "any"
     | TSType.Generic (t, g) -> (trN t) + "<" + (g |> Seq.map (trN) |> String.concat ", ")  + ">"
     | TSType.Imported (i, n) -> (transformId env i).Name :: n |> String.concat "."
     | TSType.Importing _ -> "TODO_TYPE" //failwith "TypeScript type from an unresolved module"

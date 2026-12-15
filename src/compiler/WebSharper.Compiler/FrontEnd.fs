@@ -719,13 +719,22 @@ let UnpackLibraryCode (logger: LoggerBase) (comp: Compilation option) (refMeta: 
             let x = if isJsx then "x" else ""
             makeFile (name + ".js" + x) js
 
-        if dts then
-            let dtspkg = 
-                JavaScriptPackager.packageAssembly O.TypeScriptDeclaration refMeta currentL "" true (comp |> Option.bind (fun c -> c.EntryPoint)) JavaScriptPackager.EntryPointStyle.LibraryBundle
-            for name, p in dtspkg do
-                let program, _ = p |> WebSharper.Compiler.JavaScriptWriter.transformProgram O.TypeScriptDeclaration WebSharper.Core.JavaScript.Readable
-                let js, _, _ = WebSharper.Compiler.JavaScriptPackager.programToString WebSharper.Core.JavaScript.Readable WebSharper.Core.JavaScript.Writer.CodeWriter program false
-                makeFile (name + ".d.ts") js
+        // with TypeScript output, the .ts modules next to the .js have the types, TypeScript resolves them before a
+        // .d.ts
+        let typeOutputs =
+            [
+                if ts then O.TypeScript, ".ts"
+                elif dts then O.TypeScriptDeclaration, ".d.ts"
+            ]
+
+        for output, ext in typeOutputs do
+            let pkg = 
+                JavaScriptPackager.packageAssembly output refMeta currentL "" true (comp |> Option.bind (fun c -> c.EntryPoint)) JavaScriptPackager.EntryPointStyle.LibraryBundle
+            for name, p in pkg do
+                let program, isJsx = p |> WebSharper.Compiler.JavaScriptWriter.transformProgram output WebSharper.Core.JavaScript.Readable
+                let code, _, _ = WebSharper.Compiler.JavaScriptPackager.programToString WebSharper.Core.JavaScript.Readable WebSharper.Core.JavaScript.Writer.CodeWriter program false
+                let x = if isJsx && output = O.TypeScript then "x" else ""
+                makeFile (name + ext + x) code
 
         logger.TimedStage (sprintf "Writing code files for library")
 
@@ -734,13 +743,13 @@ let UnpackLibraryCode (logger: LoggerBase) (comp: Compilation option) (refMeta: 
         let js, _, _ = WebSharper.Compiler.JavaScriptPackager.programToString WebSharper.Core.JavaScript.Readable WebSharper.Core.JavaScript.Writer.CodeWriter program false
         makeFile "index.js" js
 
-        if dts then
-            let rootJS = JavaScriptPackager.packageLibraryBundle current c.JavaScriptExports O.TypeScriptDeclaration 
-            let program, _ = rootJS |> WebSharper.Compiler.JavaScriptWriter.transformProgram O.TypeScriptDeclaration WebSharper.Core.JavaScript.Readable
-            let dts, _, _ = WebSharper.Compiler.JavaScriptPackager.programToString WebSharper.Core.JavaScript.Readable WebSharper.Core.JavaScript.Writer.CodeWriter program false
-            makeFile "index.d.ts" dts
+        for output, ext in typeOutputs do
+            let root = JavaScriptPackager.packageLibraryBundle current c.JavaScriptExports output
+            let program, _ = root |> WebSharper.Compiler.JavaScriptWriter.transformProgram output WebSharper.Core.JavaScript.Readable
+            let code, _, _ = WebSharper.Compiler.JavaScriptPackager.programToString WebSharper.Core.JavaScript.Readable WebSharper.Core.JavaScript.Writer.CodeWriter program false
+            makeFile ("index" + ext) code
 
-        logger.TimedStage (sprintf "Writing index.js for library")
+        logger.TimedStage (sprintf "Writing index files for library")
 
     | _ -> ()
 

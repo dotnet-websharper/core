@@ -300,6 +300,13 @@ Enable source maps for the generated JavaScript code. This is useful for debuggi
 
 If the value is `true`, WebSharper treats all interfaces in current project as if marked by the `Stub` attribute. This has the effect that interfaces act as easy interop tools with JavaScript, all method names are kept as is. By default, WebSharper creates longer unique names, so that .NET semantics can be used for interfaces, where a class can implement methods of the same name and signature from multiple interfaces.
 
+<a name="ts"></a>
+## "ts"
+
+**Type**: bool (default is `false`)
+
+Turns on the generation of TypeScript modules (`.ts`), also with the `WebSharperTypeScriptOutput` MSBuild property. The `.ts` modules are written next to the `.js` ones, so the project still runs without compiling them; they replace the generated `.d.ts` files, as TypeScript resolves an import of `./Module.js` to `Module.ts` first. Declaration files of bindings are still written. In a `javascriptExport` library, an `index.ts` re-exports the library's API next to `index.js`. The generated `.ts` compiles without errors with the default TypeScript settings, but not yet with `strict`, so for an npm package meant for TypeScript users the `.d.ts` declarations (the [`dts`](#dts) setting) are the better choice. See [TypeScript declarations](TypeScriptDeclarations.md).
+
 <a name="useJavaScriptSymbol"></a>
 ## "useJavaScriptSymbol"
 

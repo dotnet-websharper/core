@@ -175,31 +175,29 @@ module UnpackCommand =
             if cmd.WebResourcesOnly && not isCurrentAsm then
                 for r in a.GetResScripts() do
                     writeText script r.FileName r.Content false
-            elif cmd.UnpackTypeScript then
-                let tsScripts = a.GetScripts(O.TypeScript) |> Array.ofSeq
-                for r in tsScripts do
-                    writeText script r.FileName r.Content true
-                // declaration files of bindings, the generated ones have a .ts module next to them
-                let tsNames = tsScripts |> Seq.map (fun r -> r.FileName) |> System.Collections.Generic.HashSet
-                for r in a.GetScripts(O.TypeScriptDeclaration) do
-                    let n = r.FileName
-                    if not (tsNames.Contains(n.Substring(0, n.Length - ".d.ts".Length) + ".ts")) then
-                        writeText script n r.Content false
             else
+                // the JavaScript is always written, so that the project runs without compiling the TypeScript
                 for r in a.GetScripts(O.JavaScript) do
                     writeText script r.FileName r.Content true
-                if cmd.UnpackTypeScriptDeclaration then
+                if cmd.UnpackTypeScript then
+                    let tsScripts = a.GetScripts(O.TypeScript) |> Array.ofSeq
+                    for r in tsScripts do
+                        writeText script r.FileName r.Content false
+                    // declaration files of bindings; the generated modules have their types in the .ts next to them,
+                    // which TypeScript resolves before a .d.ts
+                    let tsNames = tsScripts |> Seq.map (fun r -> r.FileName) |> System.Collections.Generic.HashSet
+                    for r in a.GetScripts(O.TypeScriptDeclaration) do
+                        let n = r.FileName
+                        if not (tsNames.Contains(n.Substring(0, n.Length - ".d.ts".Length) + ".ts")) then
+                            writeText script n r.Content false
+                elif cmd.UnpackTypeScriptDeclaration then
                     for r in a.GetScripts(O.TypeScriptDeclaration) do
                         writeText script r.FileName r.Content false
             for r in a.GetContents() do
                 writeBinary content r.FileName (r.GetContentData())
             if cmd.UnpackSourceMap && not (cmd.WebResourcesOnly && not isCurrentAsm) then
-                if cmd.UnpackTypeScript then 
-                    for m in a.GetMapFiles(O.TypeScript) do
-                        writeText script m.FileName m.Content false
-                else
-                    for m in a.GetMapFiles(O.JavaScript) do
-                        writeText script m.FileName m.Content false                   
+                for m in a.GetMapFiles(O.JavaScript) do
+                    writeText script m.FileName m.Content false
                 for s in a.GetSources() do
                     writeText script s.FileName s.Content false
             cmd.Logger.TimedStage ("Unpacking from " + a.Name)

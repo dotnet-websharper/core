@@ -394,8 +394,8 @@ Target.create "RunFSharpConformanceRelease" <| fun _ ->
 "RunFSharpConformanceRelease"
     ==> "CI-Release"
 
-// TypeScript output: type-checks the .ts output of tests/Web.TypeScript and the .d.ts output of
-// tests/Web.TypeScript.Declarations (both built by WebSharper.sln), and TypeScript code using the declarations.
+// TypeScript output: type-checks the .ts output of tests/Web.TypeScript and tests/Web.TypeScript.Library, the .d.ts
+// output of tests/Web.TypeScript.Declarations (all built by WebSharper.sln), and TypeScript code using them.
 // Fails on any error.
 Target.create "RunTypeScriptCheckRelease" <| fun _ ->
     if Environment.environVarAsBoolOrDefault "SKIP_CORE_TESTING" false then
