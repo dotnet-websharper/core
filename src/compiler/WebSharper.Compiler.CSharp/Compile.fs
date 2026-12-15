@@ -134,12 +134,16 @@ let Compile config (logger: LoggerBase) tryGetMetadata =
     // the last WebSharper compilation finished (its output list is written last), and the
     // sidecar belongs to it. A csc run rewrites the assembly, also when only reference stamps
     // changed and the deterministic output has the same module id.
+    // A sidecar that cannot be read, for example written by an earlier WebSharper version with another metadata
+    // format, is compiled again.
     let alreadyCompiled (a: Assembly) =
         let listFile = Path.ChangeExtension(config.AssemblyFile, ".websharper.files")
-        a.HasRuntimeMetadata
-        || (a.Sidecar |> Option.exists (fun sc -> sc.ModuleId = a.ModuleId)
-            && File.Exists listFile
-            && File.GetLastWriteTimeUtc listFile >= File.GetLastWriteTimeUtc config.AssemblyFile)
+        try
+            a.HasRuntimeMetadata
+            || (a.Sidecar |> Option.exists (fun sc -> sc.ModuleId = a.ModuleId)
+                && File.Exists listFile
+                && File.GetLastWriteTimeUtc listFile >= File.GetLastWriteTimeUtc config.AssemblyFile)
+        with _ -> false
     // --wstranslateonly: only WebSharper inputs of a library changed (.websharper.wsdeps)
     if assem.IsSome && not config.TranslateOnly && alreadyCompiled assem.Value then
         logger.TimedStage "WebSharper resources already exist, skipping"
