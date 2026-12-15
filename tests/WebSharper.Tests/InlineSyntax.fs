@@ -46,7 +46,7 @@ let optionalCall (o: obj) = X<obj>
 [<Inline "{ v: 10, m(x) { return this.v + x } }">]
 let objWithMethod () = X<obj>
 
-[<Inline "$o.m?.(1)">]
+[<Inline "($o as any).m?.(1)">]
 let optionalMethodCall (o: obj) = X<int>
 
 [<Inline "const r = []; for (const x of $xs) r.push(x * 2); return r">]

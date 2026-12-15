@@ -960,8 +960,8 @@ let Tests =
         }
 
         Test "Bug #680 do not eta-reduce" {
-            let openThePit howmany =
-                failwithf "Attacked by %i flying monkeys" howmany
+            let openThePit (howmany: int) : int -> int =
+                failwith ("Attacked by " + string howmany + " flying monkeys")
             let e saveMeDelayedExecution = saveMeDelayedExecution |> (openThePit 1000000)
             equal (sprintf "%A" e) "<fun>"       
         }

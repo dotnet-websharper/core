@@ -18,26 +18,23 @@
 //
 // $end{copyright}
 
-// TypeScript output check: type-checks what WebSharper generates for the test assemblies and compares the number of
-// errors per file with baseline.json. The counts may only go down.
+// TypeScript output check: type-checks what WebSharper generates for the test assemblies, fails on any error.
 //
 //   ts   the .ts output of this project (wwwroot/Scripts/WebSharper), default compiler settings
 //   dts  the .d.ts output of ../Web.TypeScript.Declarations (same assemblies), `strict`, as a consumer would use them
 //   consumer  ../Web.TypeScript.Declarations/consumer: TypeScript using those declarations, `strict`, must have no errors
 //
-//   node check.mjs            compare; fail when a file has more errors than in the baseline, or a new file has errors
-//   node check.mjs --update   rewrite baseline.json from this run (commit it with the fix)
+//   node check.mjs            print the number of errors per file, fail when there are any
 //   node check.mjs --list     also print every error
 //
 // Build Web.TypeScript and Web.TypeScript.Declarations first (Release, part of WebSharper.sln), and run
 // `npm install` in the repository root for `typescript`. See README.md.
 
-import { readdirSync, statSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { readdirSync, statSync, existsSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const update = process.argv.includes("--update");
 const list = process.argv.includes("--list");
 
 const ts = (await import("typescript")).default;
@@ -66,7 +63,8 @@ const slash = p => p.split("\\").join("/");
 
 function check(name, { root, dts, strict, ownOnly }) {
   if (!existsSync(root)) throw new Error(`${root} not found: build the project in Release first (see README.md)`);
-  const files = collect(root, dts);
+  // external.d.ts: the modules that the tests import from npm or as assets
+  const files = [...collect(root, dts), join(here, "external.d.ts")];
   const program = ts.createProgram(files, {
     noEmit: true, strict, skipLibCheck: false, types: [],
     target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler,
@@ -85,35 +83,16 @@ function check(name, { root, dts, strict, ownOnly }) {
   const total = errors.length;
   console.log(`${name}: ${files.length} files, ${total} errors in ${Object.keys(perFile).length} files (strict: ${strict})`);
   if (list) console.log("  " + errors.join("\n  "));
-  // sorted keys keep baseline.json diffs stable
   return Object.fromEntries(Object.entries(perFile).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
 }
 
-const results = {};
-for (const [name, c] of Object.entries(corpora)) results[name] = check(name, c);
-
-const baselinePath = join(here, "baseline.json");
-if (update) {
-  writeFileSync(baselinePath, JSON.stringify(results, null, 2) + "\n");
-  console.log(`Wrote ${baselinePath}`);
-  process.exit(0);
-}
-
-const baseline = existsSync(baselinePath) ? JSON.parse(readFileSync(baselinePath, "utf8")) : {};
-const regressions = [], improved = [];
-for (const [name, perFile] of Object.entries(results)) {
-  const base = baseline[name] ?? {};
+let failed = false;
+for (const [name, c] of Object.entries(corpora)) {
+  const perFile = check(name, c);
   for (const [file, n] of Object.entries(perFile)) {
-    const b = base[file] ?? 0;
-    if (n > b) regressions.push(`${name} ${file}: ${b} -> ${n}`);
-    else if (n < b) improved.push(`${name} ${file}: ${b} -> ${n}`);
+    console.log(`  ${file}: ${n}`);
+    failed = true;
   }
-  for (const [file, b] of Object.entries(base))
-    if (!(file in perFile)) improved.push(`${name} ${file}: ${b} -> 0`);
 }
-
-const report = (title, xs) => { if (xs.length) console.log(`\n${title} (${xs.length}):\n  ` + xs.join("\n  ")); };
-report("Improved — run `node check.mjs --update` and commit baseline.json", improved);
-report("REGRESSIONS — `node check.mjs --list` prints the errors", regressions);
-
-process.exit(regressions.length ? 1 : 0);
+if (failed) console.log("\nThe generated TypeScript has errors, `node check.mjs --list` prints them.");
+process.exit(failed ? 1 : 0);

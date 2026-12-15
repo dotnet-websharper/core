@@ -62,3 +62,18 @@ interface ConcCls {
   virtMeth(): string;
   concMeth(): string;
 }
+
+// the constructors, for classes inheriting from them (`extends globalThis.AbsCls`)
+declare var AbsCls: { new (arg: string): AbsCls; prototype: AbsCls };
+declare var OverridingCls: { new (): OverridingCls; prototype: OverridingCls };
+declare var NonOverridingCls: { new (): NonOverridingCls; prototype: NonOverridingCls };
+declare var ConcCls: { new (arg: string): ConcCls; prototype: ConcCls };
+
+interface Regression1010A {
+  m(): number;
+}
+
+declare var Regression1010: {
+  A: { new (): Regression1010A; prototype: Regression1010A };
+  B: { new (): Regression1010A; prototype: Regression1010A };
+};

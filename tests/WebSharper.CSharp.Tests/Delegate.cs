@@ -145,6 +145,16 @@ namespace WebSharper.CSharp.Tests
         }
 
         [Test]
+        public void HasSingleTarget()
+        {
+            var d = new Func<int>(f1);
+            IsTrue(d.HasSingleTarget);
+            var combined = (Func<int>)Delegate.Combine(d, new Func<int>(f1));
+            IsFalse(combined.HasSingleTarget);
+            IsTrue(((Func<int>)Delegate.Remove(combined, d)).HasSingleTarget, "after removing one");
+        }
+
+        [Test]
         public void Equality()
         {
             var d1 = new Func<int>(f1);
