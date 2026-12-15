@@ -1068,9 +1068,14 @@ let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattene
                 IsOptional = isOptional
             }
 
+        /// `readonly` for a field that cannot be changed in .NET, in .d.ts (the .ts output initializes some fields
+        /// outside the constructor)
+        let readOnlyIf isReadOnly =
+            if isReadOnly && output = O.TypeScriptDeclaration then Modifiers.ReadOnly else Modifiers.None
+
         if c.HasWSPrototype then
             for KeyValue(fName, f) in c.Fields |> Seq.sortBy (fun f -> f.Value.Order) do
-                let access = accessOf (M.FieldId fName)
+                let access = accessOf (M.FieldId fName) ||| readOnlyIf f.ReadOnly
                 let fTyp =
                     if output = O.JavaScript then TSType.Any else
                     let ft =
@@ -1427,9 +1432,9 @@ let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattene
                     | O.JavaScript -> TSType.Any, TSType.Any
                     | O.TypeScript -> TSType.Number, TSType.Any
                     | _ -> TSType.Number, TSType.Basic "unknown"
-                members.Add <| ClassProperty(propInfo false Modifiers.None false, "$", tagType, None)
+                members.Add <| ClassProperty(propInfo false (readOnlyIf true) false, "$", tagType, None)
                 for i in 0 .. maxFieldLength - 1 do
-                    members.Add <| ClassProperty(propInfo false Modifiers.None false, "$" + string i, fieldType, None)
+                    members.Add <| ClassProperty(propInfo false (readOnlyIf true) false, "$" + string i, fieldType, None)
             
             if output <> O.JavaScript then
                 
@@ -1437,7 +1442,7 @@ let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattene
                 for uci, uc in u.Cases |> Seq.indexed do
 
                     let tagMem() =
-                        ClassProperty(propInfo false Modifiers.None false, "$", TSType.Basic (string uci), None)
+                        ClassProperty(propInfo false (readOnlyIf true) false, "$", TSType.Basic (string uci), None)
                     let ucName = TypeTranslator.UnionCaseTypeName classId.Name.Value uc.Name
                     let ucId() =
                         Id.New(ucName, str = true)  
@@ -1448,7 +1453,7 @@ let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattene
                                 let fTyp =
                                     if output = O.JavaScript then TSType.Any else
                                     tsTypeOf gsArr f.UnionFieldType
-                                ClassProperty(propInfo false Modifiers.None false, "$" + string i, fTyp, None)
+                                ClassProperty(propInfo false (readOnlyIf true) false, "$" + string i, fTyp, None)
                             )
                         addStatement <| export false ( 
                             Interface(ucId(), [], tagMem() :: ucmems, cgen)
@@ -1485,7 +1490,7 @@ let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattene
                                 // an [<OptionalField>] holds the value itself, and is left out when None
                                 tsTypeOf gsArr v
                             | t -> tsTypeOf gsArr t
-                        ClassProperty(propInfo false Modifiers.None f.Optional, f.JSName, fTyp, None)
+                        ClassProperty(propInfo false (readOnlyIf (not f.IsMutable)) f.Optional, f.JSName, fTyp, None)
                     )
                 addStatement <| export true (
                     Interface(classId, [], rmems, cgen)
@@ -1499,7 +1504,7 @@ let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattene
                 c.Fields |> Seq.choose (fun (KeyValue (_, f)) ->
                     match f.CompiledForm with
                     | M.InstanceField n | M.OptionalField n ->
-                        Some (f.Order, ClassProperty(propInfo false Modifiers.None (match f.CompiledForm with M.OptionalField _ -> true | _ -> false), n, tsTypeOf gsArr f.Type, None))
+                        Some (f.Order, ClassProperty(propInfo false (readOnlyIf f.ReadOnly) (match f.CompiledForm with M.OptionalField _ -> true | _ -> false), n, tsTypeOf gsArr f.Type, None))
                     | _ -> None
                 )
                 |> Seq.sortBy fst |> Seq.map snd |> List.ofSeq

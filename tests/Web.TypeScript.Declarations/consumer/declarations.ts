@@ -30,6 +30,7 @@ import { Message, Message_Error } from "../wwwroot/Scripts/WebSharper/WebSharper
 import Point, { New as NewPoint } from "../wwwroot/Scripts/WebSharper/WebSharper.Tests/WebSharper.Tests.TypeScriptDeclarations.Point";
 import Box from "../wwwroot/Scripts/WebSharper/WebSharper.Tests/WebSharper.Tests.TypeScriptDeclarations.Box`1";
 import OptRec from "../wwwroot/Scripts/WebSharper/WebSharper.Tests/WebSharper.Tests.TypeScriptDeclarations.OptRec";
+import MutRec from "../wwwroot/Scripts/WebSharper/WebSharper.Tests/WebSharper.Tests.TypeScriptDeclarations.MutRec";
 import Shape from "../wwwroot/Scripts/WebSharper/WebSharper.Tests/WebSharper.Tests.TypeScriptDeclarations.Shape";
 import Counter from "../wwwroot/Scripts/WebSharper/WebSharper.Tests/WebSharper.Tests.TypeScriptDeclarations.Counter";
 import * as Api from "../wwwroot/Scripts/WebSharper/WebSharper.Tests/WebSharper.Tests.TypeScriptDeclarations.Api";
@@ -131,6 +132,15 @@ const area: number = Api.circle().Area();
 new Shape("shape");
 // @ts-expect-error a subclass has to implement Area
 class NoArea extends Shape { }
+
+// Fields that cannot change in .NET are readonly
+
+const mutRec: MutRec = Api.mutRec();
+mutRec.Count = 1;
+// @ts-expect-error an immutable record field
+mutRec.Name = "n";
+// @ts-expect-error the tag of a union
+plain.$ = 0;
 
 // Members that are not public in .NET
 

@@ -75,6 +75,9 @@ type Box<'T> = { Value: 'T; Label: string }
 type OptRec = { Req: int; [<OptionalField>] Opt: string option }
 
 [<JavaScript>]
+type MutRec = { mutable Count: int; Name: string }
+
+[<JavaScript>]
 [<AbstractClass>]
 type Shape(name: string) =
     abstract Area: unit -> float
@@ -115,6 +118,7 @@ module Api =
     let anonOption () = {| A = 1; B = Some "b" |}
     let optRec () = { Req = 1; Opt = None }
     let circle () = Circle 1.0
+    let mutRec () = { Count = 0; Name = "m" }
     let private hidden () = 1
     let internal hiddenToo () = 2
     let visible () = hidden () + hiddenToo ()
