@@ -161,6 +161,10 @@ let ByRefAddress =Address.TypeDefaultExport { Assembly = "WebSharper.StdLib"; Ty
 let InRefAddress = Address.TypeDefaultExport { Assembly = "WebSharper.StdLib"; TypeName = "WebSharper.InRef`1" }
 let OutRefAddress = Address.TypeDefaultExport { Assembly = "WebSharper.StdLib"; TypeName = "WebSharper.OutRef`1" }
 
+/// JavaScript values that are compared and equated without IComparable/IEquatable members
+let PrimitivesWithInterfaces =
+    [ TSType.Number; TSType.String; TSType.Boolean; TSType.Named [ "bigint" ]; TSType.Named [ "Date" ] ]
+
 type TypeTranslator(lookupType: TypeDefinition -> LookupTypeResult, ?tsTypeOfAddress) =
     let defaultTsTypeOfAddress (a: Address) =
         let t = a.Address |> List.rev
@@ -182,8 +186,9 @@ type TypeTranslator(lookupType: TypeDefinition -> LookupTypeResult, ?tsTypeOfAdd
         match mappedTypes.TryGetValue t with
         | true, tt -> tt
         | _ ->
+            let lookup = lookupType t
             let res =
-                match lookupType t with
+                match lookup with
                 | Class (a, (FSharpUnionInfo _), Some _) ->
                     // the union type alias, a named export; the class of a union with members is the default export
                     let className = (t.Value.FullName.Split([|'.';'+'|]) |> Array.last).Split('`') |> Array.head
@@ -223,8 +228,27 @@ type TypeTranslator(lookupType: TypeDefinition -> LookupTypeResult, ?tsTypeOfAdd
                     | Some t -> t.ResolveAddress(tsTypeOfAddress)
                     | _ -> tsTypeOfAddress i.Address
                 | _ -> TSType.Any
-            mappedTypes.Add(t, res)
+            let res =
+                match t.Value.FullName, res with
+                | _, TSType.Any -> res
+                | ("System.IComparable" | "System.IComparable`1" | "System.IEquatable`1"), _ ->
+                    // numbers, strings, booleans and dates are compared without the interface members
+                    let it = if t.Value.FullName.EndsWith "`1" then TSType.Generic(res, [ TSType.Param 0 ]) else res
+                    TSType.Union (it :: PrimitivesWithInterfaces)
+                | _ -> res
+            // a type the compilation does not know yet (a record or union without JavaScript annotation
+            // is added when first used) can get its TypeScript type later
+            match lookup with
+            | Unknown -> ()
+            | _ -> mappedTypes.Add(t, res)
             res
+
+    /// The interface itself, without the primitive types that are also accepted for IComparable and IEquatable,
+    /// for `implements` and `extends`
+    member this.TSInterfaceTypeOfConcrete (t: Concrete<TypeDefinition>) =
+        match this.TSTypeOfConcrete t with
+        | TSType.Union (i :: rest) when rest = PrimitivesWithInterfaces -> i
+        | i -> i
 
     member this.TSTypeOfConcrete (t: Concrete<TypeDefinition>) =
         let e = t.Entity

@@ -1638,6 +1638,9 @@ type Compilation(meta: Info, ?hasGraph) =
         let objectMethods =
             HashSet [ "toString"; "Equals"; "GetHashCode" ]
 
+        let objectMethodArities =
+            Map [ "toString", 0; "Equals", 1; "GetHashCode", 0 ]
+
         let typesWithSingleConstructor = HashSet()
         let classHasPrototype = Dictionary()
         classHasPrototype.Add(Definitions.Exception, true)
@@ -1687,7 +1690,8 @@ type Compilation(meta: Info, ?hasGraph) =
                                 match thisVar with
                                 | Some t ->
                                     let body =
-                                        Return(Let(t, Object [], Sequential [StatementExpr (b, None); Var t]))
+                                        // fields are set one by one: `any` until all are there
+                                        Return(Let(t, Cast(TSType.Any, Object []), Sequential [StatementExpr (b, None); Var t]))
                                     Function (args, None, typ, body)
                                 | None -> 
                                     failwith "Unexpected: constructor not using 'this'"
@@ -2392,7 +2396,13 @@ type Compilation(meta: Info, ?hasGraph) =
                             match sourcePos with
                             | Some sp -> ExprSourcePos(sp, callRP) 
                             | None -> callRP
-                        Function(args, None, None, Return withSourcePos)
+                        // a remote record field is compiled to a function taking the arguments of the field's function:
+                        // its parameter and return types are those of the field's function type
+                        match argTypes with
+                        | Some argTypes when argTypes.Length = args.Length ->
+                            Function(List.map2 (fun (a: Id) t -> a.WithType(Some t)) args argTypes, None, rt, Return withSourcePos)
+                        | _ ->
+                            Function(args, None, None, Return withSourcePos)
                     | _ ->
                         nr.Body
                 let comp = compiledStaticMember name k res.HasWSPrototype typ nr
@@ -2598,7 +2608,13 @@ type Compilation(meta: Info, ?hasGraph) =
                             MemberKind.Simple
                         | M.Method (mDef, { Kind = N.Instance | N.Abstract }) -> 
                             let n, k = this.GetMemberNameAndKind(m)
-                            Resolve.getRenamedInstanceMemberForClass (cleanName n) k pr |> Some,
+                            let n = cleanName n
+                            // a method named as an Object method but with other parameters would hide it, rename it
+                            let n =
+                                match objectMethodArities.TryFind n with
+                                | Some a when k = MemberKind.Simple && mDef.Value.Parameters.Length <> a -> n + "_1"
+                                | _ -> n
+                            Resolve.getRenamedInstanceMemberForClass n k pr |> Some,
                             k
                         | M.Method (mDef, { Kind = N.Override td }) ->
                             match classes.TryFind td with

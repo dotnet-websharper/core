@@ -480,7 +480,7 @@ let rec transformExpr (env: Environment) (expr: Expression) : J.Expression =
     | TemplateString (tag, parts, holes) ->
         J.TemplateLiteral (Option.map trE tag, parts, List.map trE holes)
     | OptionalChain (o, v, chain) ->
-        let trO = trE o
+        let trO = transformAccessTarget env o
         let vId = defineId env v
         let trChain = trE chain
         let isRoot x =
@@ -505,7 +505,7 @@ let rec transformExpr (env: Environment) (expr: Expression) : J.Expression =
             let body = J.Conditional(J.Binary(J.Var vId, J.BinaryOperator.``==``, J.Constant J.Null), undef, trChain)
             J.Application(J.Lambda(None, [ vId ], [ J.Return (Some body) ], true, J.Normal), [], [ trO ])
     | ItemGet (x, y, _) 
-        -> (trE x).[trE y]
+        -> (transformAccessTarget env x).[trE y]
     | Binary (x, y, z) ->
         match y with
         | BinaryOperator.``!==``        -> J.Binary(trE x, J.BinaryOperator.``!==``       , trE z)
@@ -566,6 +566,9 @@ let rec transformExpr (env: Environment) (expr: Expression) : J.Expression =
                     | (MemberKind.Getter | MemberKind.Setter), J.IgnoreEPos (J.Lambda (n, args, b, true, kind)) ->
                         // accessors are written as methods
                         J.Lambda (n, args, b, false, kind)
+                    // a `null` field would get the type `null`: reading a member of it is an error in TypeScript
+                    | MemberKind.Simple, trV when env.Output = O.TypeScript && (match v with IgnoreSourcePos.Value Null -> true | _ -> false) ->
+                        J.Cast(transformType env TSType.Any, trV)
                     | _, trV -> trV
                 k, transformMemberKind mk, trV
             )
@@ -603,7 +606,7 @@ let rec transformExpr (env: Environment) (expr: Expression) : J.Expression =
         J.Cast(transformType env t, trE e)
     | ClassExpr (n, b, m, g, bg) ->
         let innerEnv = env.NewInner()
-        let jn = n |> Option.map (fun n -> (defineId innerEnv n).WithGenerics(transformGenerics env g))
+        let jn = n |> Option.map (fun n -> (defineId innerEnv n).WithGenerics(transformGenericParams env g))
         let trB =
             match b with
             | Some b -> 
@@ -686,7 +689,7 @@ and transformStatement (env: Environment) (statement: Statement) : J.Statement =
                 | xs ->
                     yield J.Vars(xs |> List.map (fun (id, _) -> transformIdTyped env id, None), env.UndefinedDeclKind)
                 for id, e in withValues do
-                    yield J.Vars([transformIdTyped env id, Some (trE e)], env.DeclKind id)
+                    yield J.Vars([transformIdDecl env id e, Some (trE e)], env.DeclKind id)
             ]
         let rec addBlock s =
             let decls, rest = varDeclarationPrefix s
@@ -784,10 +787,10 @@ and transformStatement (env: Environment) (statement: Statement) : J.Statement =
         //        J.Import(Some export, defineId env false id, from)  
         //    | _ -> failwith "unrecognized args for import"
         | _ -> 
-            J.Vars([transformIdTyped env id, Some (trE e)], env.DeclKind id)
+            J.Vars([transformIdDecl env id e, Some (trE e)], env.DeclKind id)
             //J.Ignore(J.Binary(J.Var (transformId env id), J.BinaryOperator.``=``, trE e))
     | FuncDeclaration (x, ids, t, b, g) ->
-        let jsgen = g |> transformGenerics env
+        let jsgen = g |> transformGenericParams env
         let defaults, b = extractParamDefaults ids b
         let innerEnv = env.NewInner()
         let args = getUsedArgs ids b innerEnv |> withDefaults innerEnv ids defaults
@@ -805,7 +808,7 @@ and transformStatement (env: Environment) (statement: Statement) : J.Statement =
             | b -> [ b ]
         J.Function(id, args, (if env.Output = O.TypeScriptDeclaration then None else Some (flattenJS body)), J.Normal)
     | FuncSignature (x, ids, t, g) ->
-        let jsgen = g |> transformGenerics env
+        let jsgen = g |> transformGenericParams env
         let innerEnv = env.NewInner()
         let args = ids |> List.map (defineIdTyped innerEnv)
         let id = transformIdTyped innerEnv x
@@ -888,7 +891,7 @@ and transformStatement (env: Environment) (statement: Statement) : J.Statement =
     | XmlComment a ->
         J.StatementComment (J.Empty, a)
     | Class (n, b, i, m, g, bg) ->
-        let jn = (transformId env n).WithGenerics(transformGenerics env g)
+        let jn = (transformId env n).WithGenerics(transformGenericParams env g)
         let innerEnv = env.NewInner()
         let isAbstract =
             env.Output <> O.JavaScript &&
@@ -903,21 +906,35 @@ and transformStatement (env: Environment) (statement: Statement) : J.Statement =
             | None -> None
         J.Class(jn, isAbstract, trB, List.map (transformType env) i, List.map (transformMember innerEnv) m)
     | Interface (n, e, m, g) ->
-        let jn = (transformId env n).WithGenerics(transformGenerics env g)
+        let jn = (transformId env n).WithGenerics(transformGenericParams env g)
         J.Interface(jn, List.map trT e, List.map (transformMember env) m)
     | Alias (a, g, t) ->
-        let trA = (transformId env a).WithGenerics(transformGenerics env g)  
+        let trA = (transformId env a).WithGenerics(transformGenericParams env g)  
         J.TypeAlias(trA, trT t)
     | XmlComment a ->
         J.StatementComment (J.Empty, a)
     | _ -> 
         invalidForm (GetUnionCaseName statement)
 
+/// The object of a member access: a `null` literal there is an error in TypeScript, unless typed `any`
+and transformAccessTarget (env: Environment) (x: Expression) =
+    match env.Output, x with
+    | O.TypeScript, IgnoreSourcePos.Value Null ->
+        J.Cast(transformType env TSType.Any, transformExpr env x)
+    | _ -> transformExpr env x
+
 and transformGenerics (env: Environment) (g: TSType list) =
     if env.Output = O.JavaScript then
         []
     else
         g |> List.map (transformTypeName env false)    
+
+/// Generic parameters of a declaration, with their constraints
+and transformGenericParams (env: Environment) (g: TSType list) =
+    if env.Output = O.JavaScript then
+        []
+    else
+        g |> List.map (transformTypeName env true)
 
 and transformTypeName (env: Environment) (isDeclaringParameter: bool) (typ: TSType) : J.Id =
     let inline trN x = (transformTypeName env false x).Name
@@ -971,6 +988,9 @@ and transformType (env: Environment) (typ: TSType) =
 and defineIdTyped env id =
     let i = defineId env id
     match id.TSType with
+    | None when env.Output = O.TypeScriptDeclaration ->
+        // a declaration file states `any` explicitly: `strict` consumers reject an implicit any (TS7006)
+        i |> withType env (if i.Rest then TSType.ArrayOf TSType.Any else TSType.Any)
     | None -> i
     | Some t -> i |> withType env t
 
@@ -979,6 +999,27 @@ and transformIdTyped env x =
     match x.TSType with
     | None -> i
     | Some t -> i |> withType env t
+
+/// A declared variable with its initial value. In TypeScript, `const x = 3` has the literal type `3`, so comparing
+/// it to another literal constant is an error: an untyped constant with a literal value gets the type of the literal.
+and transformIdDecl env (x: Id) (value: Expression) =
+    match env.Output, value with
+    | O.TypeScript, IgnoreSourcePos.Value v when Option.isNone x.TSType ->
+        let t =
+            match v with
+            | Bool _ -> Some "boolean"
+            | String _ | Char _ -> Some "string"
+            | Int64 _ | UInt64 _ -> Some "bigint"
+            | Byte _ | SByte _ | Int16 _ | UInt16 _ | Int _ | UInt32 _ | Double _ | Single _ | JSNumber _ -> Some "number"
+            | Null | Decimal _ | ByteArray _ | UInt16Array _ -> None
+        match t with
+        | Some t -> transformIdTyped env (x.WithType(Some (TSType (TSType.Named [ t ]))))
+        | None -> transformIdTyped env x
+    // `any` is not written on parameters, but on a variable with a value it keeps TypeScript from inferring a
+    // narrower type from the value (C# `dynamic`)
+    | O.TypeScript, _ when x.TSType = Some TSType.Any ->
+        transformId env x |> withTypeAny env TSType.Any
+    | _ -> transformIdTyped env x
 
 and withDefaults env (ids: Id list) (defaults: Dictionary<Id, Expression>) (args: J.Id list) =
     if defaults.Count = 0 then args else

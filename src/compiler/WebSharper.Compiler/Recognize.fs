@@ -592,7 +592,8 @@ let rec private transformExpression (env: Environment) (expr: S.Expression) =
         let isSpecial (_, _, v) = match S.IgnoreExprPos v with S.Spread _ | S.ComputedMember _ -> true | _ -> false
         let first = a |> List.takeWhile (isSpecial >> not)
         let rest = a |> List.skipWhile (isSpecial >> not)
-        let o = Id.New("o", mut = false)
+        // typed `any`: the members added later are not on the type of the first part
+        let o = Id.New("o", mut = false, typ = TSType TSType.Any)
         let ops =
             rest |> List.map (fun (n, k, v) ->
                 match S.IgnoreExprPos v, k with

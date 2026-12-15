@@ -8,10 +8,10 @@ export function Clone<T>(obj: T): T {
 }
 
 const forceSymbol = Symbol("force")
-export function Force(obj) { obj[forceSymbol] }
+export function Force(obj: any) { obj[forceSymbol] }
 
-export function Lazy<I, C>(factory: (setter : (I) => I) => C) : C {
-  var instance;
+export function Lazy<I, C>(factory: (setter: (i: I) => I) => C) : C {
+  var instance: any;
   function getInstance() {
     if (!instance) {
       instance = factory(i => instance = i);
@@ -36,7 +36,7 @@ export function Lazy<I, C>(factory: (setter : (I) => I) => C) : C {
   return <any>res;
 }
 
-export function PrintObject(obj) {
+export function PrintObject(obj: any) {
   let res = "{ ";
   let empty = true;
   for (var field of Object.getOwnPropertyNames(obj)) {
@@ -55,7 +55,7 @@ export function PrintObject(obj) {
   return res;
 }
 
-export function DeleteEmptyFields(obj, fields) {
+export function DeleteEmptyFields(obj: any, fields: any) {
   for (var i = 0; i < fields.length; i++) {
     var f = fields[i];
     if (obj[f] === void 0) { delete obj[f]; }
@@ -72,7 +72,7 @@ export function GetValueOptional<T>(value: T | undefined): { $: 0 } | { $: 1, $0
   return (value === void 0) ? { $: 0 } : { $: 1, $0: value };
 }
 
-export function SetOptional(obj, field, value) {
+export function SetOptional(obj: any, field: any, value: any) {
   if (value && value.$) {
     obj[field] = value.$0;
   } else {
@@ -80,7 +80,7 @@ export function SetOptional(obj, field, value) {
   }
 }
 
-export function SetOrDelete(obj, field, value) {
+export function SetOrDelete(obj: any, field: any, value: any) {
   if (value === void 0) {
     delete obj[field];
   } else {
@@ -88,49 +88,58 @@ export function SetOrDelete(obj, field, value) {
   }
 }
 
-export function Apply(f, obj, args) {
+export function Apply(f: any, obj: any, args: any) {
   return f.apply(obj, args);
 }
 
-export function Bind(f, obj) {
-  return function (...args) { return f.apply(obj, args) };
+export function Bind(f: any, obj: any) {
+  return function (this: any, ...args: any[]) { return f.apply(obj, args) };
 }
 
-export function CreateFuncWithArgs(f) {
-  return function (...args) { return f(args) };
+export function CreateFuncWithArgs(f: any) {
+  return function (this: any, ...args: any[]) { return f(args) };
 }
 
-export function CreateFuncWithOnlyThis(f) {
-  return function () { return f(this) };
+export function CreateFuncWithOnlyThis(f: any) {
+  return function (this: any) { return f(this) };
 }
 
-export function CreateFuncWithThis(f) {
-  return function (...args) { return f(this)(...args) };
+export function CreateFuncWithThis(f: any) {
+  return function (this: any, ...args: any[]) { return f(this)(...args) };
 }
 
-export function CreateFuncWithThisArgs(f) {
-  return function (...args) { return f(this)(args) };
+export function CreateFuncWithThisArgs(f: any) {
+  return function (this: any, ...args: any[]) { return f(this)(args) };
 }
 
-export function CreateFuncWithRest(length, f) {
-  return function (...args) { return f([...(args.slice(0, length)), args.slice(length)]) };
+export function CreateFuncWithRest(length: any, f: any) {
+  return function (this: any, ...args: any[]) { return f([...(args.slice(0, length)), args.slice(length)]) };
 }
 
-export function CreateFuncWithArgsRest(length, f) {
-  return function (...args) { return f([args.slice(0, length), args.slice(length)]) };
+export function CreateFuncWithArgsRest(length: any, f: any) {
+  return function (this: any, ...args: any[]) { return f([args.slice(0, length), args.slice(length)]) };
 }
 
-export function BindDelegate(func, obj) {
+/// A .NET delegate: a function, with the invocation list when combined,
+/// or the function and target when bound to an object
+export interface Delegate<F extends (...a: any[]) => any = (...a: any[]) => any> {
+  (...args: Parameters<F>): ReturnType<F>
+  readonly $Invokes?: F[]
+  readonly $Func?: F
+  readonly $Target?: unknown
+}
+
+export function BindDelegate(func: any, obj: any) {
   var res = func.bind(obj);
   res.$Func = func;
   res.$Target = obj;
   return res;
 }
 
-export function CreateDelegate(invokes) {
+export function CreateDelegate(invokes: any) {
   if (invokes.length == 0) return null;
   if (invokes.length == 1) return invokes[0];
-  var del = function () {
+  var del = function (this: any) {
     var res;
     for (var i = 0; i < invokes.length; i++) {
       res = invokes[i].apply(null, arguments);
@@ -141,8 +150,8 @@ export function CreateDelegate(invokes) {
   return del;
 }
 
-export function CombineDelegates(dels) {
-  var invokes = [];
+export function CombineDelegates(dels: any) {
+  var invokes: any[] = [];
   for (var i = 0; i < dels.length; i++) {
     var del = dels[i];
     if (del) {
@@ -155,7 +164,7 @@ export function CombineDelegates(dels) {
   return CreateDelegate(invokes);
 }
 
-export function DelegateEqual(d1, d2) {
+export function DelegateEqual(d1: any, d2: any) {
   if (d1 === d2) return true;
   if (d1 == null || d2 == null) return false;
   var i1 = d1.$Invokes || [d1];
@@ -170,7 +179,7 @@ export function DelegateEqual(d1, d2) {
   return true;
 }
 
-export function CompileError(msg: string): never {
+export function CompileError(msg: string): any {
   throw new Error("WebSharper compile error: " + msg);
 }
 
@@ -248,65 +257,65 @@ export function Iter(s: any): Iterable<any> {
   return IterEnumerable(s);
 }
 
-export function ThisFunc(d) {
-  return function (...args) {
+export function ThisFunc(d: any) {
+  return function (this: any, ...args: any[]) {
     args.unshift(this);
     return d.apply(null, args);
   };
 }
 
-export function ThisFuncOut(f) {
-  return function (...args) {
+export function ThisFuncOut(f: any) {
+  return function (this: any, ...args: any[]) {
     return f.apply(args.shift(), args);
   };
 }
 
-export function ParamsFunc(length, d) {
-  return function (...args) {
+export function ParamsFunc(length: any, d: any) {
+  return function (this: any, ...args: any[]) {
     return d.apply(null, args.slice(0, length).concat([args.slice(length)]));
   };
 }
 
-export function ParamsFuncOut(length, f) {
-  return function (...args) {
+export function ParamsFuncOut(length: any, f: any) {
+  return function (this: any, ...args: any[]) {
     return f.apply(null, args.slice(0, length).concat(args[length]));
   };
 }
 
-export function ThisParamsFunc(length, d) {
-  return function (...args) {
+export function ThisParamsFunc(length: any, d: any) {
+  return function (this: any, ...args: any[]) {
     args.unshift(this);
     return d.apply(null, args.slice(0, length + 1).concat([args.slice(length + 1)]));
   };
 }
 
-export function ThisParamsFuncOut(length, f) {
-  return function (...args) {
+export function ThisParamsFuncOut(length: any, f: any) {
+  return function (this: any, ...args: any[]) {
     return f.apply(args.shift(), args.slice(0, length).concat(args[length]));
   };
 }
 
-export function Curried(f, n, args) {
+export function Curried(f: any, n: any, args: any) {
   args = args || [];
-  return (a) => {
+  return (a: any) => {
     var allArgs = args.concat([a === void 0 ? null : a]);
     if (n == 1)
       return f(...allArgs);
     if (n == 2)
-      return (a) => f(...allArgs, a === void 0 ? null : a);
+      return (a: any) => f(...allArgs, a === void 0 ? null : a);
     return Curried(f, n - 1, allArgs);
   }
 }
 
-export function Curried2(f) {
-  return (a) => (b) => f(a, b);
+export function Curried2(f: any) {
+  return (a: any) => (b: any) => f(a, b);
 }
 
-export function Curried3(f) {
-  return (a) => (b) => (c) => f(a, b, c);
+export function Curried3(f: any) {
+  return (a: any) => (b: any) => (c: any) => f(a, b, c);
 }
 
-export function UnionByType(types, value, optional) {
+export function UnionByType(types: any, value: any, optional: any) {
   var vt = typeof value;
   for (var i = 0; i < types.length; i++) {
     var t = types[i];
@@ -325,40 +334,40 @@ export function UnionByType(types, value, optional) {
   }
 }
 
-export function MarkResizable(arr) {
+export function MarkResizable(arr: any) {
   Object.defineProperty(arr, "resizable", { enumerable: false, writable: false, configurable: false, value: true });
   return arr;
 }
 
-export function MarkReadOnly(arr) {
+export function MarkReadOnly(arr: any) {
   Object.defineProperty(arr, "readonly", { enumerable: false, writable: false, configurable: false, value: true });
   return arr;
 }
 
-const Runtime = globalThis.WebSharperRuntime || {
+const Runtime = (globalThis as any).WebSharperRuntime || {
   ScriptBasePath: "./",
   ScriptSkipAssemblyDir: false,
   ScriptVersion: ""
-}
+};
 
-globalThis.WebSharperRuntime = Runtime;
+(globalThis as any).WebSharperRuntime = Runtime;
 export default Runtime;
 
-export function ScriptPath(a, f) {
+export function ScriptPath(a: any, f: any) {
   return Runtime.ScriptBasePath + (Runtime.ScriptSkipAssemblyDir ? "" : a + "/") + f + (Runtime.ScriptVersion || "");
 }
 
-export function GetterOf(o, n) {
-  return Object.getOwnPropertyDescriptor(o, n).get;
+export function GetterOf(o: any, n: any) {
+  return Object.getOwnPropertyDescriptor(o, n)!.get;
 }
 
-export function SetterOf(o, n) {
-  return Object.getOwnPropertyDescriptor(o, n).set;
+export function SetterOf(o: any, n: any) {
+  return Object.getOwnPropertyDescriptor(o, n)!.set;
 }
 
-let scriptsLoaded = [];
+let scriptsLoaded: string[] = [];
 
-export function LoadScript(u) {
+export function LoadScript(u: any) {
   if (!scriptsLoaded.some(s => s == u.toLowerCase())) {
     if (!u.startsWith("http")) {
       u = Runtime.ScriptBasePath + u;
@@ -368,7 +377,7 @@ export function LoadScript(u) {
     xhr.send(null);
     scriptsLoaded.push(u.toLowerCase());
     if (xhr.status == 200) {
-      globalThis.eval(xhr.responseText);
+      (globalThis as any).eval(xhr.responseText);
     } else {
       console.error("LoadScript failed:", u, xhr.statusText)
     }

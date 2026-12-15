@@ -987,12 +987,21 @@ type RoslynTransformer(env: Environment) =
         let meth = Generic (sr.ReadMethod eSymbol) ma
         typ, meth
 
+    /// An override with a covariant return type is called as the overridden method: say the narrower type
+    let withCovariantReturn (symbol: IMethodSymbol) (call: Expression) =
+        match symbol.OverriddenMethod with
+        | null -> call
+        | o when SymbolEqualityComparer.Default.Equals(o.ReturnType, symbol.ReturnType) -> call
+        | o -> Coerce(call, sr.ReadType o.ReturnType, sr.ReadType symbol.ReturnType)
+
     let call (symbol: IMethodSymbol) thisOpt args =
         let typ, meth = getTypeAndMethod symbol
-        if symbol <> getExtensionOrigSymbol symbol && not symbol.IsStatic then
-            Call(None, typ, meth, Option.toList thisOpt @ args)
-        else
-            Call(thisOpt, typ, meth, args)
+        let res =
+            if symbol <> getExtensionOrigSymbol symbol && not symbol.IsStatic then
+                Call(None, typ, meth, Option.toList thisOpt @ args)
+            else
+                Call(thisOpt, typ, meth, args)
+        withCovariantReturn symbol res
 
     let trLocalId (s: ILocalSymbol) = 
         let t = sr.ReadType(s.Type)
@@ -1425,7 +1434,7 @@ type RoslynTransformer(env: Environment) =
         elif symbol <> eSymbol || symbol.IsStatic then
             Call(None, typ, meth, args)
         else        
-            Call(Some (List.head args), typ, meth, List.tail args)
+            Call(Some (List.head args), typ, meth, List.tail args) |> withCovariantReturn symbol
         |> fun call ->
             // TryGetValue(key, out v) leaves `v` unset when the key is missing: give it default(V) like .NET
             // for value types whose default is not null (the proxies are generic, so they can't)
@@ -1534,7 +1543,16 @@ type RoslynTransformer(env: Environment) =
                 ]
             )
         else
-            Appl(ItemGet(e, Value (String "slice"), NonPure), [], NonPure, Some 0)
+            let copy = Appl(ItemGet(e, Value (String "slice"), NonPure), [], NonPure, Some 0)
+            // `slice()` is typed as an array in TypeScript: assert the tuple type, when it names no type parameter
+            // that could be out of scope
+            let rec isClosed (t: ITypeSymbol) =
+                match t with
+                | :? ITypeParameterSymbol -> false
+                | :? INamedTypeSymbol as n -> n.TypeArguments |> Seq.forall isClosed
+                | :? IArrayTypeSymbol as a -> isClosed a.ElementType
+                | _ -> true
+            if isClosed t then Coerce(copy, NonGenericType Definitions.Obj, sr.ReadType t) else copy
 
     /// The expression reads a tuple variable that is changed in place
     member this.ReadsMutatedTuple (node: ExpressionSyntax) =
@@ -3234,7 +3252,16 @@ type RoslynTransformer(env: Environment) =
         let dispose =
             match Option.ofObj info.DisposeMethod with
             | Some disposeMethod ->
-                let d = call (Var en) disposeMethod
+                let enTyp = info.GetEnumeratorMethod.ReturnType
+                // a non-generic IEnumerator is disposed as an IDisposable: say so for TypeScript
+                let enExpr =
+                    let dTyp = disposeMethod.ContainingType
+                    if SymbolEqualityComparer.Default.Equals(enTyp, dTyp) || enTyp.AllInterfaces |> Seq.exists (fun i -> SymbolEqualityComparer.Default.Equals(i, dTyp)) then
+                        Var en
+                    else
+                        let objTyp = NonGenericType Definitions.Obj
+                        Coerce(Coerce(Var en, sr.ReadType enTyp, objTyp), objTyp, sr.ReadType dTyp)
+                let d = call enExpr disposeMethod
                 ExprStatement <| if isAsync then Await d else d
             | None ->
                 Empty
@@ -4271,6 +4298,35 @@ type RoslynTransformer(env: Environment) =
             | :? INamedTypeSymbol as nt -> Some (sr.ReadNamedType nt)
             | _ -> None
 
+        // an IEnumerable<T> or ReadOnlySpan<T> target is an array: build it as T[], then coerce to the target type
+        let arrayAsInterface =
+            match iocType, iocTypOpt with
+            | (:? INamedTypeSymbol as nt), Some t when (t.Entity = Definitions.SeqType || t.Entity = Definitions.ReadOnlySpanType) && nt.TypeArguments.Length = 1 ->
+                Some (ArrayType (sr.ReadType nt.TypeArguments[0], 1), ConcreteType t)
+            | _ -> None
+        let coll =
+            match arrayAsInterface with
+            | Some (arrTyp, _) -> Id.New(mut = false, typ = arrTyp)
+            | None -> coll
+        // the items of spread elements
+        let c =
+            match arrayAsInterface, iocType with
+            | Some (ArrayType (t, _), _), _ -> Id.New(mut = false, typ = t)
+            | _, (:? IArrayTypeSymbol as at) -> Id.New(mut = false, typ = sr.ReadType at.ElementType)
+            | _, (:? INamedTypeSymbol as nt) ->
+                // the element type of a collection type: the T of its IEnumerable<T>
+                let elemTyp =
+                    Seq.append [ nt ] nt.AllInterfaces
+                    |> Seq.tryPick (fun i ->
+                        if i.IsGenericType && i.ConstructedFrom.SpecialType = SpecialType.System_Collections_Generic_IEnumerable_T then
+                            Some i.TypeArguments[0]
+                        else None
+                    )
+                match elemTyp with
+                | Some t -> Id.New(mut = false, typ = sr.ReadType t)
+                | None -> c
+            | _ -> c
+
         let emptyColl, addItem, make =
             if iocType.TypeKind = TypeKind.Array || iocTypOpt |> Option.exists (fun t -> t.Entity = Definitions.SeqType || t.Entity = Definitions.ReadOnlySpanType) then
                 NewArray [],
@@ -4308,7 +4364,9 @@ type RoslynTransformer(env: Environment) =
                                     [ Lambda([c], None, addItem (Var c)); e ])
                             else
                                 addItem e
-                        Var coll
+                        match arrayAsInterface with
+                        | Some (arrTyp, iTyp) -> Coerce(Var coll, arrTyp, iTyp)
+                        | None -> Var coll
                     ]
                 )
         List.foldBack (fun (v, e) body -> Let(v, e, body)) (List.ofSeq bindings) result

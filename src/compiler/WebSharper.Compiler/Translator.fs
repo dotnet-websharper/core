@@ -1158,7 +1158,18 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
             | _ -> opts
         if comp.HasGraph then
             this.AddMethodDependency(typ.Entity, meth.Entity)
-        let trThisObj() = thisObj |> Option.map this.TransformExpression
+        let trThisObj() =
+            thisObj |> Option.map (fun o ->
+                let o = this.TransformExpression o
+                // IComparable and IEquatable also stand for primitives, but here the receiver has the members
+                match comp.TypeTranslator.TSTypeOfConcrete typ with
+                | _ when comp.IsInterface typ.Entity && comp.IsInterfaceMethodWithImpl(typ.Entity, meth.Entity) ->
+                    // members with a default implementation are not declared on the TypeScript interface
+                    Cast(TSType.Any, o)
+                | TSType.Union (_ :: rest) when rest = TypeTranslator.PrimitivesWithInterfaces ->
+                    Cast(comp.TypeTranslator.TSInterfaceTypeOfConcrete typ, Cast(TSType.Any, o))
+                | _ -> o
+            )
         let trArgs() = 
             let ta = args
             match opts.FuncArgs with
@@ -1170,7 +1181,7 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
             | _ -> ta |> List.map this.TransformExpression
         let funcParams(includeTypGen) =
             // without generic parameter info, TypeScript infers the type arguments
-            if gc.Length < meth.Generics.Length then [] else
+            if gc.Length <> meth.Generics.Length then [] else
             // type arguments matching the declaration made by JavaScriptPackager: generic parameters with
             // a fixed type are not declared, members compiled as static take the class generics first.
             // Passing them also types tuple arguments as tuples, not arrays.
@@ -1186,6 +1197,8 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
                     match comp.TryLookupClassInfo(typ.Entity) with
                     | Some (_, cls) -> cls.Generics
                     | _ -> []
+                // a count that does not match the declaration is an error in TypeScript, so infer instead
+                if classParams.Length <> typ.Generics.Length then [] else
                 typeArgs classParams typ.Generics @ methodArgs
             else
                 methodArgs
@@ -1443,7 +1456,23 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
                         |> List.ofSeq
                     match getMethods trmv.Parameters trmv.ReturnType with
                     | [ (mtyp, m) ] ->
-                        this.TransformCall(thisObj, mtyp, Generic m meth.Generics, args) |> Some
+                        // the generics of the trait call are the types it is called with, the method's own
+                        // type arguments come from matching its signature (type parameters of the class first)
+                        let mGen =
+                            let mv = m.Value
+                            if mv.Generics = 0 then [] else
+                            let mSig = FSharpFuncType (TupleType (mv.Parameters, false), mv.ReturnType)
+                            let tcSig = FSharpFuncType (TupleType (trmv.Parameters, false), trmv.ReturnType)
+                            match Type.GenericBindings(mSig, tcSig) with
+                            | Some d ->
+                                let n = mtyp.Generics.Length
+                                List.init mv.Generics (fun i ->
+                                    match d.TryGetValue(n + i) with
+                                    | true, t -> t
+                                    | _ -> NonGenericType Definitions.Object
+                                )
+                            | None -> meth.Generics
+                        this.TransformCall(thisObj, mtyp, Generic m mGen, args) |> Some
                     | [] -> 
                         let targets =
                             methods |> Seq.choose (fun (_, m) ->
@@ -1531,7 +1560,9 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
             | Choice1Of2 a -> a 
             | _ -> failwithf "Class address not found for %s" typ.Entity.Value.FullName
         let typParams() =
-            if List.isEmpty gc then [] else
+            // bindings (WIG classes) have no generic parameter info, their TypeScript classes take all type arguments,
+            // for example `new Promise<void>(...)`
+            if List.isEmpty gc then typ.Generics |> List.map comp.TypeTranslator.TSTypeOf else
             let gcArr = Array.ofList gc
             typ.Generics |> List.indexed |> List.choose (fun (i, c) ->
                 match gcArr.[i].Type with
@@ -1546,7 +1577,10 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
         //| M.NewIndexed (i) ->
         //    New(GlobalAccess (typAddress()), typParams(), Value (Int i) :: trArgs())
         | M.Static (name, _, MemberKind.Simple) ->      
-            Appl(this.Static(typ, name), trArgs(), opts.Purity, Some ctor.Value.CtorParameters.Length)
+            // the static method has the generic parameters of the class, for example `New` of records
+            let ps = typParams()
+            let ps = if ps.Length = typ.Generics.Length then ps else []
+            ApplTyped(this.Static(typ, name), trArgs(), opts.Purity, Some ctor.Value.CtorParameters.Length, ps)
         | M.Func (name, _) ->
             Appl(this.Static(typ, name, true), trArgs(), opts.Purity, Some ctor.Value.CtorParameters.Length)
         | M.GlobalFunc (address, _) ->
@@ -1810,7 +1844,29 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
     
     override this.TransformUnionCaseGet(expr, typ, case, field) =
         if erasedUnions.Contains typ.Entity then
-            this.TransformExpression expr
+            let e = this.TransformExpression expr
+            // the value is the case value, but TypeScript does not narrow the union type on the case test
+            // (`Number.isInteger` is no type guard): cast to the case type
+            let caseTyp =
+                match comp.GetCustomType typ.Entity with
+                | M.FSharpUnionInfo u ->
+                    match u.Cases |> List.tryFind (fun c -> c.Name = case) with
+                    | Some c ->
+                        match c.Kind with
+                        | M.NormalFSharpUnionCase [ f ] ->
+                            Some (f.UnionFieldType.SubstituteGenerics(Array.ofSeq typ.Generics))
+                        | _ -> None
+                    | _ -> None
+                | _ ->
+                    // WebSharper.JavaScript.Union`n: the case UnionjOfn holds the j-th type argument
+                    if typ.Entity.Value.FullName.StartsWith "WebSharper.JavaScript.Union`" && case.StartsWith "Union" then
+                        match System.Int32.TryParse(case.Substring(5, case.IndexOf "Of" - 5)) with
+                        | true, j when j >= 1 && j <= typ.Generics.Length -> Some typ.Generics.[j - 1]
+                        | _ -> None
+                    else None
+            match caseTyp |> Option.map comp.TypeTranslator.TSTypeOf with
+            | None | Some TSType.Any -> e
+            | Some t -> Cast(t, Cast(TSType.Any, e))
         else
         match comp.GetCustomType typ.Entity with
         | M.FSharpUnionInfo u ->
@@ -2099,7 +2155,14 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
                         //    let bodyWithThis = SubstituteVar(thisParam, This).TransformStatement body
                         //    ClassMethod(instanceInfo kind, name, pars, Some (this.TransformStatement bodyWithThis), TSType.Any) // TODO signature
                         | Function (pars, thisVar, ret, body) ->
-                            ClassMethod(instanceInfo kind, name, pars, thisVar, Some (this.TransformStatement body), TSType.Any) // TODO signature
+                            // TODO signature
+                            // the return type of a generic method is a type parameter, which an inferred type (`void` for a
+                            // body that throws) would not match
+                            let signature =
+                                if m.Value.Generics > 0 then
+                                    TSType.Function(None, [], None, TSType.Named [ "any" ])
+                                else TSType.Any
+                            ClassMethod(instanceInfo kind, name, pars, thisVar, Some (this.TransformStatement body), signature)
                         | _ -> failwithf "Unexpected expression for body in F# object expression: %A" e
                 )
             let bgen =

@@ -573,7 +573,8 @@ module TSType =
     /// constructor types, object literal types, string and number literal types, plus
     /// `$0`, `$1`.. for the generic parameters of the member or type,
     /// `$wstype(Assembly/Full.TypeName)` for a type translated by WebSharper and
-    /// `$import(Name, module)` for an export of a JavaScript module.
+    /// `$import(Name, module)` for an export of a JavaScript module,
+    /// `$wsruntime.Name` for a type exported by the WebSharper runtime.
     type private TypeParser(text: string, generic: string -> option<int>) =
         let mutable pos = 0
 
@@ -789,6 +790,13 @@ module TSType =
                             match Int32.TryParse(path.Substring(i + 1)) with
                             | true, n when n > 0 -> TSType.Generic(typ, List.init n TSType.Param)
                             | _ -> typ
+                elif startsWith "$wsruntime." then
+                    // a type exported by the WebSharper runtime, e.g. `$wsruntime.Delegate`
+                    pos <- pos + 11
+                    let typ = TSType.Importing (Address.Runtime (ident ()))
+                    if tryEat "<" then
+                        TSType.Generic(typ, this.TypeArguments())
+                    else typ
                 elif isSpecial "$import" then
                     pos <- pos + 7
                     eat "("

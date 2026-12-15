@@ -289,7 +289,7 @@ let baseCtor (t: Concrete<TypeDefinition>) c this a =
         | [msg; inner] -> 
             Sequential [
                 ItemSet(Var this, Value (String "message"), msg)
-                ItemSet(Var this, Value (String "inner"), inner)
+                ItemSet(Cast(TSType.Any, Var this), Value (String "inner"), inner)
             ]
         | _ -> failwith "Too many arguments for Error"
     else
@@ -394,16 +394,10 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
             match mem with 
             | None -> None
             | Some m ->
+                // C# passes `ref`, `out` and `in` arguments as full references (get and set), and reads `out`
+                // parameters after setting them: they are typed as ByRef, no InRef/OutRef optimization
                 let ra =
-                    m.Parameters |> Seq.map (fun p ->
-                        match p.RefKind with
-                        | RefKind.In -> 
-                            InRefArg
-                        | RefKind.Out -> 
-                            OutRefArg
-                        | _ ->
-                            NotOptimizedFuncArg
-                    ) 
+                    m.Parameters |> Seq.map (fun _ -> NotOptimizedFuncArg) 
                     |> List.ofSeq
                 if ra |> List.forall (fun o -> o = NotOptimizedFuncArg) then None else Some ra
         {
@@ -1113,7 +1107,9 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                                         } |> Seq.reduce (^&&)
                                         |> Return
                                     else
-                                        eq (Var thisVar) o |> Return
+                                        // `Equals(object)` and `Equals(Base)` call `Equals(R)` with `obj as R` (the typed
+                                        // `Equals` checks the prototype, so this is only a type assertion)
+                                        eq (Var thisVar) (Coerce(o, NonGenericType Definitions.Obj, thisTyp)) |> Return
                                 {
                                     IsStatic = false
                                     Parameters = [ p ]
@@ -1364,6 +1360,8 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                     else
                         match tsTypeAttribute (Seq.append (meth.GetReturnTypeAttributes()) (meth.GetAttributes())) with
                         | Some t when parsed.ReturnType <> VoidType && not (isInline || makeInline) -> Some (TSType t)
+                        // `return ref x` returns the reference object, which the caller reads
+                        | _ when meth.ReturnsByRef || meth.ReturnsByRefReadonly -> Some (ByRefType parsed.ReturnType)
                         | _ -> Some parsed.ReturnType
                 if isInline || makeInline then
                     match parsed.Body with

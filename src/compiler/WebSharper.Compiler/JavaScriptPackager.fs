@@ -565,8 +565,19 @@ let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattene
         )
 
     let bodyTransformer gsArr =
+        // the type parameters of a class are not in scope in its `static { }` block (the static constructor)
+        let mutable inStaticBlock = false
+        let anyParams = Array.create 64 TSType.Any
+        let noParams (t: TSType) = if inStaticBlock then t.SubstituteGenerics anyParams else t
         { new Transformer() with
             override this.TransformGlobalAccess a = getOrImportAddress false a
+
+            override this.TransformClassStatic(a) =
+                let s = inStaticBlock
+                inStaticBlock <- true
+                let res = base.TransformClassStatic(a)
+                inStaticBlock <- s
+                res
 
             override this.TransformSideeffectingImport a = getOrImportAddress true a
 
@@ -605,19 +616,25 @@ let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattene
                 if output = O.JavaScript then 
                     a 
                 else 
-                    a.ToTSType(tsTypeOf gsArr)
+                    a.ToTSType(tsTypeOf gsArr >> noParams)
 
             override this.TransformApplication(a, b, c) =
                 if output = O.JavaScript then 
                     base.TransformApplication(a, b, c) 
                 else 
-                    base.TransformApplication(a, b, { c with Params = c.Params |> List.map resModule })
+                    match IgnoreExprSourcePos a, b with
+                    | Function ([], _, _, _), _ :: _ when b |> List.forall isPureExpr ->
+                        // an F# `fun () -> ...` applied to the arguments of a curried call: TypeScript rejects
+                        // the extra arguments, and pure ones have no effect
+                        base.TransformApplication(a, [], { c with Params = c.Params |> List.map (resModule >> noParams) })
+                    | _ ->
+                    base.TransformApplication(a, b, { c with Params = c.Params |> List.map (resModule >> noParams) })
 
             override this.TransformNew(a, b, c) =
                 if output = O.JavaScript then 
                     base.TransformNew(a, b, c) 
                 else 
-                    base.TransformNew(a, b |> List.map resModule, c)
+                    base.TransformNew(a, b |> List.map (resModule >> noParams), c)
 
             override this.TransformCast(a, b) =
                 if output = O.JavaScript then 
@@ -628,7 +645,7 @@ let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattene
                         // `<any><any>x` from nested casts, such as `As` of a cast value
                         this.TransformExpression b
                     | _ ->
-                    base.TransformCast(resModule a, b)
+                    base.TransformCast(resModule a |> noParams, b)
 
             override this.TransformNewTuple(a, t) =
                 let res = base.TransformNewTuple(a, t)
@@ -646,7 +663,7 @@ let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattene
                 else res
 
             override this.TransformFuncDeclaration(a, b, c, d, e) =
-                if output = O.JavaScript then 
+                if output = O.JavaScript then
                     base.TransformFuncDeclaration(a, b, c, d, e) 
                 else 
                     base.TransformFuncDeclaration(a, b, c, d, e |> List.map resModule)
@@ -858,17 +875,6 @@ let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattene
                         TSType.Lambda(typeOfParams opts gsArr ps, tsTypeOf gsArr r)
             let mgen = getGenerics cgenl gc
             
-            let isTakingSingleGenericArg =
-                match m.Value.Parameters with
-                | [Type.TypeParameter _ | Type.StaticTypeParameter _ | Type.LocalTypeParameter _] -> true
-                | _ -> false
-
-            let transformSingleGenericArgToEmpty (t: TSType) =
-                match t with
-                | TSType.Function(this, [ _ ], rest, ret) ->
-                    TSType.Function(this, [], rest, ret)
-                | _ -> t
-
             /// In .d.ts, parameters of generic or unit type are not optional: the F# reader marks them optional
             /// so that the .ts output can call a unit instantiation without an argument, but in a declaration the `?`
             /// would accept a missing argument for every instantiation. A TypeScript caller passes undefined for unit.
@@ -912,18 +918,10 @@ let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattene
                             f.WithType(Some (TSType r)), args
                         | t ->
                             f.WithType(Some (TSType t)), args
-                    if isTakingSingleGenericArg && output = O.TypeScript then
-                        addStatement <| exportWithBundleSupport false typ (Some m) addr f 
-                            (FuncSignature(f, [], thisVar, cgen @ mgen))
-                        addStatement <| exportWithBundleSupport false typ (Some m) addr f
-                            (FuncSignature(f, args, thisVar, cgen @ mgen))
-                        let optArg = args[0].ToOptional()
-                        let b = SubstituteVar(args[0], Var optArg).TransformStatement(b)
-                        addStatement <| exportWithBundleSupport false typ (Some m) addr f
-                            (FuncDeclaration(f, [optArg], thisVar, implSt(fun () -> bTr().TransformStatement b), cgen @ mgen))
-                    else
-                        addStatement <| exportWithBundleSupport false typ (Some m) addr f 
-                            (FuncDeclaration(f, args, thisVar, implSt(fun () -> bTr().TransformStatement b), cgen @ mgen))
+                    // a parameter of generic type is optional in .ts (a unit instantiation is called without an argument),
+                    // so no zero-argument overload is needed
+                    addStatement <| exportWithBundleSupport false typ (Some m) addr f 
+                        (FuncDeclaration(f, args, thisVar, implSt(fun () -> bTr().TransformStatement b), cgen @ mgen))
                 | e ->
                     let f =
                         if output = O.JavaScript then f else
@@ -958,15 +956,8 @@ let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattene
                                     [||] // TODO: should this be an error? I don't think it should ever happen
                             |> Some
                         | _ -> intfGen
-                    if isTakingSingleGenericArg && output = O.TypeScript then
-                        members.Add <| ClassMethod(info, mname, [], thisVar, None, getSignature baseGen false |> transformSingleGenericArgToEmpty |> addGenerics mgen)
-                        members.Add <| ClassMethod(info, mname, args, thisVar, None, getSignature baseGen false |> addGenerics mgen)
-                        let optArg = args[0].ToOptional()
-                        let b = SubstituteVar(args[0], Var optArg).TransformStatement(b)
-                        members.Add <| ClassMethod(info, mname, [ optArg ], thisVar, implStOpt (fun () -> b), getSignature baseGen false |> addGenerics mgen)
-                    else
-                        let s = getSignature baseGen false
-                        members.Add <| ClassMethod(info, mname, declarationArgs s args, thisVar, implStOpt (fun () -> b), s |> addGenerics mgen)
+                    let s = getSignature baseGen false
+                    members.Add <| ClassMethod(info, mname, declarationArgs s args, thisVar, implStOpt (fun () -> b), s |> addGenerics mgen)
                 | _ when modifier = M.Modifier.Abstract && output <> O.JavaScript ->
                     // an abstract member has no JavaScript, but it is part of the class shape (and makes the class abstract)
                     let info =
@@ -993,15 +984,8 @@ let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattene
                             Kind = mkind
                             FuncKind = FuncKind.Normal
                         }
-                    if isTakingSingleGenericArg && output = O.TypeScript then
-                        members.Add <| ClassMethod(info, mname, [], thisVar, None, getSignature intfGen fromInst |> transformSingleGenericArgToEmpty |> addGenerics (cgen @ mgen))
-                        members.Add <| ClassMethod(info, mname, args, thisVar, None, getSignature intfGen fromInst |> addGenerics (cgen @ mgen))
-                        let optArg = args[0].ToOptional()
-                        let b = SubstituteVar(args[0], Var optArg).TransformStatement(b)
-                        members.Add <| ClassMethod(info, mname, [ optArg ], thisVar, implStOpt (fun () -> staticThisTransformer.TransformStatement b), getSignature intfGen fromInst |> addGenerics (cgen @ mgen))
-                    else
-                        let s = getSignature intfGen fromInst
-                        members.Add <| ClassMethod(info, mname, declarationArgs s args, thisVar, implStOpt (fun () -> staticThisTransformer.TransformStatement b), s |> addGenerics (cgen @ mgen))
+                    let s = getSignature intfGen fromInst
+                    members.Add <| ClassMethod(info, mname, declarationArgs s args, thisVar, implStOpt (fun () -> staticThisTransformer.TransformStatement b), s |> addGenerics (cgen @ mgen))
                 | _ ->
                     let info = 
                         {
@@ -1320,6 +1304,11 @@ let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattene
                                     ]
                                 yield If((Var index) ^== Value (String name), Block setters, Empty)
                             | _ -> ()
+                        // with a single constructor that chains to no other one, every constructor ends up there:
+                        // no need to check the index, and the base constructor call is not inside a branch (TypeScript
+                        // requires `super()` before `this` on every path)
+                        let singleTerminal =
+                            orderedCtorData |> Seq.filter (fun (_, _, _, chainedCtor, _, _) -> Option.isNone chainedCtor) |> Seq.length = 1
                         for (_, name, args, chainedCtor, bodyRest, _) in orderedCtorData do
                             match chainedCtor, bodyRest with
                             | None, Some br ->
@@ -1330,7 +1319,10 @@ let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattene
                                             yield VarDeclaration (a, Var ca)
                                         yield br
                                     ]
-                                yield If((Var index) ^== Value (String name), Block settersAndBody, Empty)
+                                if singleTerminal then
+                                    yield! settersAndBody
+                                else
+                                    yield If((Var index) ^== Value (String name), Block settersAndBody, Empty)
                             | _ -> ()
                         for (_, name, args, _, bodyRest, _) in orderedCtorData do
                             match origIndices.TryGetValue name, bodyRest with
@@ -1430,6 +1422,24 @@ let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattene
                     Interface(classId, [], rmems, cgen)
                 )
 
+        | _ when not c.HasWSPrototype && output <> O.JavaScript && Option.isNone c.Type
+                && not (typ.Value.FullName.Contains "<") // compiler-generated, e.g. anonymous records
+                && not (TypeTranslator.CustomTranslations.ContainsKey typ) ->
+            // a class without prototype is a plain object: declare the shape of its instance fields
+            let fmems =
+                c.Fields |> Seq.choose (fun (KeyValue (_, f)) ->
+                    match f.CompiledForm with
+                    | M.InstanceField n | M.OptionalField n ->
+                        Some (f.Order, ClassProperty(propInfo false false (match f.CompiledForm with M.OptionalField _ -> true | _ -> false), n, tsTypeOf gsArr f.Type, None))
+                    | _ -> None
+                )
+                |> Seq.sortBy fst |> Seq.map snd |> List.ofSeq
+            // interfaces have no fields, and are declared by packageInterface
+            if not (List.isEmpty fmems) && not (current.Interfaces.ContainsKey typ) then
+                addStatement <| export true (
+                    Interface(classId, [], fmems, cgen)
+                )
+
         | _ -> ()
         //| _ ->
         //    if c.HasWSPrototype then
@@ -1453,6 +1463,8 @@ let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattene
                     if output = O.TypeScript then
                         // the value is the class, the type is its instance type, as for a class declaration
                         Alias(outerClassId, cgen, TSType.Generic(TSType.Named [ "InstanceType" ], [ TSType.Typeof outerClassId |> addGenerics cgen ]))
+                        // the class name is only in scope inside the Lazy call, functions outside use it as a type too
+                        Alias(classId, cgen, TSType.Generic(TSType.Named [ "InstanceType" ], [ TSType.Typeof outerClassId |> addGenerics cgen ]))
                     exportWithBundleSupport true typ None currentClassAddr outerClassId (ExprStatement(Var outerClassId))              
                 ]
             if isSingleType then
@@ -1479,7 +1491,7 @@ let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattene
                     :: List.ofSeq members, cgen, bgen)
             let implements =
                 if output = O.JavaScript then [] else
-                c.Implements |> List.map (tsTypeOfConcrete gsArr)
+                c.Implements |> List.map typeTranslator.TSInterfaceTypeOfConcrete
             let classDecl = Class(classId, baseType, implements, List.ofSeq members, cgen, bgen)
             match baseType with
             | Some b ->
@@ -1561,7 +1573,7 @@ let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattene
 
             let extends =
                 if output = O.JavaScript then [] else
-                i.Extends |> List.map (tsTypeOfConcrete gsArr)
+                i.Extends |> List.map typeTranslator.TSInterfaceTypeOfConcrete
 
             addStatement <| export true (
                 Interface(classId, extends, imems, gen)

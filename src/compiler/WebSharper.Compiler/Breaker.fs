@@ -230,6 +230,28 @@ let rec (|IgnoreCasts|) e =
     | I.Cast (_, x) -> (|IgnoreCasts|) x
     | _ -> e
 
+/// The truth value of a condition known at compile time: a `null` or boolean literal (also under casts), or a
+/// comparison of two literals of the same kind (not floating point: NaN). Such conditions come from
+/// inlining, and TypeScript rejects them (always falsy, or comparing types that do not overlap).
+let (|ConstCondition|_|) e =
+    let literal e =
+        match e with
+        | IgnoreCasts (I.Value v) ->
+            match v with
+            | Double _ | Single _ | JSNumber _ | ByteArray _ | UInt16Array _ -> None
+            | _ -> Some v
+        | _ -> None
+    match e with
+    | IgnoreCasts (I.Value Null) -> Some false
+    | IgnoreCasts (I.Value (Bool b)) -> Some b
+    | I.Binary (a, (BinaryOperator.``===`` | BinaryOperator.``!==`` | BinaryOperator.``==`` | BinaryOperator.``!=`` as op), b) ->
+        // literals of the same kind: `==` is the same as `===`
+        match literal a, literal b with
+        | Some va, Some vb when va.GetType() = vb.GetType() ->
+            Some ((va = vb) = (op = BinaryOperator.``===`` || op = BinaryOperator.``==``))
+        | _ -> None
+    | _ -> None
+
 let rec (|PropSet|_|) expr =
     match IgnoreExprSourcePos expr with
     | Unary (UnaryOperator.``void``, I.ItemSet (MayCastAny(I.Var objVar), I.Value (String field), value))
@@ -286,7 +308,8 @@ let rec removeLetsWith (closureMutated: HashSet<Id>) expr =
     // TypeScript casts: move a cast of a bound value to the uses of the variable,
     // so that the patterns below see the value itself and type information is kept
     | Let (var, I.Cast (t, value), body) ->
-        Let (var, value, SubstituteVar(var, Cast(t, Var var)).TransformExpression(body)) |> removeLets
+        // the declared type of the variable would be the cast type, which the value may not have
+        Let (var.WithType(None), value, SubstituteVar(var, Cast(t, Var var)).TransformExpression(body)) |> removeLets
     // a cast on a function value being applied does not change the JavaScript result
     | Application (I.Cast (_, (I.Function _ | I.Application _ | I.Let _ as f)), xs, info) ->
         Application (f, xs, info) |> removeLets
@@ -570,6 +593,11 @@ let rec breakExpr expr : Broken<BreakResult> =
             }
 
     let boolOp a b c =
+        match a with
+        | ConstCondition v ->
+            // a constant left side: `false && c` is `false`, `true && c` is `c`, and the reverse for `||`
+            if v = (b = BinaryOperator.``&&``) then br c else br a
+        | _ ->
         let brA = br a |> toBrExpr
         let brC = br c
         if hasNoStatements brC then
@@ -692,7 +720,7 @@ let rec breakExpr expr : Broken<BreakResult> =
         match List.rev a with
         | [] -> br c
         | t :: r -> Sequential (List.rev (Conditional (t, b, c) :: r)) |> br
-    | Conditional (I.Value (Bool a), b, c) ->
+    | Conditional (ConstCondition a, b, c) ->
         if a then br b else br c    
     | Conditional (a, I.Value (Bool true), I.Value (Bool false)) ->
         br a
@@ -708,6 +736,9 @@ let rec breakExpr expr : Broken<BreakResult> =
         comb2 (fun (a, b) -> ItemGet(a, b, p)) a b
     | ItemSet (a, b, c) ->
         comb3 ItemSet a b c
+    // a literal other than null is never nullish (and TypeScript rejects the unreachable right operand)
+    | Binary (IgnoreCasts (I.Value v as a), BinaryOperator.``??``, _) when v <> Null ->
+        br a
     | Binary ((I.Value _ as a), b, (I.Value _ as c)) ->
         Binary(Cast(TSType.Any, a), b, c) |> br  
     | Binary (a, b, c) ->
@@ -1298,7 +1329,7 @@ and private breakSt statement : Statement seq =
             ]
         )
         |> brS
-    | If(I.Value (Bool a), b, c) ->
+    | If(ConstCondition a, b, c) ->
         if a then brS b else brS c
     | If(a, I.Empty, c) ->
         If(negate a, c, Empty) |> brS

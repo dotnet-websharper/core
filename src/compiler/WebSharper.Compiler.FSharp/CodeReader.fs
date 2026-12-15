@@ -225,7 +225,7 @@ type FixCtorTransformer(typ, btyp, thisVar, thisCtor) =
                     yield Appl(Base, args, NonPure, None)
                     match inner with
                     | Some i ->
-                        yield ItemSet(JSThis, Value (String "inner"), i)
+                        yield ItemSet(Cast(TSType.Any, JSThis), Value (String "inner"), i)
                     | None -> ()
                 ]
             else
