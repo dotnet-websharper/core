@@ -35,7 +35,6 @@ $end{copyright}
     <WebSharperConfigFile Condition=" '$(WebSharperConfigFile)' == '' AND Exists('$(MSBuildProjectDirectory)/wsconfig.json') ">$(MSBuildProjectDirectory)/wsconfig.json</WebSharperConfigFile>
     <SkipCompilerExecution>True</SkipCompilerExecution>
     <ProvideCommandLineArgs>True</ProvideCommandLineArgs>
-    <CompileTypeScriptDependsOn>$(CompileTypeScriptDependsOn);WebSharperCompile;</CompileTypeScriptDependsOn>
   </PropertyGroup>
   <Target Name="RecompileOnConfigChanges" BeforeTargets="BeforeBuild" Condition=" '$(WebSharperRunCompiler)' == 'True' AND '$(WebSharperConfigFile)' != '' AND Exists('$(WebSharperConfigFile)') ">
     <ItemGroup>
@@ -73,8 +72,21 @@ $end{copyright}
     </ReorderCompileItemsTask>
   </Target>
   <UsingTask AssemblyFile="$(WebSharperTaskAssembly)" TaskName="WebSharper.MSBuild.FSharp.WebSharperTask" Condition=" '$(WebSharperRunCompiler)' == 'True' " />
+  <!-- Microsoft.TypeScript.MSBuild runs CompileTypeScript from CompileDependsOn, before CoreCompile.
+       In a WebSharper project it runs after WebSharperCompile instead, so that it sees the generated files. -->
+  <Target Name="WebSharperMoveCompileTypeScript" BeforeTargets="BeforeBuild" Condition=" '$(WebSharperRunCompiler)' == 'True' ">
+    <ItemGroup>
+      <_WebSharperCompileDependsOnAll Include="$(CompileDependsOn)" />
+      <_WebSharperCompileDependsOn Include="$(CompileDependsOn)" Exclude="CompileTypeScript;CompileTypeScriptWithTSConfig;GetTypeScriptOutputForPublishing" />
+    </ItemGroup>
+    <PropertyGroup Condition=" '@(_WebSharperCompileDependsOn-&gt;Count())' != '@(_WebSharperCompileDependsOnAll-&gt;Count())' ">
+      <CompileDependsOn>@(_WebSharperCompileDependsOn)</CompileDependsOn>
+      <_WebSharperCompileTypeScript>True</_WebSharperCompileTypeScript>
+    </PropertyGroup>
+  </Target>
+  <Target Name="WebSharperCompileTypeScript" AfterTargets="WebSharperCompile" Condition=" '$(_WebSharperCompileTypeScript)' == 'True' " DependsOnTargets="CompileTypeScript;CompileTypeScriptWithTSConfig;GetTypeScriptOutputForPublishing" />
   <!-- runs when fsc did (@(FscCommandLineArgs) is set), or when only WebSharper inputs of a library changed -->
-  <Target Name="WebSharperCompile" Condition=" '$(WebSharperRunCompiler)' == 'True' " AfterTargets="CoreCompile" BeforeTargets="PreComputeCompileTypeScript;PreComputeCompileTypeScriptWithTSConfig">
+  <Target Name="WebSharperCompile" Condition=" '$(WebSharperRunCompiler)' == 'True' " AfterTargets="CoreCompile">
     <PropertyGroup>
       <_WebSharperRunTask Condition=" '@(FscCommandLineArgs)' != '' OR ('$(_WebSharperTranslateOnly)' == 'True' AND Exists('$(_WebSharperResponseFile)')) ">True</_WebSharperRunTask>
     </PropertyGroup>

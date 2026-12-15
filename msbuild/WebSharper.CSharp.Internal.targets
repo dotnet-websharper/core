@@ -72,7 +72,20 @@ $end{copyright}
     <Analyzer Include="$(Root)/build/$(Configuration)/CSharp/Analyzer/netstandard2.0/WebSharper.CSharp.Analyzer.dll" />
   </ItemGroup>
   <UsingTask AssemblyFile="$(WebSharperTaskAssembly)" TaskName="WebSharper.MSBuild.CSharp.WebSharperTask" Condition=" '$(WebSharperRunCompiler)' == 'True' " />
-  <Target Name="WebSharperCompile" Condition=" '$(WebSharperRunCompiler)' == 'True' " AfterTargets="CoreCompile" BeforeTargets="PreComputeCompileTypeScript;PreComputeCompileTypeScriptWithTSConfig">
+  <!-- Microsoft.TypeScript.MSBuild runs CompileTypeScript from CompileDependsOn, before CoreCompile.
+       In a WebSharper project it runs after WebSharperCompile instead, so that it sees the generated files. -->
+  <Target Name="WebSharperMoveCompileTypeScript" BeforeTargets="BeforeBuild" Condition=" '$(WebSharperRunCompiler)' == 'True' ">
+    <ItemGroup>
+      <_WebSharperCompileDependsOnAll Include="$(CompileDependsOn)" />
+      <_WebSharperCompileDependsOn Include="$(CompileDependsOn)" Exclude="CompileTypeScript;CompileTypeScriptWithTSConfig;GetTypeScriptOutputForPublishing" />
+    </ItemGroup>
+    <PropertyGroup Condition=" '@(_WebSharperCompileDependsOn-&gt;Count())' != '@(_WebSharperCompileDependsOnAll-&gt;Count())' ">
+      <CompileDependsOn>@(_WebSharperCompileDependsOn)</CompileDependsOn>
+      <_WebSharperCompileTypeScript>True</_WebSharperCompileTypeScript>
+    </PropertyGroup>
+  </Target>
+  <Target Name="WebSharperCompileTypeScript" AfterTargets="WebSharperCompile" Condition=" '$(_WebSharperCompileTypeScript)' == 'True' " DependsOnTargets="CompileTypeScript;CompileTypeScriptWithTSConfig;GetTypeScriptOutputForPublishing" />
+  <Target Name="WebSharperCompile" Condition=" '$(WebSharperRunCompiler)' == 'True' " AfterTargets="CoreCompile">
     <Exec Command="chmod u+x '$(WebSharperToolPath)'" Condition="'$(OS)' != 'Windows_NT' AND '$(WebSharperToolPath.EndsWith(`.dll`))' != 'True'" />
     <ItemGroup Condition="$(CompilerGeneratedFilesOutputPath) != ''">
       <Compile Include="$(CompilerGeneratedFilesOutputPath)/**/*.cs" />
