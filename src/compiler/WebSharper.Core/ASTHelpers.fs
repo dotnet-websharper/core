@@ -555,12 +555,11 @@ module TSType =
         | TSType.Generic(TSType.Named [ "Array" ], [ t ]) -> Some t
         | _ -> None
     let LambdaWithOpt (a, r) = TSType.Function(None, a, None, r)
+    /// A function type with required parameters. A parameter of generic type is required too: a lambda typed
+    /// `(a: T) => R` can be passed where an F# function is expected under strictFunctionTypes, and when `T` is
+    /// `void`, TypeScript allows calling the function without an argument.
     let Lambda (a, r) = 
-        let a =
-            match a with
-            | [ TSType.Param _ as p ] -> [ p, true ]
-            | _ -> a |> List.map (fun a -> a, false) 
-        TSType.Function(None, a, None, r)
+        TSType.Function(None, a |> List.map (fun a -> a, false), None, r)
 
     /// Error in a TypeScript type annotation, with the position in the text
     exception TypeParseError of Position: int * Reason: string * TypeText: string with

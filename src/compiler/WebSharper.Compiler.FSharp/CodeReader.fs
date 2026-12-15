@@ -753,14 +753,14 @@ let rec transformExpression (env: Environment) (expr: FSharpExpr) =
                     lam [] (Some (sr.ReadType env.TParams body.Type)) (tr body) (isUnit body.Type)
                 else 
                     let t = arg.FullType
-                    let v = namedId (Some env) (isUnit t || t.IsGenericParameter) arg
+                    let v = namedId (Some env) (isUnit t) arg
                     let env = env.WithVar(v, arg)
                     lam [v] (Some (sr.ReadType env.TParams body.Type)) (body |> transformExpression env) (isUnit body.Type)
             | args, body ->
                 let vars, env =
                     (env, args) ||> List.mapFold (fun env arg ->
                         let t = arg.FullType
-                        let v = namedId (Some env) (isUnit t || t.IsGenericParameter) arg
+                        let v = namedId (Some env) (isUnit t) arg
                         v, env.WithVar(v, arg)
                     ) 
                 let trBody = body |> transformExpression env

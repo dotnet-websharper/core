@@ -1179,6 +1179,12 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
                 )
                 |> List.ofSeq   
             | _ -> ta |> List.map this.TransformExpression
+        /// Arguments of a call to a compiled member. An F# unit argument is not passed, but when the only parameter
+        /// is generic (for example `Return ()`), the member has it, typed `T` in TypeScript, so pass undefined.
+        let trCallArgs() =
+            match args, meth.Entity.Value.Parameters with
+            | [], [ TypeParameter _ | StaticTypeParameter _ | LocalTypeParameter _ ] -> [ Undefined ]
+            | _ -> trArgs()
         let funcParams(includeTypGen) =
             // without generic parameter info, TypeScript infers the type arguments
             if gc.Length <> meth.Generics.Length then [] else
@@ -1205,7 +1211,7 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
         let staticCall func =
             // for methods compiled as static because of Prototype(false)
             let trThisArg = trThisObj()
-            ApplTyped(func, (Option.toList trThisArg) @ trArgs(), opts.Purity, Some (meth.Entity.Value.Parameters.Length + Option.count trThisArg), funcParams true)
+            ApplTyped(func, (Option.toList trThisArg) @ trCallArgs(), opts.Purity, Some (meth.Entity.Value.Parameters.Length + Option.count trThisArg), funcParams true)
         match info with
         | M.Instance (name, kind, _) ->
             match baseCall with
@@ -1216,7 +1222,7 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
                 | MemberKind.Setter ->
                     ItemSet(Base, Value (String name), trArgs()[0])
                 | MemberKind.Simple ->
-                    ApplTyped(Base |> getItem name, trArgs(), opts.Purity, None, funcParams false)
+                    ApplTyped(Base |> getItem name, trCallArgs(), opts.Purity, None, funcParams false)
             | _ ->
                 match kind with
                 | MemberKind.Getter ->
@@ -1226,7 +1232,7 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
                 | MemberKind.Simple ->
                     ApplTyped(
                         trThisObj() |> Option.get |> getItem name,
-                        trArgs(), opts.Purity, None, funcParams false) 
+                        trCallArgs(), opts.Purity, None, funcParams false) 
         | M.Static (name, _, kind) ->
             match kind with
             | MemberKind.Getter ->
@@ -1315,7 +1321,7 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
             if isRecordField then
                 func
             else
-                ApplTyped(func, trArgs(), opts.Purity, Some meth.Entity.Value.Parameters.Length, funcParams true)
+                ApplTyped(func, trCallArgs(), opts.Purity, Some meth.Entity.Value.Parameters.Length, funcParams true)
         | M.New _ -> failwith "Not a valid method info: Constructor"
 
     override this.TransformCall (thisObj, typ, meth, args) =

@@ -875,9 +875,8 @@ let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattene
                         TSType.Lambda(typeOfParams opts gsArr ps, tsTypeOf gsArr r)
             let mgen = getGenerics cgenl gc
             
-            /// In .d.ts, parameters of generic or unit type are not optional: the F# reader marks them optional
-            /// so that the .ts output can call a unit instantiation without an argument, but in a declaration the `?`
-            /// would accept a missing argument for every instantiation. A TypeScript caller passes undefined for unit.
+            /// In .d.ts, parameters of generic or unit type are not optional: the `?` would accept a missing argument
+            /// for every instantiation. A TypeScript caller passes undefined for unit, as the .ts output does.
             let declarationArgs (s: TSType) (args: Id list) =
                 if output <> O.TypeScriptDeclaration then args else
                 match s with
@@ -918,8 +917,8 @@ let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattene
                             f.WithType(Some (TSType r)), args
                         | t ->
                             f.WithType(Some (TSType t)), args
-                    // a parameter of generic type is optional in .ts (a unit instantiation is called without an argument),
-                    // so no zero-argument overload is needed
+                    // a unit instantiation of a parameter of generic type is called with undefined, so no zero-argument
+                    // overload is needed
                     addStatement <| exportWithBundleSupport false typ (Some m) addr f 
                         (FuncDeclaration(f, args, thisVar, implSt(fun () -> bTr().TransformStatement b), cgen @ mgen))
                 | e ->

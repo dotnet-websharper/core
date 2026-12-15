@@ -608,17 +608,10 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                 with _ ->
                     failwithf "different arguments as params: %s.%s" def.Value.FullName meth.FullName
 
-            let getParamIsOpt (a: list<FSMFV * _>) =
-                // if there is only a single parameter and it's generic, make it optional
-                match a with
-                | [ p, _ ] -> p.FullType.IsGenericParameter
-                | _ -> false
-            
             let getVarsAndThis() =
                 let a, t = getArgsAndThis()
-                let isOpt = getParamIsOpt a
                 a |> List.map (fun (x, p) -> 
-                    CodeReader.namedId None (isOpt || Option.exists isOptionalParam p) x
+                    CodeReader.namedId None (Option.exists isOptionalParam p) x
                 ),
                 t |> Option.map (fun p -> CodeReader.namedId None false p)
                
@@ -721,7 +714,6 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                             None, rd
                         | _ ->
                         let a, t = getArgsAndThis()
-                        let isOpt = getParamIsOpt a
                         let argsAndVars = 
                             [
                                 match t with
@@ -730,7 +722,7 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                                 | _ -> ()
                                 for x, p in a ->   
                                     x, 
-                                    (CodeReader.namedId None (isOpt || Option.exists isOptionalParam p) x |> withParamTSType p, 
+                                    (CodeReader.namedId None (Option.exists isOptionalParam p) x |> withParamTSType p, 
                                         if CodeReader.isByRef x.FullType 
                                         then CodeReader.ByRefArg 
                                         else

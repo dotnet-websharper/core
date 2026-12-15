@@ -116,6 +116,13 @@ Api.identity();
 // the unit instantiation: unit is undefined in JavaScript
 Api.identity<void>(undefined);
 
+// a typed function for a generic F# function parameter (`(a: T) => R`, not `(a?: T) => R`)
+const applied: number = Api.apply((x: number) => x + 1, 2);
+const unitApplied: string = Api.apply(() => "unit", undefined);
+// @ts-expect-error the argument does not match the function
+Api.apply((x: number) => x + 1, "2");
+Api.unitIdentity();
+
 // Abstract classes
 
 const area: number = Api.circle().Area();

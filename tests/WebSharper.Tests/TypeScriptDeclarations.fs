@@ -99,6 +99,9 @@ module Api =
     let point () = { X = 1.0; Y = 2.0 }
     let box (x: 'T) = { Value = x; Label = "box" }
     let identity (x: 'T) = x
+    let apply (f: 'T -> 'U) (x: 'T) = f x
+    // `identity ()` passes undefined: its parameter is typed `T`
+    let unitIdentity () = identity ()
     let status (s: Status) = s = Status.Active
     let anon () = {| A = 1; B = "b" |}
     let anonOption () = {| A = 1; B = Some "b" |}
