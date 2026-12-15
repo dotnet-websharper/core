@@ -1425,6 +1425,9 @@ type RoslynTransformer(env: Environment) =
         else        
             Call(Some (List.head args), typ, meth, List.tail args)
         |> fun call ->
+            // a method returning by reference returns a reference object: read its value (`ref M()` takes the
+            // reference back, see createRef)
+            let call = if symbol.ReturnsByRef || symbol.ReturnsByRefReadonly then GetRef call else call
             // TryGetValue(key, out v) leaves `v` unset when the key is missing: give it default(V) like .NET
             // for value types whose default is not null (the proxies are generic, so they can't)
             let lastParam = if symbol.Parameters.Length = 0 then null else symbol.Parameters[symbol.Parameters.Length - 1]
@@ -1720,6 +1723,17 @@ type RoslynTransformer(env: Environment) =
             | Some ArgumentRefKindKeyword.OutKeyword
             | Some ArgumentRefKindKeyword.InKeyword ->
                 createRef expression
+            | None when
+                (match env.SemanticModel.GetOperation(x.Node) with
+                 | :? IArgumentOperation as a when not (isNull a.Parameter) ->
+                    a.Parameter.RefKind = RefKind.In || a.Parameter.RefKind = RefKind.RefReadOnlyParameter
+                 | _ -> false) ->
+                // the `in` keyword can be left out, the callee still reads a reference
+                match IgnoreExprSourcePos expression with
+                | Var _ | ItemGet _ | FieldGet _ -> createRef expression
+                | _ ->
+                    let v = Id.New(mut = true)
+                    Let(v, expression, createRef (Var v))
             | None ->
                 this.CopyIfMutableStruct x.Expression.Node expression
         namedParamOrdinal, value
