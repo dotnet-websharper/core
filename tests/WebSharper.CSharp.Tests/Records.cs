@@ -112,6 +112,10 @@ namespace WebSharper.CSharp.Tests
             Equal(teacher.Subject, "English");
             var teacher2 = new Teacher("Bill", "Wagner");
             Equal(teacher2.Subject, "Math");
+            var teacher3 = teacher with { };
+            Equal(teacher3.FirstName, "Bill", "with copies the fields of the base record");
+            Equal(teacher3.LastName, "Wagner");
+            Equal(teacher3.Subject, "English");
         }
 
         [Test("C# record pattern matching")]

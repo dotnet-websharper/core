@@ -908,6 +908,30 @@ x: Equal(a, 1);
             Equal(new CallerInfoDerived().Member, ".ctor");
         }
 
+        public int InPlusOne(in int x)
+        {
+            return x + 1;
+        }
+
+        public ref int FirstRef(int[] a)
+        {
+            return ref a[0];
+        }
+
+        [Test("in arguments and ref returns")]
+        public void InArgumentAndRefReturn()
+        {
+            int x = 1;
+            Equal(InPlusOne(4), 5, "in argument without the in keyword");
+            Equal(InPlusOne(x), 2, "in argument variable without the in keyword");
+            Equal(InPlusOne(in x), 2, "in argument with the in keyword");
+            var arr = new[] { 5 };
+            Equal(FirstRef(arr), 5, "ref return read as a value");
+            ref int first = ref FirstRef(arr);
+            first = 7;
+            Equal(arr[0], 7, "ref return taken as a reference");
+        }
+
         public delegate int LambdaWithDefault(int i = 1);
 
         public int DefaultLambdaParameter(LambdaWithDefault f)

@@ -87,8 +87,12 @@ let ForAll p x =
     | ValueSome x -> p x
     | ValueNone   -> true
 
-[<Inline "$x.$0"; Pure>]
-let GetValue (x: voption<'T>) = X<'T>
+/// ValueOption.get ValueNone throws ArgumentException, as in FSharp.Core.
+[<Name "get">]
+let GetValue (x: voption<'T>) =
+    match x with
+    | ValueSome v -> v
+    | ValueNone -> raise (System.ArgumentException "The value option value was ValueNone")
 
 [<Inline "$x.$ == 0">]
 let IsNone (x: voption<'T>) = false

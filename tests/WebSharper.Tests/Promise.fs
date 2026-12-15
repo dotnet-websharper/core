@@ -213,6 +213,23 @@ let Tests =
             }
             let! res = p.Catch(fun e -> e :?> int)
             equalMsg (res + x) 42 "tryFinally failure"
+
+            x <- 0
+            let disposed = ref false
+            let xs =
+                seq {
+                    try
+                        yield! [ 10; 20; 12 ]
+                    finally
+                        disposed.Value <- true
+                }
+            do! promise {
+                for i in xs do
+                    let! j = Promise.Resolve(i)
+                    x <- x + j
+            }
+            equalMsg x 42 "for waits for all iterations"
+            isTrue disposed.Value
         }
 
     }

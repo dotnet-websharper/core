@@ -82,7 +82,7 @@ module Promise =
                 Promise.Resolve(())
         // Call run() in a Promise rather than immediately,
         // or .Finally wouldn't catch an exception when enumerating the first item.
-        Promise<unit>(fun (resolve, reject) -> resolve (unbox<unit>(run())))
+        Promise.Resolve(()).Then<unit>(run)
             .Finally(fun () -> e.Dispose())
 
     type Builder [<Inline "null">] internal () =
