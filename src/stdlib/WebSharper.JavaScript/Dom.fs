@@ -63,6 +63,8 @@ module private Enumerations =
         |> Seq.map (fun x ->
             (Prepare suffix x, prefix + x))
         |> P.EnumInlines name
+        // the constants are numbers, the DOM type definitions have no type of this name
+        |> WithTSType "number"
 
     let DOMExceptionType =
         Enum "ExceptionType" "DOMException." "_ERR" "\

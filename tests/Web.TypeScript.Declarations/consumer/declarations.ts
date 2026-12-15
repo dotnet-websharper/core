@@ -183,3 +183,16 @@ const optionB: typeof anonOption = { A: 1, B: { $: 1, $0: "b" } };
 const optRec: OptRec = Api.optRec();
 const req: OptRec = { Req: 1 };
 const opt: string | undefined = optRec.Opt;
+
+// A union with [<Type>] is that type
+
+const thunk: () => number = Api.thunk();
+const run: number = Api.runThunk(() => 2);
+// @ts-expect-error a function returning a number
+Api.runThunk(() => "2");
+
+// A union named like a standard library type is declared with a _T suffix
+
+const animated: number = Api.animation({ $: 1, $0: "work" });
+// @ts-expect-error Work holds a string
+Api.animation({ $: 1, $0: 1 });

@@ -85,6 +85,20 @@ type Environment =
         
 let undef = J.Unary(J.UnaryOperator.``void``, J.Constant (J.Literal.Number "0"))
 
+/// In a function returning void, `return x` is written as `x; return;`: the value of a statement in tail
+/// position, for example an assignment, would be checked against void by TypeScript. Nested functions are left as is.
+let voidReturns (body: Statement) =
+    { new Transformer() with
+        override this.TransformFunction (a, t, r, b) = Function (a, t, r, b)
+        override this.TransformFuncDeclaration (a, b, c, d, e) = FuncDeclaration (a, b, c, d, e)
+        override this.TransformClass (a, b, c, d, e, f) = Class (a, b, c, d, e, f)
+        override this.TransformReturn e =
+            match e with
+            | IgnoreSourcePos.Undefined
+            | IgnoreSourcePos.Unary (UnaryOperator.``void``, _) -> Return e
+            | _ -> Return (Unary (UnaryOperator.``void``, e))
+    }.TransformStatement body
+
 let globalThis = J.Var (J.Id.New "globalThis")
 
 let undefVar (id: Id) =
@@ -800,6 +814,11 @@ and transformStatement (env: Environment) (statement: Statement) : J.Statement =
         let args = getUsedArgs ids b innerEnv |> withDefaults innerEnv ids defaults
         let id = transformIdTyped innerEnv x
         let id = id.WithGenerics(jsgen)
+        let b =
+            // the type of the function's id is its return type
+            match x.TSType with
+            | Some TSType.Void when env.Output = O.TypeScript -> voidReturns b
+            | _ -> b
         CollectVariables(innerEnv).VisitStatement(b)
         let body =
             match b |> transformStatement innerEnv with
@@ -1122,6 +1141,10 @@ and transformMember (env: Environment) (mem: Statement) : J.Member =
             | _ -> tr
         let body = 
             b |> Option.map (fun b -> 
+                let b =
+                    match tr with
+                    | TSType.Void when env.Output = O.TypeScript -> voidReturns b
+                    | _ -> b
                 CollectVariables(innerEnv).VisitStatement(b)
                 flattenJS [ b |> transformStatement innerEnv ]
             )

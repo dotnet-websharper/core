@@ -236,7 +236,7 @@ The TypeScript output (`.ts`) and the declarations (`.d.ts`) take their types fr
 - To type the result of an expression, cast it: `As<'T>`, `unbox`, `:?>` and C# casts are written as TypeScript casts.
 - To type values inside inline JavaScript, use TypeScript syntax in the `Inline` or `Direct` template.
 - To type the parameters or the return value of a member translated to JavaScript, put a `Type` attribute on them.
-- To type all occurrences of a proxied or stub type, put a `Type` attribute on the type.
+- To type all occurrences of a proxied or stub type, put a `Type` attribute on the type. This also works on an F# union that inlined code represents by another JavaScript value, see below.
 
 ### Casts
 
@@ -272,6 +272,16 @@ let length ([<Type "string | unknown[]">] x: obj) : [<return: Type "number">] ob
 
 ```typescript
 export function length(x: string | unknown[]): number
+```
+
+### Type attribute on unions
+
+An F# union that inlines erase, so that its values are other JavaScript values, can state the TypeScript type of those values. WebSharper.UI's `View<'T>` is a single case union of a function, which the `V` inlines unwrap, so its values are the functions:
+
+```fsharp
+[<JavaScript; Type "() => $wstype(WebSharper.UI/WebSharper.UI.Snap`1)<$0>">]
+type View<'T> =
+    | View of (unit -> Snap<'T>)
 ```
 
 ### TypeScript type syntax

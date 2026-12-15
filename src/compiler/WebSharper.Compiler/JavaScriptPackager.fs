@@ -506,7 +506,12 @@ let packageTypeWith (factories: bool) (output: O) (refMeta: M.Info) (current: M.
         let t = a.Address |> List.rev
         match a.Module with
         | StandardLibrary
-        | ImportedFile _ -> TSType.Named t
+        | ImportedFile _ ->
+            // an import of the same name (a WebSharper type named Event) is renamed not to hide the global type
+            match t with
+            | n :: _ when StandardLibNames.Set.Contains n -> jsUsed.Add n |> ignore
+            | _ -> ()
+            TSType.Named t
         | DotNetType _ when isLeftOut a -> TSType.Any
         | JavaScriptModule _ 
         | NpmPackage _

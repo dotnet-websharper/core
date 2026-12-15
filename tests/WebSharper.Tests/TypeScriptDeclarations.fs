@@ -109,6 +109,37 @@ type Status =
     | Active = 1
     | Inactive = 2
 
+// a union that inlines erase to its single field (as WebSharper.UI's View), typed as that by [<Type>]
+[<JavaScript; Type "() => $0">]
+type Thunk<'T> =
+    | Thunk of (unit -> 'T)
+
+[<JavaScript>]
+module ThunkOptimization =
+    [<Inline "$f">]
+    let mkThunk (f: unit -> 'T) = Thunk f
+    [<Inline "$t">]
+    let (|Run|) (t: Thunk<'T>) = let (Thunk f) = t in f
+
+// no JavaScript annotation (translated when first used), named like a DOM type (as WebSharper.UI's Animation)
+type Animation =
+    | Finally of int
+    | Work of string
+
+// named like a DOM type (as WebSharper.UI's TemplateHole Event), used together with that in Api
+[<JavaScript>]
+type Event(name: string) =
+    member this.Name = name
+
+// a statement in tail position of a void function (as WebSharper.UI's Docs.Sync)
+[<JavaScript>]
+type TextState = { mutable Dirty: bool; mutable Text: string; Value: string }
+
+[<JavaScript>]
+type SyncNode =
+    | TextLeaf of TextState
+    | SyncPair of SyncNode * SyncNode
+
 [<JavaScript>]
 module Api =
     let plain () = PC
@@ -131,3 +162,23 @@ module Api =
     let private hidden () = 1
     let internal hiddenToo () = 2
     let visible () = hidden () + hiddenToo ()
+    let thunk () = ThunkOptimization.mkThunk (fun () -> 1)
+    let runThunk (ThunkOptimization.Run f: Thunk<int>) = f () + 1
+    let animation (a: Animation) = match a with Finally i -> i | Work s -> s.Length
+    let pair (k: string) (v: string) = k + "=" + v
+    // local functions called with all their arguments at once
+    let localOperator () =
+        let (==>) k v = pair k v
+        String.concat "," [ "a" ==> "1"; "b" ==> "2" ]
+    let localTupled (x: int) =
+        let add (a: int, b: int) = a * 10 + b + x
+        add (1, 2) + add (3, 4)
+    let eventName (e: Event) (d: Dom.Event) = e.Name + d.Type
+    let rec syncNode (n: SyncNode) =
+        match n with
+        | SyncPair (a, b) -> syncNode a; syncNode b
+        | TextLeaf d ->
+            if d.Dirty then
+                d.Text <- d.Value
+                d.Dirty <- false
+    let replaced (s: string) = RegExp("a", "g").Replace(s, FuncWithArgs(fun (m: string, i: int) -> m + string i))

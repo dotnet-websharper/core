@@ -189,11 +189,15 @@ type TypeTranslator(lookupType: TypeDefinition -> LookupTypeResult, ?tsTypeOfAdd
             let lookup = lookupType t
             let res =
                 match lookup with
-                | Class (a, (FSharpUnionInfo _), Some _) ->
-                    // the union type alias, a named export; the class of a union with members is the default export
+                | Class (_, (FSharpUnionInfo _), Some c) when Option.isSome c.Type ->
+                    // a [<Type>] on a union represented by other JavaScript values, e.g. an erased single case
+                    c.Type.Value.ResolveAddress(tsTypeOfAddress)
+                | Class (a, (FSharpUnionInfo _), _) ->
+                    // the union type alias, a named export; the class of a union with members is the default export.
+                    // A union without JavaScript annotation has no class info until it is first used, it is declared the same.
                     let className = (t.Value.FullName.Split([|'.';'+'|]) |> Array.last).Split('`') |> Array.head
                     tsTypeOfAddress { a with Address = [ UnionTypeName className ] }
-                | Class (a, (FSharpUnionCaseInfo _), Some _) ->
+                | Class (a, (FSharpUnionCaseInfo _), _) ->
                     let unionCaseTypeName = (t.Value.FullName.Split([|'.';|]) |> Array.last).Split('`') |> Array.head
                     let unionName = unionCaseTypeName.Split('+') |> Array.head
                     let unionCaseName = unionCaseTypeName.Split('+') |> Array.last
@@ -219,9 +223,6 @@ type TypeTranslator(lookupType: TypeDefinition -> LookupTypeResult, ?tsTypeOfAdd
                         else
                             f.JSName, MemberKind.Simple, this.TSTypeOf f.RecordFieldType
                     ))
-                | Class (a, (FSharpUnionInfo _ | FSharpUnionCaseInfo _), None) ->
-                    let className = (t.Value.FullName.Split([|'.';'+'|]) |> Array.last).Split('`') |> Array.head
-                    tsTypeOfAddress { a with Address = [ className ] } 
                 | Interface i ->
                     // a [<Type>] (WithTSType in WIG) names the TypeScript type
                     match i.Type with
