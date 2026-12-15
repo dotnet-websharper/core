@@ -1953,6 +1953,7 @@ type Compilation(meta: Info, ?hasGraph) =
         let remainingNamedStaticMembers = Dictionary()
         let namedInstanceMembers = Dictionary() // includes implementations
         let remainingStaticMembers = Dictionary()
+        let nonPublicConstructors = HashSet<TypeDefinition * Constructor>()
         let remainingInstanceMembers = Dictionary() // includes overrides
         let missingImplementations = ResizeArray()
         
@@ -2104,6 +2105,10 @@ type Compilation(meta: Info, ?hasGraph) =
                             compilingMethods |> addCMethod (typ, mDef) (toCompilingMember nr comp, nr.Generics, nr.Body)
                     | _ -> failwith "Fields and static constructors are always named"     
                 | None, Some true ->
+                    match m with
+                    | M.Constructor (cDef, _) when cls.NonPublic.ContainsKey (ConstructorId cDef) ->
+                        nonPublicConstructors.Add((typ, cDef)) |> ignore
+                    | _ -> ()
                     Dict.addToMulti remainingStaticMembers typ m
                 | None, Some false ->
                     match m with
@@ -2556,6 +2561,16 @@ type Compilation(meta: Info, ?hasGraph) =
         for KeyValue(typ, ms) in remainingStaticMembers do
             let clAddr = getClassAddress typ
             let pr = resolver.LookupClass typ
+            // constructors are New, New_1, ... in declaration order (ms is reversed), the public ones first: these are
+            // the names of the constructor factories in TypeScript
+            let ms =
+                let ctors, others = ms |> List.partition (function M.Constructor _ -> true | _ -> false)
+                let pub, nonPub =
+                    List.rev ctors |> List.partition (function
+                        | M.Constructor (cDef, _) -> not (nonPublicConstructors.Contains((typ, cDef)))
+                        | _ -> true
+                    )
+                pub @ nonPub @ others
             for m in ms do
                 let uname, k = 
                     match m with

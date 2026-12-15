@@ -31,6 +31,7 @@ import Point, { New as NewPoint } from "../wwwroot/Scripts/WebSharper/WebSharper
 import Box from "../wwwroot/Scripts/WebSharper/WebSharper.Tests/WebSharper.Tests.TypeScriptDeclarations.Box`1";
 import OptRec from "../wwwroot/Scripts/WebSharper/WebSharper.Tests/WebSharper.Tests.TypeScriptDeclarations.OptRec";
 import MutRec from "../wwwroot/Scripts/WebSharper/WebSharper.Tests/WebSharper.Tests.TypeScriptDeclarations.MutRec";
+import Spot from "../wwwroot/Scripts/WebSharper/WebSharper.Tests/WebSharper.Tests.TypeScriptDeclarations.Spot";
 import Shape from "../wwwroot/Scripts/WebSharper/WebSharper.Tests/WebSharper.Tests.TypeScriptDeclarations.Shape";
 import Counter from "../wwwroot/Scripts/WebSharper/WebSharper.Tests/WebSharper.Tests.TypeScriptDeclarations.Counter";
 import * as Api from "../wwwroot/Scripts/WebSharper/WebSharper.Tests/WebSharper.Tests.TypeScriptDeclarations.Api";
@@ -132,6 +133,16 @@ const area: number = Api.circle().Area();
 new Shape("shape");
 // @ts-expect-error a subclass has to implement Area
 class NoArea extends Shape { }
+
+// Constructor overloads are static factories
+
+const origin: Spot = Spot.New_1();
+const onX: Spot = Spot.OnXAxis(3);
+const xy: number = Spot.New(1, 2).X + onX.Y + origin.Y;
+// @ts-expect-error the overloads take a tag, the factories are the API
+new Spot("New", 1, 2);
+// @ts-expect-error a private constructor has no factory
+Spot.New_2("1");
 
 // Fields that cannot change in .NET are readonly
 

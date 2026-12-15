@@ -148,7 +148,9 @@ type PackageTypeResults =
         HasStaticConstructor: bool
     }
 
-let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattened (content: PackageContent) =
+/// `factories`: static factory methods for the constructors that take a tag (classes with several constructors), the
+/// API of such constructors for TypeScript. In the JavaScript output only when TypeScript declarations are written too.
+let packageTypeWith (factories: bool) (output: O) (refMeta: M.Info) (current: M.Info) asmName flattened (content: PackageContent) =
     let imports = Dictionary<AST.CodeResource, Dictionary<string, Id>>()
     // modules generated for .NET types: they sit next to the importing module, not among the resources under Content/
     let generatedModules = HashSet<AST.CodeResource>()
@@ -1147,11 +1149,55 @@ let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattene
         /// as .NET code of a friend assembly can
         let ctorAccess ctor =
             if accessOf (M.ConstructorId ctor) = Modifiers.None then Modifiers.None else Modifiers.Protected
-        // overload signatures must have the same accessibility
-        let taggedCtorAccess =
-            if c.Constructors.Keys |> Seq.forall (fun ctor -> ctorAccess ctor <> Modifiers.None) then Modifiers.Protected
-            else Modifiers.None
         let ctorSigs = ResizeArray<Statement>()
+
+        let isAbstractClass =
+            lazy
+            c.Methods.Values |> Seq.exists (fun mi ->
+                match withoutMacros mi.CompiledForm with
+                | M.Instance (_, _, M.Modifier.Abstract) -> true
+                | _ -> false
+            )
+
+        /// A static factory for a constructor taking a tag, `static New_1(x) { return new C("New_1", x); }`. Not for
+        /// abstract classes and constructors that are not public. A subclass inherits the static members of its base
+        /// class, and TypeScript requires its own ones with the same name to be compatible: a factory that takes more
+        /// arguments than a base class factory of the same name is left out (the subclass inherits that one).
+        let addFactory (ctor: Constructor) name (args: Id list) getSignature =
+            let conflictsWithBase() =
+                baseClassInfos.Value.Values |> Seq.exists (fun (bcls: M.ClassInfo, _) ->
+                    bcls.Constructors |> Seq.exists (fun (KeyValue (bctor, bct)) ->
+                        match withoutMacros bct.CompiledForm with
+                        | M.New (Some n) -> n = name && bctor.Value.CtorParameters.Length < ctor.Value.CtorParameters.Length
+                        | _ -> false
+                    )
+                )
+            if factories && not (c.NonPublic.ContainsKey (M.ConstructorId ctor)) && not isAbstractClass.Value && not (conflictsWithBase()) then
+                let fargs = args |> List.map (fun (a: Id) -> Id.New(?name = a.Name, mut = false, opt = a.IsOptional))
+                let typeArgs = cgen |> List.map (function TSType.Constraint (t, _) -> t | t -> t)
+                let body() = Return (New (Var classId, typeArgs, Value (String name) :: List.map Var fargs))
+                let info =
+                    {
+                        IsStatic = true
+                        Modifiers = Modifiers.None
+                        IsAbstract = false
+                        Kind = MemberKind.Simple
+                        FuncKind = FuncKind.Normal
+                    }
+                let s = getSignature false (Some name)
+                members.Add (ClassMethod(info, name, fargs, None, implStOpt body, s |> addGenerics cgen))
+                true
+            else false
+
+        /// public tagged constructors without a factory
+        let mutable taggedWithoutFactory = false
+
+        /// overload signatures must have the same accessibility; with factories for all public ones, they are not the
+        /// API of the class and are protected (subclasses call them)
+        let taggedCtorAccess() =
+            if c.Constructors.Keys |> Seq.forall (fun ctor -> ctorAccess ctor <> Modifiers.None) then Modifiers.Protected
+            elif factories && output = O.TypeScriptDeclaration && not taggedWithoutFactory then Modifiers.Protected
+            else Modifiers.None
 
         for KeyValue(ctor, ct) in c.Constructors do
             let getSignature isNew nameOpt =         
@@ -1184,6 +1230,8 @@ let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattene
                 match ct.Expression with
                 | Function (args, thisVar, _, b) ->                  
                     constructors.Add(name, thisVar, args, b, getSignature true (Some name))
+                    if not (addFactory ctor name args getSignature) && ctorAccess ctor = Modifiers.None then
+                        taggedWithoutFactory <- true
                     //let info =
                     //    {
                     //        IsStatic = true
@@ -1337,7 +1385,7 @@ let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattene
             if output <> O.JavaScript then
                 for (_, _, args, _, _, tsSig) in orderedCtorData do
                     let allArgs = List.map (fun x -> x, Modifiers.None) (index :: args)
-                    members.Add (ClassConstructor (allArgs, Some cThis, None, tsSig, taggedCtorAccess))
+                    members.Add (ClassConstructor (allArgs, Some cThis, None, tsSig, taggedCtorAccess()))
 
             // implementation
             if output <> O.TypeScriptDeclaration then
@@ -1855,7 +1903,9 @@ let jsInteropClasses =
             yield coreTyp ("WebSharper.JavaScript.Union`" + string i)
     ]
 
-let packageAssembly output (refMeta: M.Info) (current: M.Info) asmName flattened entryPoint entryPointStyle =
+/// `factories`: see packageTypeWith
+let packageAssemblyWith factories output (refMeta: M.Info) (current: M.Info) asmName flattened entryPoint entryPointStyle =
+    let packageType = packageTypeWith factories
     let pkgs = ResizeArray()
     let classes = HashSet(current.Classes.Keys)
     let pkgTyp (typ: TypeDefinition) =
@@ -1880,6 +1930,13 @@ let packageAssembly output (refMeta: M.Info) (current: M.Info) asmName flattened
             | _ -> ""
         analyzeLazyClasses ext pkgs
     pkgs |> Seq.map (fun (fn, _, pkg) -> fn, pkg.Statements) |> Array.ofSeq
+
+/// TypeScript and declaration output get constructor factories, see packageTypeWith
+let packageAssembly output refMeta current asmName flattened entryPoint entryPointStyle =
+    packageAssemblyWith (output <> O.JavaScript) output refMeta current asmName flattened entryPoint entryPointStyle
+
+let packageType output refMeta current asmName flattened content =
+    packageTypeWith (output <> O.JavaScript) output refMeta current asmName flattened content
 
 let bundleAssembly output (refMeta: M.Info) (current: M.Info) asmName entryPoint entryPointStyle =
     let types =

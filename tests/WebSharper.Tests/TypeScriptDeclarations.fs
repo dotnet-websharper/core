@@ -78,6 +78,15 @@ type OptRec = { Req: int; [<OptionalField>] Opt: string option }
 type MutRec = { mutable Count: int; Name: string }
 
 [<JavaScript>]
+type Spot(x: int, y: int) =
+    new () = Spot(0, 0)
+    [<Name "OnXAxis">]
+    new (x: int) = Spot(x, 0)
+    private new (s: string) = Spot(int s, 0)
+    member this.X = x
+    member this.Y = y
+
+[<JavaScript>]
 [<AbstractClass>]
 type Shape(name: string) =
     abstract Area: unit -> float

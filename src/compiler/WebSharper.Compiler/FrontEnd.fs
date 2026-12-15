@@ -355,7 +355,8 @@ let CreateResources (args: CreateResourcesArgs) (resFor: CreateResourcesFor) =
             [||]
         | _ ->
             let pkg =
-                JavaScriptPackager.packageAssembly O.JavaScript refMeta current assemblyName dce (comp |> Option.bind (fun c -> c.EntryPoint)) epStyle
+                // with TypeScript declarations, the JavaScript has the constructor factories they declare
+                JavaScriptPackager.packageAssemblyWith (dts || ts) O.JavaScript refMeta current assemblyName dce (comp |> Option.bind (fun c -> c.EntryPoint)) epStyle
             logger.TimedStage "Packaging assembly"
             pkg
     
@@ -711,7 +712,7 @@ let UnpackLibraryCode (logger: LoggerBase) (comp: Compilation option) (refMeta: 
             FileSystem.OutputFiles.Add path
 
         let jspkg = 
-            JavaScriptPackager.packageAssembly O.JavaScript refMeta currentL "" true (comp |> Option.bind (fun c -> c.EntryPoint)) JavaScriptPackager.EntryPointStyle.LibraryBundle
+            JavaScriptPackager.packageAssemblyWith (dts || ts) O.JavaScript refMeta currentL "" true (comp |> Option.bind (fun c -> c.EntryPoint)) JavaScriptPackager.EntryPointStyle.LibraryBundle
         for name, p in jspkg do
             let program, isJsx = p |> WebSharper.Compiler.JavaScriptWriter.transformProgram O.JavaScript WebSharper.Core.JavaScript.Readable
             let js, _, _ = WebSharper.Compiler.JavaScriptPackager.programToString WebSharper.Core.JavaScript.Readable WebSharper.Core.JavaScript.Writer.CodeWriter program false
