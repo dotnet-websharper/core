@@ -31,6 +31,7 @@ import Point, { New as NewPoint } from "../wwwroot/Scripts/WebSharper/WebSharper
 import Box from "../wwwroot/Scripts/WebSharper/WebSharper.Tests/WebSharper.Tests.TypeScriptDeclarations.Box`1";
 import OptRec from "../wwwroot/Scripts/WebSharper/WebSharper.Tests/WebSharper.Tests.TypeScriptDeclarations.OptRec";
 import Shape from "../wwwroot/Scripts/WebSharper/WebSharper.Tests/WebSharper.Tests.TypeScriptDeclarations.Shape";
+import Counter from "../wwwroot/Scripts/WebSharper/WebSharper.Tests/WebSharper.Tests.TypeScriptDeclarations.Counter";
 import * as Api from "../wwwroot/Scripts/WebSharper/WebSharper.Tests/WebSharper.Tests.TypeScriptDeclarations.Api";
 
 // A union without members: a union of case interfaces, narrowed on the `$` tag
@@ -130,6 +131,20 @@ const area: number = Api.circle().Area();
 new Shape("shape");
 // @ts-expect-error a subclass has to implement Area
 class NoArea extends Shape { }
+
+// Members that are not public in .NET
+
+const counter = new Counter(1);
+const next: number = counter.Next();
+// @ts-expect-error a private member
+counter.Bump();
+// @ts-expect-error an internal member
+counter.Reset();
+const visible: number = Api.visible();
+// @ts-expect-error a private module function is not declared
+Api.hidden();
+// @ts-expect-error an internal module function is not declared
+Api.hiddenToo();
 
 // Enums are numbers, anonymous records are object types
 

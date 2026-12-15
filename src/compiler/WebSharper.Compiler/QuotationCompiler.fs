@@ -408,6 +408,7 @@ type QuotationCompiler (meta : M.Info) =
                         ForceAddress = false // hasSingletonCase 
                         Type = None
                         SourcePos = { FileName = ""; Start = (0,0); End = (0,0) }
+                        NonPublic = Dictionary()
                     }
                 )
         

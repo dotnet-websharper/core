@@ -316,6 +316,15 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
         comp.AddJavaScriptExport (ExportNode (TypeNode def))
 
     let clsMembers = ResizeArray()
+
+    let nonPublic = Dictionary<Metadata.ClassMemberId, Modifiers>()
+    /// records a member that is not public, see ClassInfo.NonPublic
+    /// FCS gives a member at most the accessibility of its type, so a member as accessible as its type is public
+    /// (the members of an internal proxy for example)
+    let addAccess key (a: FSharpAccessibility) =
+        let t = cls.Accessibility
+        if a.IsProtected then nonPublic[key] <- Modifiers.Protected
+        elif (a.IsPrivate && not t.IsPrivate) || (a.IsInternal && t.IsPublic) then nonPublic[key] <- Modifiers.Private
     
     let clsTparams =
         cls.GenericParameters |> Seq.mapi (fun i p -> p.Name, i) |> Map.ofSeq
@@ -407,6 +416,10 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
         | _ -> ()
         if mAnnot.IsJavaScriptExport then
             comp.AddJavaScriptExport (ExportNode (MethodNode (def, mdef)))
+        match mem, kind with
+        | _, N.Implementation _ -> () // an interface implementation is keyed by the interface method
+        | Some (m, _), _ -> addAccess (Metadata.MethodId mdef) m.Accessibility
+        | _ -> ()
         clsMembers.Add (NotResolvedMember.Method (mdef, (getUnresolved mem mAnnot kind compiled curriedArgs expr)))
         
     let addConstructor (mem: option<FSMFV * Member>) (mAnnot: A.MemberAnnotation) (cdef: Constructor) kind compiled curriedArgs expr =
@@ -422,6 +435,7 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
         | _ -> ()
         if mAnnot.IsJavaScriptExport then
             comp.AddJavaScriptExport (ExportNode (ConstructorNode (def, cdef)))
+        mem |> Option.iter (fun (m, _) -> addAccess (Metadata.ConstructorId cdef) m.Accessibility)
         clsMembers.Add (NotResolvedMember.Constructor (cdef, (getUnresolved mem mAnnot kind compiled curriedArgs expr)))
 
     let annotations = Dictionary ()        
@@ -1464,6 +1478,7 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                     FieldType = sr.ReadType clsTparams f.FieldType
                     Order = i
                 }
+            addAccess (Metadata.FieldId f.Name) f.Accessibility
             clsMembers.Add (NotResolvedMember.Field (f.Name, nr))
 
     let strongName =
@@ -1490,6 +1505,7 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
             ForceAddress = hasSingletonCase
             Type = annot.Type
             SourcePos = CodeReader.getRange cls.DeclarationLocation
+            NonPublic = nonPublic
         }
     )
 
@@ -1938,6 +1954,7 @@ let transformAssemblyWith (logger: LoggerBase) (comp : Compilation) assemblyName
                             Start = 0, 0
                             End = 0, 0
                         }
+                    NonPublic = Dictionary()
                 }
             
             if sc.IsValueCreated then

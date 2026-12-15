@@ -339,6 +339,14 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
 
     let clsMembers = ResizeArray()
 
+    let nonPublic = Dictionary<ClassMemberId, Modifiers>()
+    /// records a member that is not public, see ClassInfo.NonPublic
+    let addAccess key (a: Accessibility) =
+        match a with
+        | Accessibility.Public | Accessibility.NotApplicable -> ()
+        | Accessibility.Protected | Accessibility.ProtectedOrInternal -> nonPublic[key] <- Modifiers.Protected
+        | _ -> nonPublic[key] <- Modifiers.Private
+
     let recordInfo =
         let recSyntax =
             cls.DeclaringSyntaxReferences |> Seq.tryPick (fun x -> 
@@ -461,6 +469,10 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
         | _ -> ()
         if mAnnot.IsJavaScriptExport then
             comp.AddJavaScriptExport (ExportNode (MethodNode (def, mdef)))
+        match mem, kind with
+        | _, N.Implementation _ -> () // an interface implementation is keyed by the interface method
+        | Some (m, _), _ -> addAccess (MethodId mdef) m.DeclaredAccessibility
+        | _ -> ()
         clsMembers.Add (NotResolvedMember.Method (mdef, (getUnresolved (mem |> Option.map fst) mAnnot kind compiled expr)))
         
     let addConstructor (mem: option<IMethodSymbol * Member>) (mAnnot: A.MemberAnnotation) (cdef: Constructor) kind compiled expr =
@@ -476,6 +488,7 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
         | _ -> ()
         if mAnnot.IsJavaScriptExport then
             comp.AddJavaScriptExport (ExportNode (ConstructorNode (def, cdef)))
+        mem |> Option.iter (fun (m, _) -> addAccess (ConstructorId cdef) m.DeclaredAccessibility)
         clsMembers.Add (NotResolvedMember.Constructor (cdef, (getUnresolved (mem |> Option.map fst) mAnnot kind compiled expr)))
 
     let inits = ResizeArray()                                               
@@ -583,6 +596,8 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
         if inits.Count = 0 then false else 
         Function([], Some initThisVar, None, ExprStatement (Sequential (inits |> List.ofSeq)))
         |> addMethod None A.MemberAnnotation.BasicJavaScript initDef N.Instance false
+        // field initializers, called by the constructors
+        nonPublic[MethodId initDef] <- Modifiers.Private
         true
 
     // default(S) of a struct with its own parameterless constructor must not run it:
@@ -1415,6 +1430,8 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                     | Member.Override (td, _) when not isInline && td = def ->
                         if isInterface then
                             addMethod None { mAnnot with Name = None } (getDefImpl mdef) N.Static false b
+                            // the default implementation, called by the classes implementing the interface
+                            nonPublic[MethodId (getDefImpl mdef)] <- Modifiers.Private
                         else
                             // virtual methods are split to abstract and override
                             addMethod None mAnnot mdef (N.Abstract) true Undefined
@@ -1589,6 +1606,7 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                     FieldType = ftype 
                     Order = i
                 }
+            addAccess (FieldId f.Name) Accessibility.Private
             clsMembers.Add(NotResolvedMember.Field (f.Name, nr))
             let setM =
                 Method {
@@ -1640,6 +1658,8 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                         FieldType = sr.ReadType f.Type 
                         Order = i
                     }
+                // the backing field of an auto-property has the accessibility of the property
+                addAccess (FieldId f.Name) (match backingForProp with Some p -> p.DeclaredAccessibility | _ -> f.DeclaredAccessibility)
                 clsMembers.Add (NotResolvedMember.Field (f.Name, nr))    
             | _ -> ()
     
@@ -1655,6 +1675,7 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                 FieldType = sr.ReadType f.Type 
                 Order = i
             }
+        addAccess (FieldId f.Name) f.DeclaredAccessibility
         clsMembers.Add (NotResolvedMember.Field (f.Name, nr))    
 
     if annot.IsJavaScript then
@@ -1722,6 +1743,7 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
             ForceAddress = false
             Type = annot.Type
             SourcePos = CodeReader.getSourcePosOfSyntaxReference cls.DeclaringSyntaxReferences.[0]
+            NonPublic = nonPublic
         }
     )
 

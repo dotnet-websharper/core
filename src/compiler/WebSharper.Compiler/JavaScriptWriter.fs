@@ -266,7 +266,7 @@ type RegisterTSTypes(env: Environment) =
     override this.VisitClassMethod (_, _, _, _, _, t) = 
         registerTSType env t    
 
-    override this.VisitClassConstructor (_, _, _, t) =
+    override this.VisitClassConstructor (_, _, _, t, _) =
         registerTSType env t    
 
     override this.VisitClassProperty (_, _, t, _) =
@@ -398,6 +398,10 @@ let transformMemberKind k =
     | MemberKind.Getter -> J.Get
     | MemberKind.Setter -> J.Set
     | MemberKind.Simple -> J.Simple
+
+/// Accessibility and readonly modifiers of class members, TypeScript only
+let tsModifiers (env: Environment) (m: Modifiers) =
+    if env.Output = O.JavaScript then Modifiers.None else m
 
 let rec transformExpr (env: Environment) (expr: Expression) : J.Expression =
     let inline trE x = transformExpr env x
@@ -1126,8 +1130,8 @@ and transformMember (env: Environment) (mem: Statement) : J.Member =
         let acc = transformMemberKind s.Kind
         let isAbstract =
             env.Output <> O.JavaScript && s.IsAbstract
-        J.Method(s.IsStatic, isAbstract, acc, id, args, body, transformFuncKind s.FuncKind)   
-    | ClassConstructor (p, _, b, t) ->
+        J.Method(s.IsStatic, isAbstract, tsModifiers env s.Modifiers, acc, id, args, body, transformFuncKind s.FuncKind)   
+    | ClassConstructor (p, _, b, t, m) ->
         let innerEnv = env.NewInner()
         let args =
             match t with 
@@ -1146,10 +1150,15 @@ and transformMember (env: Environment) (mem: Statement) : J.Member =
                 CollectVariables(innerEnv).VisitStatement(b)
                 flattenJS [ b |> transformStatement innerEnv ]
             )
-        J.Constructor(args, body)   
+        J.Constructor(tsModifiers env m, args, body)   
     | ClassProperty (s, n, t, v) ->
         let opt = env.Output <> O.JavaScript && s.IsOptional
-        J.Property (s.IsStatic, J.Id.New(n, opt = opt) |> withType env t, v |> Option.map (transformExpr env))
+        let m = tsModifiers env s.Modifiers
+        let id =
+            // the type of a private field is an implementation detail, a declaration can leave it out
+            if env.Output = O.TypeScriptDeclaration && m.HasFlag Modifiers.Private then J.Id.New(n)
+            else J.Id.New(n, opt = opt) |> withType env t
+        J.Property (s.IsStatic, m, id, v |> Option.map (transformExpr env))
     | ClassStatic (b) ->
         let innerEnv = env.NewInner()
         let body = 

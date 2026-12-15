@@ -1370,8 +1370,8 @@ and private breakSt statement : Statement seq =
         brE b |> toStatements (fun bE -> Continuation(a, bE))
     | ClassMethod(isStatic, name, pars, thisVar, body, sgn) ->
         ClassMethod(isStatic, name, pars, thisVar, body |> Option.map BreakStatement, sgn) |> Seq.singleton
-    | ClassConstructor(pars, thisVar, body, sgn) ->
-        ClassConstructor(pars, thisVar, body |> Option.map BreakStatement, sgn) |> Seq.singleton
+    | ClassConstructor(pars, thisVar, body, sgn, m) ->
+        ClassConstructor(pars, thisVar, body |> Option.map BreakStatement, sgn, m) |> Seq.singleton
     | e ->
         failwithf "Break statement error, not handled: %s" (Debug.PrintStatement e)
 

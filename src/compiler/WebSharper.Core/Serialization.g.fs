@@ -60,6 +60,7 @@ type private T_CompiledFieldInfo = WebSharper.Core.Metadata.CompiledFieldInfo
 type private T_CompiledField = WebSharper.Core.Metadata.CompiledField
 type private T_CompiledMethodInfo = WebSharper.Core.Metadata.CompiledMethodInfo
 type private T_CompiledImplementationInfo = WebSharper.Core.Metadata.CompiledImplementationInfo
+type private T_ClassMemberId = WebSharper.Core.Metadata.ClassMemberId
 type private T_MetadataEntry = WebSharper.Core.Metadata.MetadataEntry
 type private T_QuotationInfo = WebSharper.Core.Metadata.QuotationInfo
 type private T_ExtraBundle = WebSharper.Core.Metadata.ExtraBundle
@@ -489,6 +490,7 @@ and w_ClassInfo (w: MetaWriter) (x: WebSharper.Core.Metadata.ClassInfo) =
     w.Bool(x.IsStub)
     writeList w (fun w x19 -> (let (t20, t21) = x19 in w_Hashed_TypeDefinitionInfo_ w t20; writeOption w (fun w x22 -> w_ParameterObject w x22) t21)) x.Macros
     writeOption w (fun w x23 -> w_TSType w x23) x.Type
+    writeDict w (fun w k24 -> w_ClassMemberId w k24) (fun w x25 -> w.Int(int (x25))) x.NonPublic
 
 and w_CompiledConstructorInfo (w: MetaWriter) (x: WebSharper.Core.Metadata.CompiledConstructorInfo) =
     w_CompiledMember w x.CompiledForm
@@ -976,45 +978,46 @@ and w_Statement (w: MetaWriter) (x: WebSharper.Core.AST.Statement) =
         writeOption w (fun w x100 -> w_Id w x100) a96
         writeOption w (fun w x101 -> w_Statement w x101) a97
         w_TSType w a98
-    | T_Statement.ClassConstructor(a102, a103, a104, a105) ->
+    | T_Statement.ClassConstructor(a102, a103, a104, a105, a106) ->
         w.Tag 32
-        writeList w (fun w x106 -> (let (t107, t108) = x106 in w_Id w t107; w.Int(int (t108)))) a102
-        writeOption w (fun w x109 -> w_Id w x109) a103
-        writeOption w (fun w x110 -> w_Statement w x110) a104
+        writeList w (fun w x107 -> (let (t108, t109) = x107 in w_Id w t108; w.Int(int (t109)))) a102
+        writeOption w (fun w x110 -> w_Id w x110) a103
+        writeOption w (fun w x111 -> w_Statement w x111) a104
         w_TSType w a105
-    | T_Statement.ClassProperty(a111, a112, a113, a114) ->
+        w.Int(int (a106))
+    | T_Statement.ClassProperty(a112, a113, a114, a115) ->
         w.Tag 33
-        w_ClassPropertyInfo w a111
-        w.String(a112)
-        w_TSType w a113
-        writeOption w (fun w x115 -> w_Expression w x115) a114
-    | T_Statement.ClassStatic(a116) ->
+        w_ClassPropertyInfo w a112
+        w.String(a113)
+        w_TSType w a114
+        writeOption w (fun w x116 -> w_Expression w x116) a115
+    | T_Statement.ClassStatic(a117) ->
         w.Tag 34
-        w_Statement w a116
-    | T_Statement.Interface(a117, a118, a119, a120) ->
+        w_Statement w a117
+    | T_Statement.Interface(a118, a119, a120, a121) ->
         w.Tag 35
-        w_Id w a117
-        writeList w (fun w x121 -> w_TSType w x121) a118
-        writeList w (fun w x122 -> w_Statement w x122) a119
-        writeList w (fun w x123 -> w_TSType w x123) a120
-    | T_Statement.Alias(a124, a125, a126) ->
+        w_Id w a118
+        writeList w (fun w x122 -> w_TSType w x122) a119
+        writeList w (fun w x123 -> w_Statement w x123) a120
+        writeList w (fun w x124 -> w_TSType w x124) a121
+    | T_Statement.Alias(a125, a126, a127) ->
         w.Tag 36
-        w_Id w a124
-        writeList w (fun w x127 -> w_TSType w x127) a125
-        w_TSType w a126
-    | T_Statement.XmlComment(a128) ->
+        w_Id w a125
+        writeList w (fun w x128 -> w_TSType w x128) a126
+        w_TSType w a127
+    | T_Statement.XmlComment(a129) ->
         w.Tag 37
-        w.String(a128)
-    | T_Statement.LazyClass(a129, a130) ->
+        w.String(a129)
+    | T_Statement.LazyClass(a130, a131) ->
         w.Tag 38
-        w_Statement w a129
         w_Statement w a130
-    | T_Statement.FuncSignature(a131, a132, a133, a134) ->
+        w_Statement w a131
+    | T_Statement.FuncSignature(a132, a133, a134, a135) ->
         w.Tag 39
-        w_Id w a131
-        writeList w (fun w x135 -> w_Id w x135) a132
-        writeOption w (fun w x136 -> w_Id w x136) a133
-        writeList w (fun w x137 -> w_TSType w x137) a134
+        w_Id w a132
+        writeList w (fun w x136 -> w_Id w x136) a133
+        writeOption w (fun w x137 -> w_Id w x137) a134
+        writeList w (fun w x138 -> w_TSType w x138) a135
 
 and w_SourcePos (w: MetaWriter) (x: WebSharper.Core.AST.SourcePos) =
     w.String(x.FileName)
@@ -1023,7 +1026,7 @@ and w_SourcePos (w: MetaWriter) (x: WebSharper.Core.AST.SourcePos) =
 
 and w_ClassMethodInfo (w: MetaWriter) (x: WebSharper.Core.AST.ClassMethodInfo) =
     w.Bool(x.IsStatic)
-    w.Bool(x.IsPrivate)
+    w.Int(int (x.Modifiers))
     w.Bool(x.IsAbstract)
     w_MemberKind w x.Kind
     w_FuncKind w x.FuncKind
@@ -1041,7 +1044,7 @@ and w_FuncKind (w: MetaWriter) (x: WebSharper.Core.AST.FuncKind) =
 
 and w_ClassPropertyInfo (w: MetaWriter) (x: WebSharper.Core.AST.ClassPropertyInfo) =
     w.Bool(x.IsStatic)
-    w.Bool(x.IsPrivate)
+    w.Int(int (x.Modifiers))
     w.Bool(x.IsOptional)
 
 and w_Concrete_Hashed_MethodInfo__ (w: MetaWriter) (x: WebSharper.Core.AST.Concrete<WebSharper.Core.Hashed<WebSharper.Core.AST.MethodInfo>>) =
@@ -1081,6 +1084,18 @@ and w_CompiledMethodInfo (w: MetaWriter) (x: WebSharper.Core.Metadata.CompiledMe
 and w_CompiledImplementationInfo (w: MetaWriter) (x: WebSharper.Core.Metadata.CompiledImplementationInfo) =
     w_CompiledMember w x.CompiledForm
     writeBlock w (SectionKind.Other) (fun w x1 -> w_Expression w x1) x.Expression
+
+and w_ClassMemberId (w: MetaWriter) (x: WebSharper.Core.Metadata.ClassMemberId) =
+    match x with
+    | T_ClassMemberId.ConstructorId(a1) ->
+        w.Tag 0
+        w_Hashed_ConstructorInfo_ w a1
+    | T_ClassMemberId.MethodId(a2) ->
+        w.Tag 1
+        w_Hashed_MethodInfo_ w a2
+    | T_ClassMemberId.FieldId(a3) ->
+        w.Tag 2
+        w.String(a3)
 
 and w_MetadataEntry (w: MetaWriter) (x: WebSharper.Core.Metadata.MetadataEntry) =
     match x with
@@ -1542,12 +1557,13 @@ and r_ClassInfo (r: MetaReader) : WebSharper.Core.Metadata.ClassInfo =
     let f6 = readOption r (fun r -> readBlock r (fun r -> r_Statement r) T_Statement.Empty)
     let f7 = readDict r (fun r -> r_Hashed_MethodInfo_ r) (fun r -> r_CompiledMethodInfo r)
     let f8 = readDict r (fun r -> r_Hashed_MethodInfo_ r) (fun r -> readArray r (fun r -> r.Int()))
-    let f9 = readDict r (fun r -> (let t14 = r_Hashed_TypeDefinitionInfo_ r in let t15 = r_Hashed_MethodInfo_ r in (t14, t15))) (fun r -> r_CompiledImplementationInfo r)
+    let f9 = readDict r (fun r -> (let t15 = r_Hashed_TypeDefinitionInfo_ r in let t16 = r_Hashed_MethodInfo_ r in (t15, t16))) (fun r -> r_CompiledImplementationInfo r)
     let f10 = r.Bool()
     let f11 = r.Bool()
-    let f12 = readList r (fun r -> (let t16 = r_Hashed_TypeDefinitionInfo_ r in let t17 = readOption r (fun r -> r_ParameterObject r) in (t16, t17)))
+    let f12 = readList r (fun r -> (let t17 = r_Hashed_TypeDefinitionInfo_ r in let t18 = readOption r (fun r -> r_ParameterObject r) in (t17, t18)))
     let f13 = readOption r (fun r -> r_TSType r)
-    ({ T_ClassInfo.BaseClass = f1; Implements = f2; Generics = f3; Constructors = f4; Fields = f5; StaticConstructor = f6; Methods = f7; QuotedArgMethods = f8; Implementations = f9; HasWSPrototype = f10; IsStub = f11; Macros = f12; Type = f13 } : WebSharper.Core.Metadata.ClassInfo)
+    let f14 = readDict r (fun r -> r_ClassMemberId r) (fun r -> (LanguagePrimitives.EnumOfValue (r.Int()) : WebSharper.Core.JavaScript.Syntax.Modifiers))
+    ({ T_ClassInfo.BaseClass = f1; Implements = f2; Generics = f3; Constructors = f4; Fields = f5; StaticConstructor = f6; Methods = f7; QuotedArgMethods = f8; Implementations = f9; HasWSPrototype = f10; IsStub = f11; Macros = f12; Type = f13; NonPublic = f14 } : WebSharper.Core.Metadata.ClassInfo)
 
 and r_CompiledConstructorInfo (r: MetaReader) : WebSharper.Core.Metadata.CompiledConstructorInfo =
     let f1 = r_CompiledMember r
@@ -2030,44 +2046,45 @@ and r_Statement (r: MetaReader) : WebSharper.Core.AST.Statement =
         let a73 = r_TSType r
         T_Statement.ClassMethod(a68, a69, a70, a71, a72, a73)
     | 32 ->
-        let a74 = readList r (fun r -> (let t78 = r_Id r in let t79 = (LanguagePrimitives.EnumOfValue (r.Int()) : WebSharper.Core.JavaScript.Syntax.Modifiers) in (t78, t79)))
+        let a74 = readList r (fun r -> (let t79 = r_Id r in let t80 = (LanguagePrimitives.EnumOfValue (r.Int()) : WebSharper.Core.JavaScript.Syntax.Modifiers) in (t79, t80)))
         let a75 = readOption r (fun r -> r_Id r)
         let a76 = readOption r (fun r -> r_Statement r)
         let a77 = r_TSType r
-        T_Statement.ClassConstructor(a74, a75, a76, a77)
+        let a78 = (LanguagePrimitives.EnumOfValue (r.Int()) : WebSharper.Core.JavaScript.Syntax.Modifiers)
+        T_Statement.ClassConstructor(a74, a75, a76, a77, a78)
     | 33 ->
-        let a80 = r_ClassPropertyInfo r
-        let a81 = r.String()
-        let a82 = r_TSType r
-        let a83 = readOption r (fun r -> r_Expression r)
-        T_Statement.ClassProperty(a80, a81, a82, a83)
+        let a81 = r_ClassPropertyInfo r
+        let a82 = r.String()
+        let a83 = r_TSType r
+        let a84 = readOption r (fun r -> r_Expression r)
+        T_Statement.ClassProperty(a81, a82, a83, a84)
     | 34 ->
-        let a84 = r_Statement r
-        T_Statement.ClassStatic(a84)
+        let a85 = r_Statement r
+        T_Statement.ClassStatic(a85)
     | 35 ->
-        let a85 = r_Id r
-        let a86 = readList r (fun r -> r_TSType r)
-        let a87 = readList r (fun r -> r_Statement r)
-        let a88 = readList r (fun r -> r_TSType r)
-        T_Statement.Interface(a85, a86, a87, a88)
+        let a86 = r_Id r
+        let a87 = readList r (fun r -> r_TSType r)
+        let a88 = readList r (fun r -> r_Statement r)
+        let a89 = readList r (fun r -> r_TSType r)
+        T_Statement.Interface(a86, a87, a88, a89)
     | 36 ->
-        let a89 = r_Id r
-        let a90 = readList r (fun r -> r_TSType r)
-        let a91 = r_TSType r
-        T_Statement.Alias(a89, a90, a91)
+        let a90 = r_Id r
+        let a91 = readList r (fun r -> r_TSType r)
+        let a92 = r_TSType r
+        T_Statement.Alias(a90, a91, a92)
     | 37 ->
-        let a92 = r.String()
-        T_Statement.XmlComment(a92)
+        let a93 = r.String()
+        T_Statement.XmlComment(a93)
     | 38 ->
-        let a93 = r_Statement r
         let a94 = r_Statement r
-        T_Statement.LazyClass(a93, a94)
+        let a95 = r_Statement r
+        T_Statement.LazyClass(a94, a95)
     | 39 ->
-        let a95 = r_Id r
-        let a96 = readList r (fun r -> r_Id r)
-        let a97 = readOption r (fun r -> r_Id r)
-        let a98 = readList r (fun r -> r_TSType r)
-        T_Statement.FuncSignature(a95, a96, a97, a98)
+        let a96 = r_Id r
+        let a97 = readList r (fun r -> r_Id r)
+        let a98 = readOption r (fun r -> r_Id r)
+        let a99 = readList r (fun r -> r_TSType r)
+        T_Statement.FuncSignature(a96, a97, a98, a99)
     | i -> failTag "WebSharper.Core.AST.Statement" i
 
 and r_SourcePos (r: MetaReader) : WebSharper.Core.AST.SourcePos =
@@ -2078,11 +2095,11 @@ and r_SourcePos (r: MetaReader) : WebSharper.Core.AST.SourcePos =
 
 and r_ClassMethodInfo (r: MetaReader) : WebSharper.Core.AST.ClassMethodInfo =
     let f1 = r.Bool()
-    let f2 = r.Bool()
+    let f2 = (LanguagePrimitives.EnumOfValue (r.Int()) : WebSharper.Core.JavaScript.Syntax.Modifiers)
     let f3 = r.Bool()
     let f4 = r_MemberKind r
     let f5 = r_FuncKind r
-    ({ T_ClassMethodInfo.IsStatic = f1; IsPrivate = f2; IsAbstract = f3; Kind = f4; FuncKind = f5 } : WebSharper.Core.AST.ClassMethodInfo)
+    ({ T_ClassMethodInfo.IsStatic = f1; Modifiers = f2; IsAbstract = f3; Kind = f4; FuncKind = f5 } : WebSharper.Core.AST.ClassMethodInfo)
 
 and r_FuncKind (r: MetaReader) : WebSharper.Core.AST.FuncKind =
     match r.Tag() with
@@ -2094,9 +2111,9 @@ and r_FuncKind (r: MetaReader) : WebSharper.Core.AST.FuncKind =
 
 and r_ClassPropertyInfo (r: MetaReader) : WebSharper.Core.AST.ClassPropertyInfo =
     let f1 = r.Bool()
-    let f2 = r.Bool()
+    let f2 = (LanguagePrimitives.EnumOfValue (r.Int()) : WebSharper.Core.JavaScript.Syntax.Modifiers)
     let f3 = r.Bool()
-    ({ T_ClassPropertyInfo.IsStatic = f1; IsPrivate = f2; IsOptional = f3 } : WebSharper.Core.AST.ClassPropertyInfo)
+    ({ T_ClassPropertyInfo.IsStatic = f1; Modifiers = f2; IsOptional = f3 } : WebSharper.Core.AST.ClassPropertyInfo)
 
 and r_Concrete_Hashed_MethodInfo__ (r: MetaReader) : WebSharper.Core.AST.Concrete<WebSharper.Core.Hashed<WebSharper.Core.AST.MethodInfo>> =
     let f1 = readList r (fun r -> r_Type r)
@@ -2140,6 +2157,19 @@ and r_CompiledImplementationInfo (r: MetaReader) : WebSharper.Core.Metadata.Comp
     let f1 = r_CompiledMember r
     let f2 = readBlock r (fun r -> r_Expression r) T_Expression.Undefined
     ({ T_CompiledImplementationInfo.CompiledForm = f1; Expression = f2 } : WebSharper.Core.Metadata.CompiledImplementationInfo)
+
+and r_ClassMemberId (r: MetaReader) : WebSharper.Core.Metadata.ClassMemberId =
+    match r.Tag() with
+    | 0 ->
+        let a1 = r_Hashed_ConstructorInfo_ r
+        T_ClassMemberId.ConstructorId(a1)
+    | 1 ->
+        let a2 = r_Hashed_MethodInfo_ r
+        T_ClassMemberId.MethodId(a2)
+    | 2 ->
+        let a3 = r.String()
+        T_ClassMemberId.FieldId(a3)
+    | i -> failTag "WebSharper.Core.Metadata.ClassMemberId" i
 
 and r_MetadataEntry (r: MetaReader) : WebSharper.Core.Metadata.MetadataEntry =
     match r.Tag() with

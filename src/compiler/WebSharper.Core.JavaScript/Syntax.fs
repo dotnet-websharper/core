@@ -169,6 +169,7 @@ and Modifiers =
     | Private = 1
     | Public = 2
     | ReadOnly = 4
+    | Protected = 8
 
 and DeclKind =
     | VarDecl
@@ -299,9 +300,9 @@ and Statement =
     | StatementComment of stmt: S * comment: string
 
 and Member =
-    | Method      of isStatic:bool * isAbstract:bool * accessor:Accessor * Id * list<Id> * option<list<S>> * kind: FuncKind
-    | Constructor of args: list<Id * Modifiers> * body: option<list<S>>
-    | Property    of isStatic:bool * Id * option<E>
+    | Method      of isStatic:bool * isAbstract:bool * modifiers: Modifiers * accessor:Accessor * Id * list<Id> * option<list<S>> * kind: FuncKind
+    | Constructor of modifiers: Modifiers * args: list<Id * Modifiers> * body: option<list<S>>
+    | Property    of isStatic:bool * modifiers: Modifiers * Id * option<E>
     | Static      of body: list<S>
 
 /// Represents switch elements.

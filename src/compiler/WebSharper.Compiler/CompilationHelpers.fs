@@ -386,9 +386,9 @@ type private ClosureMutated() =
         base.VisitClassMethod(i, n, a, t, b, s)
         leave ()
 
-    override this.VisitClassConstructor(a, t, b, s) =
+    override this.VisitClassConstructor(a, t, b, s, m) =
         enter (List.map fst a)
-        base.VisitClassConstructor(a, t, b, s)
+        base.VisitClassConstructor(a, t, b, s, m)
         leave ()
 
     override this.VisitClassProperty(i, n, t, v) =

@@ -297,7 +297,7 @@ let StatementDefs =
             , "JavaScript `class { ... }` statement"
         "ClassMethod", [ ClassMethodInfo, "info"; Str, "name"; List Id, "parameters"; Option Id, "thisVar"; Option Statement, "body"; TSType, "signature" ]
             , "JavaScript class method"
-        "ClassConstructor", [ List (Tuple [Id; Modifiers]), "parameters"; Option Id, "thisVar"; Option Statement, "body"; TSType, "signature" ]
+        "ClassConstructor", [ List (Tuple [Id; Modifiers]), "parameters"; Option Id, "thisVar"; Option Statement, "body"; TSType, "signature"; Modifiers, "modifiers" ]
             , "JavaScript class constructor"
         "ClassProperty", [ ClassPropertyInfo, "info"; Str, "name"; TSType, "propertyType"; Option Expr, "value" ]
             , "JavaScript class plain property"

@@ -537,6 +537,7 @@ let private trAsm (prototypes: IDictionary<string, string>) (assembly : PE) =
                     IsStub = true
                     Macros = []
                     Type = getTSType typeAttrs
+                    NonPublic = Map.empty
                 }
             )
         )

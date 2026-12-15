@@ -295,6 +295,7 @@ type Compilation(meta: Info, ?hasGraph) =
                         IsStub = false
                         Macros = []
                         Type = None
+                        NonPublic = Dictionary()
                     }
                 )
             ) 
@@ -1577,6 +1578,7 @@ type Compilation(meta: Info, ?hasGraph) =
                                     Start = 0, 0
                                     End = 0, 0
                                 }
+                            NonPublic = Dictionary()
                         }
                     cls
             let isFunc = 
@@ -1745,6 +1747,7 @@ type Compilation(meta: Info, ?hasGraph) =
                         match cls.Type with
                         | Some _ as t -> t
                         | None -> if isStub then Some TSType.Any else None
+                    NonPublic = cls.NonPublic
                 }
             
             let clAddress = 
@@ -2500,6 +2503,7 @@ type Compilation(meta: Info, ?hasGraph) =
                             Macros = []
                             Implements = []
                             Type = None
+                            NonPublic = Dictionary()
                         }
                     classes |> addType td (a, NotCustomType, Some cls)
                     cls

@@ -2142,12 +2142,12 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
                         match e with
                         | I.Ctor (t, c, args) -> this.TransformChainedCtor(true, t, c, args)
                         | _ -> this.TransformExpression e
-                    ClassConstructor([], None, Some (ExprStatement trE), TSType.Any) // TODO signature
+                    ClassConstructor([], None, Some (ExprStatement trE), TSType.Any, Modifiers.None) // TODO signature
                 )
             let instanceInfo kind =
                 {
                     IsStatic = false
-                    IsPrivate = false
+                    Modifiers = Modifiers.None
                     IsAbstract = false
                     Kind = kind
                     FuncKind = FuncKind.Normal

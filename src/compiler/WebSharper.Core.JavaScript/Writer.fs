@@ -322,10 +322,18 @@ and IdOrString (id: S.Id) =
     ++ Conditional (Token "?") id.Optional
     ++ TypeAnnotation id.Type
 
-and IdAndModifiers (id: S.Id, modifiers: S.Modifiers) =
+/// TypeScript accessibility modifier
+and Accessibility (modifiers: S.Modifiers) =
     (if modifiers.HasFlag S.Modifiers.Private then Word "private" else Empty)
+    ++ (if modifiers.HasFlag S.Modifiers.Protected then Word "protected" else Empty)
     ++ (if modifiers.HasFlag S.Modifiers.Public then Word "public" else Empty)
-    ++ (if modifiers.HasFlag S.Modifiers.ReadOnly then Word "readonly" else Empty)
+
+and ReadOnly (modifiers: S.Modifiers) =
+    if modifiers.HasFlag S.Modifiers.ReadOnly then Word "readonly" else Empty
+
+and IdAndModifiers (id: S.Id, modifiers: S.Modifiers) =
+    Accessibility modifiers
+    ++ ReadOnly modifiers
     ++ Id id
 
 and Generics items =
@@ -777,8 +785,9 @@ and Accessor a =
 
 and Member isClass mem =
     match mem with
-    | S.Method (s, ab, a, n, args, body, kind) ->
-        Conditional (Word "abstract") ab
+    | S.Method (s, ab, m, a, n, args, body, kind) ->
+        Accessibility m
+        ++ Conditional (Word "abstract") ab
         ++ Conditional (Word "static") s
         ++ FuncKindPrefix kind
         ++ Accessor a
@@ -787,12 +796,15 @@ and Member isClass mem =
         ++ Parens (CommaSeparated Id args)
         ++ TypeAnnotation n.Type 
         ++ Optional (List.map (Statement true) >> BlockLayout) body
-    | S.Constructor (args, body) ->
-        Word "constructor"
+    | S.Constructor (m, args, body) ->
+        Accessibility m
+        ++ Word "constructor"
         ++ Parens (CommaSeparated IdAndModifiers args)
         ++ Optional (List.map (Statement true) >> BlockLayout) body
-    | S.Property (s, n, v) ->
-        Conditional (Word "static") s
+    | S.Property (s, m, n, v) ->
+        Accessibility m
+        ++ Conditional (Word "static") s
+        ++ ReadOnly m
         ++ IdOrString n
         ++ Optional (fun v -> Token "=" ++ Expression v) v
         ++ Token ";"

@@ -85,6 +85,14 @@ type Circle(r: float) =
     inherit Shape("circle")
     override this.Area() = 3.0 * r * r
 
+// members that are not public are private (instance methods protected) in the declarations
+[<JavaScript>]
+type Counter(start: int) =
+    let mutable count = start
+    member private this.Bump() = count <- count + 1
+    member internal this.Reset() = count <- 0
+    member this.Next() = this.Bump(); count
+
 type Status =
     | Active = 1
     | Inactive = 2
@@ -107,3 +115,6 @@ module Api =
     let anonOption () = {| A = 1; B = Some "b" |}
     let optRec () = { Req = 1; Opt = None }
     let circle () = Circle 1.0
+    let private hidden () = 1
+    let internal hiddenToo () = 2
+    let visible () = hidden () + hiddenToo ()
