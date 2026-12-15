@@ -1,0 +1,6 @@
+// TypeScript code using the declarations of tests/WebSharper.Tests/TypeScriptDeclarations.fs,
+// see ../../Web.TypeScript/README.md.
+{
+  "extends": "../tsconfig.json",
+  "include": [ "*.ts", "../../Web.TypeScript/external.d.ts" ]
+}
