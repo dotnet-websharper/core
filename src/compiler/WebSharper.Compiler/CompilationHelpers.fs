@@ -1233,12 +1233,16 @@ type Refresher() =
     let refresh = System.Collections.Generic.Dictionary()
 
     override this.TransformId i =
-        match refresh.TryFind i with
-        | Some n -> n
-        | _ ->
-            let n = i.Clone()
-            refresh.Add(i, n)
-            n
+        let n =
+            match refresh.TryFind i with
+            | Some n -> n
+            | _ ->
+                let n = i.Clone()
+                refresh.Add(i, n)
+                n
+        // each occurrence keeps its own type: the id of a function declaration has the return type of the
+        // function, its uses (which can come first, in a recursive function) have the function type
+        if obj.ReferenceEquals(n.VarType, i.VarType) then n else n.WithType(i.VarType)
 
 let refreshAllIds (i: Info) =
     let r = Refresher()

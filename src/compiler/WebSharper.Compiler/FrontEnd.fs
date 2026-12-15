@@ -421,41 +421,49 @@ let CreateResources (args: CreateResourcesArgs) (resFor: CreateResourcesFor) =
             let bundles =
                 match args.Mode with
                 | CreateResourcesMode.ProdSitelet (_, _, refAssemblies) ->
-                    let output = if ts then O.TypeScript else O.JavaScript 
-                    let ext = if ts then ".ts" else ".js"
                     let sourcesUsed = HashSet()
-                    let writeBundle (bname, package) =
-                        let sw = System.Diagnostics.Stopwatch.StartNew()
-                        let bundleCode, addrMap = package ()
-                        let packaged = sw.Elapsed
-                        let bundleCode =
-                            match closures with
-                            | Some moveToTop ->
-                                bundleCode |> List.map (Closures.ExamineClosures(logger, comp, moveToTop).TransformStatement)
-                            | _ -> bundleCode
-                        let program, _, trAddrMap = bundleCode |> WebSharper.Compiler.JavaScriptWriter.transformProgramAndAddrMap output WebSharper.Core.JavaScript.Readable addrMap
-                        let converted = sw.Elapsed
-                        let codeWriter =
-                            WebSharper.Core.JavaScript.Writer.CodeWriter(sourceMap)
-                        let js, map, isJsx = WebSharper.Compiler.JavaScriptPackager.programToString WebSharper.Core.JavaScript.Readable (fun () -> codeWriter) program false
-                        let sources = if sourceMap then codeWriter.GetSourceFiles() else [||]
-                        bname, js, map, isJsx, trAddrMap, sources, (packaged, converted - packaged, sw.Elapsed - converted)
+                    // the JavaScript prebundles, which esbuild and the runtime use, and with TypeScript output
+                    // the .ts next to them; the metadata keeps the address map of the JavaScript
+                    let writeBundles (output, ext) =
+                        let writeBundle (bname, package) =
+                            let sw = System.Diagnostics.Stopwatch.StartNew()
+                            let bundleCode, addrMap = package ()
+                            let packaged = sw.Elapsed
+                            let bundleCode =
+                                match closures with
+                                | Some moveToTop ->
+                                    bundleCode |> List.map (Closures.ExamineClosures(logger, comp, moveToTop).TransformStatement)
+                                | _ -> bundleCode
+                            let program, _, trAddrMap = bundleCode |> WebSharper.Compiler.JavaScriptWriter.transformProgramAndAddrMap output WebSharper.Core.JavaScript.Readable addrMap
+                            let converted = sw.Elapsed
+                            let codeWriter =
+                                WebSharper.Core.JavaScript.Writer.CodeWriter(sourceMap)
+                            let js, map, isJsx = WebSharper.Compiler.JavaScriptPackager.programToString WebSharper.Core.JavaScript.Readable (fun () -> codeWriter) program false
+                            let sources = if sourceMap then codeWriter.GetSourceFiles() else [||]
+                            bname, js, map, isJsx, trAddrMap, sources, (packaged, converted - packaged, sw.Elapsed - converted)
+                        let bundles =
+                            let entryPointBundles = JavaScriptPackager.entryPointBundles meta graph comp.AssemblyName output
+                            // closure analysis reports through the logger and the compilation, so it stays serial
+                            if closures.IsSome then
+                                entryPointBundles |> Array.map writeBundle
+                            else
+                                entryPointBundles |> Array.Parallel.map writeBundle
+                        let bundles =
+                            bundles |> Array.map (fun (bname, js, map, isJsx, trAddrMap, sources, (packaging, conversion, writing)) ->
+                                let x = if isJsx then "x" else ""
+                                if sourceMap then
+                                    sources |> Array.iter (sourcesUsed.Add >> ignore)
+                                    addRes (bname + ext + x + ".map") map.Value
+                                logger.TimedStageElapsed (sprintf "Prebundle %s%s%s (packaging %.2f s, JS conversion %.2f s, writing)" bname ext x packaging.TotalSeconds conversion.TotalSeconds, writing)
+                                // an empty name keeps the .ts out of the metadata
+                                (if output = O.JavaScript then bname else ""), bname + ext + x, js, trAddrMap
+                            )
+                        bundles
                     let bundles =
-                        let entryPointBundles = JavaScriptPackager.entryPointBundles meta graph comp.AssemblyName output
-                        // closure analysis reports through the logger and the compilation, so it stays serial
-                        if closures.IsSome then
-                            entryPointBundles |> Array.map writeBundle
-                        else
-                            entryPointBundles |> Array.Parallel.map writeBundle
-                    let bundles =
-                        bundles |> Array.map (fun (bname, js, map, isJsx, trAddrMap, sources, (packaging, conversion, writing)) ->
-                            let x = if isJsx then "x" else ""
-                            if sourceMap then
-                                sources |> Array.iter (sourcesUsed.Add >> ignore)
-                                addRes (bname + ext + x + ".map") map.Value
-                            logger.TimedStageElapsed (sprintf "Prebundle %s.js%s (packaging %.2f s, JS conversion %.2f s, writing)" bname x packaging.TotalSeconds conversion.TotalSeconds, writing)
-                            bname, bname + ext + x, js, trAddrMap
-                        )
+                        [|
+                            yield! writeBundles (O.JavaScript, ".js")
+                            if ts then yield! writeBundles (O.TypeScript, ".ts")
+                        |]
                     logger.TimedStage (sprintf "Writing %d prebundles" bundles.Length)
                     if sourceMap then
                         let allSources = 

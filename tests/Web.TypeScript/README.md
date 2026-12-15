@@ -6,7 +6,7 @@ JavaScript with TypeScript declarations (`.d.ts`). `../Web.TypeScript.Library` i
 (`javascriptExport`) with TypeScript output, written to its `build` folder. `check.mjs` type-checks them, and fails on
 any error:
 
-- `ts`: the `.ts` modules, not yet `strict`: the generated code compiles.
+- `ts`: the `.ts` modules, not yet `strict`: the generated code compiles. With `preBundle` in `wsconfig.json`, they include the `.ts` prebundles of the site (`Web.TypeScript/*.ts`).
 - `dts`: the `.d.ts` files, with `strict`, as a TypeScript consumer of a WebSharper library would use them.
 - `consumer`: `../Web.TypeScript.Declarations/consumer/*.ts`, TypeScript code using the declarations of
   `tests/WebSharper.Tests/TypeScriptDeclarations.fs`, with `strict`. Each misuse that the declarations have to reject

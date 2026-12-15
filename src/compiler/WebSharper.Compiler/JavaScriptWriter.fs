@@ -808,6 +808,12 @@ and transformStatement (env: Environment) (statement: Statement) : J.Statement =
             J.Vars([transformIdDecl env id e, Some (trE e)], env.DeclKind id)
             //J.Ignore(J.Binary(J.Var (transformId env id), J.BinaryOperator.``=``, trE e))
     | FuncDeclaration (x, ids, t, b, g) ->
+        let x =
+            match x.TSType, ids with
+            | Some (TSType.TypeGuard (_, gt)), [ p ] ->
+                // the guard names the parameter, which a bundle declares with a new id
+                x.WithType(Some (TSType (TSType.TypeGuard (p, gt))))
+            | _ -> x
         let jsgen = g |> transformGenericParams env
         let defaults, b = extractParamDefaults ids b
         let innerEnv = env.NewInner()

@@ -170,6 +170,11 @@ let packageTypeWith (factories: bool) (output: O) (refMeta: M.Info) (current: M.
         | SingleType _ -> true
         | Bundle _ -> false
 
+    // in a bundle, the named types (union type aliases and case interfaces) of the modules it contains, by the
+    // variable of their references and of their declarations; a type that the bundle does not declare is `any`
+    let bundleTypeRefs = Dictionary<Address, Id>()
+    let declaredBundleTypes = HashSet<Id>()
+
     let lazyClasses = HashSet()
     let orderedTypes =
         match content with
@@ -433,6 +438,7 @@ let packageTypeWith (factories: bool) (output: O) (refMeta: M.Info) (current: M.
                         | _ ->
                             let name = address.Address.Head
                             let i = Id.New(name, str = isSingleType)
+                            if not isSingleType then bundleTypeRefs[address] <- i
                             Var i
                     else
                         let importWhat, importAs =
@@ -732,12 +738,26 @@ let packageTypeWith (factories: bool) (output: O) (refMeta: M.Info) (current: M.
             match ct with
             | M.FSharpUnionInfo _ -> true
             | _ -> false
+        // a named type of the module: in a bundle, the variable of its references
+        let typeNameId (name: string) =
+            if isSingleType then Id.New(name, str = true) else
+            let ta = { a with Address = [ name ] }
+            let i =
+                match addresses.TryGetValue ta with
+                | true, Var i -> i
+                | _ ->
+                    let i = Id.New(name)
+                    addresses[ta] <- Var i
+                    i
+            declaredBundleTypes.Add i |> ignore
+            i
+
         let classId_T =
             if isUnion then
                 // the union type alias always takes the union's name: for a union with members, the class itself
                 // (the default export) gets renamed in the module; the case constructor functions of a union without
                 // members are values, so a case named like the union does not clash with the type
-                Id.New(TypeTranslator.UnionTypeName classId.Name.Value, str = true)
+                typeNameId (TypeTranslator.UnionTypeName classId.Name.Value)
             else    
                 classId
 
@@ -1521,8 +1541,9 @@ let packageTypeWith (factories: bool) (output: O) (refMeta: M.Info) (current: M.
                     let tagMem() =
                         ClassProperty(propInfo false (readOnlyIf true) false, "$", TSType.Basic (string uci), None)
                     let ucName = TypeTranslator.UnionCaseTypeName classId.Name.Value uc.Name
-                    let ucId() =
-                        Id.New(ucName, str = true)  
+                    // the alias refers to the case interface by its id: a bundle can rename it
+                    let ucId = lazy typeNameId ucName
+                    let ucType() = TSType.Imported(ucId.Value, []) |> addGenerics cgen
                     match uc.Kind with
                     | M.NormalFSharpUnionCase fs ->
                         let ucmems =
@@ -1533,16 +1554,16 @@ let packageTypeWith (factories: bool) (output: O) (refMeta: M.Info) (current: M.
                                 ClassProperty(propInfo false (readOnlyIf true) false, "$" + string i, fTyp, None)
                             )
                         addStatement <| export false ( 
-                            Interface(ucId(), [], tagMem() :: ucmems, cgen)
+                            Interface(ucId.Value, [], tagMem() :: ucmems, cgen)
                         )
-                        ucTypes.Add(TSType.Basic ucName |> addGenerics cgen)
+                        ucTypes.Add(ucType())
                     | M.ConstantFSharpUnionCase v -> 
                         ucTypes.Add(TSType.Basic v.TSType)
                     | M.SingletonFSharpUnionCase ->
                         addStatement <| export false (
-                            Interface(ucId(), [], [ tagMem() ], cgen)
+                            Interface(ucId.Value, [], [ tagMem() ], cgen)
                         )
-                        ucTypes.Add(TSType.Basic ucName |> addGenerics cgen)
+                        ucTypes.Add(ucType())
 
                 if not (TypeTranslator.CustomTranslations.ContainsKey typ) then
                     let t =
@@ -1642,10 +1663,10 @@ let packageTypeWith (factories: bool) (output: O) (refMeta: M.Info) (current: M.
                     :: List.ofSeq members, cgen, bgen)
             let implements =
                 if output = O.JavaScript then [] else
-                // with dead code elimination, the class can lack members of an interface it implements; TypeScript
-                // types are structural, so the class is still usable as the interface where it has the members
+                // with dead code elimination (a flattened package, or a bundle), the class can lack members of an interface
+                // it implements; TypeScript types are structural, so the class is still usable as the interface where it has the members
                 let implementsAll =
-                    if not flattened then fun _ -> true else
+                    if not flattened && isSingleType then fun _ -> true else
                     let names = HashSet<string>()
                     let addNames (cls: M.ClassInfo) =
                         for mi in cls.Methods.Values do
@@ -1699,6 +1720,34 @@ let packageTypeWith (factories: bool) (output: O) (refMeta: M.Info) (current: M.
                 else
                     packageClass classDecl
     
+    // in a bundle, dead code elimination can leave out members of an interface that are not called from the classes
+    // implementing it; the interface declaration of the bundle leaves out a member that such a class lacks
+    let instanceNames = Dictionary<TypeDefinition, HashSet<string>>()
+    let rec instanceNamesOf (td: TypeDefinition) =
+        match instanceNames.TryGetValue td with
+        | true, names -> names
+        | _ ->
+            let names = HashSet<string>()
+            let add (mi: M.CompiledMember) =
+                match withoutMacros mi with
+                | M.Instance (n, _, _) -> names.Add n |> ignore
+                | _ -> ()
+            match current.Classes.TryFind td with
+            | Some (_, _, Some c) ->
+                for mi in c.Methods.Values do add mi.CompiledForm
+                for mi in c.Implementations.Values do add mi.CompiledForm
+                c.BaseClass |> Option.iter (fun b -> names.UnionWith(instanceNamesOf b.Entity))
+            | _ -> ()
+            instanceNames[td] <- names
+            names
+    let lackedInBundle (intf: TypeDefinition) (name: string) =
+        not isSingleType &&
+        current.Classes |> Seq.exists (fun (KeyValue(td, (_, _, c))) ->
+            match c with
+            | Some c when c.HasWSPrototype && c.Implements |> List.exists (fun i -> i.Entity = intf) -> not ((instanceNamesOf td).Contains name)
+            | _ -> false
+        )
+
     let packageInterface (typ: TypeDefinition) (i: M.InterfaceInfo) =
         match classRes.TryGetValue typ with 
         | false, _ -> ()
@@ -1719,6 +1768,7 @@ let packageTypeWith (factories: bool) (output: O) (refMeta: M.Info) (current: M.
                 i.Methods |> Seq.choose (fun (KeyValue (m, (n, k, gc))) ->
                     // if method has a default implementation, it might not be declared on types using it in JS
                     if inlineMethods |> Array.contains m then None else
+                    if lackedInBundle typ n then None else
 
                     let gsArr = Array.append gsArr (Array.ofList gc)
                     let args, argTypes =
@@ -1773,6 +1823,17 @@ let packageTypeWith (factories: bool) (output: O) (refMeta: M.Info) (current: M.
             failwith "Missing entry point or export. Add SPAEntryPoint attribute to a static method without arguments, or JavaScriptExport on types/methods to expose them."
         | _ -> ()
         
+    if not isSingleType && output <> O.JavaScript then
+        for KeyValue(ta, i) in bundleTypeRefs do
+            if not (declaredBundleTypes.Contains i) then
+                // a union or case type of a module whose class the bundle does not contain
+                let genericCount =
+                    match ta.Module with
+                    | DotNetType m ->
+                        System.Text.RegularExpressions.Regex.Matches(m.TypeName, "`([0-9]+)") |> Seq.cast<System.Text.RegularExpressions.Match> |> Seq.sumBy (fun g -> int g.Groups[1].Value)
+                    | _ -> 0
+                statements.Add(Alias(i, List.init genericCount TSType.Param, TSType.Any))
+
     if statements.Count = 0 then 
         {
             Statements = []
