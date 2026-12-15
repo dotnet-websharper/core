@@ -742,14 +742,18 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                 let recordCopyCtor (ri: CodeReader.CSharpRecord) =
                     let o = CodeReader.CSharpParameter.New ("o", thisTyp)
                     let baseCall =
-                        let bTyp, bCtor, _, _ = ri.BaseCall
+                        // the base record from the symbol: `ri.BaseCall` is only known when the base list passes arguments
+                        let bTyp =
+                            match cls.BaseType with
+                            | null -> NonGeneric Definitions.Obj
+                            | b -> sr.ReadNamedType b
                         if isStruct then Empty
                         elif bTyp.Entity = Definitions.Obj then
-                            ExprStatement (baseCtor bTyp bCtor thisVar [])
+                            ExprStatement (baseCtor bTyp (ConstructorInfo.Default()) thisVar [])
                         else
-                            let bCtor = 
+                            let bCtor =
                                 Hashed {
-                                    CtorParameters = [ ConcreteType bTyp ]
+                                    CtorParameters = [ GenericType bTyp.Entity (List.init bTyp.Generics.Length TypeParameter) ]
                                 }
                             ExprStatement (baseCtor bTyp bCtor thisVar [ Var o.ParameterId ])
                     let copyProperty getter =
