@@ -66,6 +66,7 @@ let Tests =
         Test "ValueOption.get" {
             equal (ValueSome 1).Value 1
             equal (ValueOption.get (ValueSome 1)) 1
+            raises (ValueOption.get (ValueNone: int voption))
         }
 
         Test "ValueOption.isNone" {
