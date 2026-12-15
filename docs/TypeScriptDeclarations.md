@@ -64,23 +64,23 @@ This is how you can upgrade a WebSharper library project to produce code output 
   export function B(Item:string):PlainUnion
   export function A(Item:number):PlainUnion
   export interface A {
-    $:0;
-    $0:number;
+    readonly $:0;
+    readonly $0:number;
   }
   export interface B {
-    $:1;
-    $0:string;
+    readonly $:1;
+    readonly $0:string;
   }
   export type PlainUnion = (A | B)
   
   // File: WebSharper.Tests.UnionWithMember.d.ts
   export interface C {
-    $:0;
-    $0:number;
+    readonly $:0;
+    readonly $0:number;
   }
   export interface D {
-    $:1;
-    $0:string;
+    readonly $:1;
+    readonly $0:string;
   }
   export type UnionWithMember_T = (UnionWithMember & (C | D))
   export default class UnionWithMember {
@@ -89,7 +89,7 @@ This is how you can upgrade a WebSharper library project to produce code output 
     get Text():string
   }
   ```
-- F# records are similarly translated to plain objects or classes. A record constructor function or static member `New` is emitted.
+- F# records are similarly translated to plain objects or classes. A record constructor function or static member `New` is emitted. Fields that are not `mutable` are `readonly`.
   F# code:
   ```fsharp
   [<JavaScript>]
@@ -112,16 +112,16 @@ This is how you can upgrade a WebSharper library project to produce code output 
   TypeScript declaration output:
   ```typescript
   // File: WebSharper.Tests.PlainRecord.d.ts
-  export function New(A, B)
+  export function New(A:number, B:number):PlainRecord
   export default interface PlainRecord {
-    A:number;
-    B:number;
+    readonly A:number;
+    readonly B:number;
   }
   
   // File: WebSharper.Tests.RecordWithMember.d.ts
   export default class RecordWithMember {
-    C:number;
-    D:number;
+    readonly C:number;
+    readonly D:number;
     get Total():number
     static New(C:number, D:number):RecordWithMember
   }
@@ -129,7 +129,7 @@ This is how you can upgrade a WebSharper library project to produce code output 
 
 ### Objects
 
-Classes are translated to JavaScript classes. If there are multiple constructors in .NET, the JavaScript constructor will take a first string argument to disambiguate. All the signatures for constructors are exposed separately.
+Classes are translated to JavaScript classes. If there are multiple constructors in .NET, the JavaScript constructor takes the name of the constructor as a first string argument to disambiguate. For TypeScript, such a class has a static factory method for each public constructor, named `New`, `New_1`, ... in declaration order, or by the `Name` attribute on the constructor. The constructor signatures taking the name are `protected`: subclasses call them, TypeScript code creates objects with the factories.
 
 F# code:
 ```fsharp
@@ -153,12 +153,14 @@ TypeScript declaration output:
 // File: WebSharper.Tests.BaseClass.d.ts
 import Object from "../WebSharper.StdLib/System.Object"
 export default class BaseClass extends Object {
-  x:number;
+  private x;
   Incr_i(i:number):void
   get X():number
   Incr():void
-  constructor(i:"New")
-  constructor(i:"New_1", x:number)
+  static New(x:number):BaseClass
+  static New_1():BaseClass
+  protected constructor(i:"New", x:number)
+  protected constructor(i:"New_1")
 }
 
 // File: WebSharper.Tests.SubClass.d.ts
@@ -168,6 +170,22 @@ export default class SubClass extends BaseClass {
   constructor(x:number)
 }
 ```
+
+No factory is generated for an abstract class, or when it would take more arguments than a factory of the same name in a base class: TypeScript requires the static members of a subclass to be compatible with those of its base class. In these cases the constructor signatures stay public.
+
+### Accessibility
+
+Declarations follow the .NET accessibility of members, so that TypeScript code can use what .NET code in another assembly can:
+
+- Private and internal fields and static members are `private`. Private fields are declared without their type.
+- Private and internal instance methods and properties are `protected`, so that overriding members type-check, and so are protected members.
+- Constructors that are not public are `protected`: TypeScript code cannot call them, but can extend the class.
+- A member implementing an interface member stays public.
+- Module functions that are not public are left out, as are the printers and JSON encoders and decoders WebSharper generates.
+
+Fields that cannot change in .NET (not `mutable` in F#, `readonly` in C#) are `readonly`.
+
+The `.ts` output and the JavaScript do not have these restrictions, as code in other modules of the same assembly uses internal members.
 
 ### Interfaces
 
