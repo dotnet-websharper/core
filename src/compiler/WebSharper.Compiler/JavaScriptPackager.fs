@@ -2286,6 +2286,14 @@ let entryPointBundles (runtimeMeta: M.Info) (graph: DependencyGraph.Graph) asmNa
         for b in bundles.Values do
             b.Add(item)
 
+    // the Body of a web control: the getter of the control class or of its nearest base class defining it
+    let rec bodyNode (td: TypeDefinition) =
+        match runtimeMeta.Classes.TryGetValue td with
+        | true, (_, _, Some cls) ->
+            if cls.Methods.ContainsKey Definitions.getBody then Some (M.MethodNode (td, Definitions.getBody))
+            else cls.BaseClass |> Option.bind (fun b -> bodyNode b.Entity)
+        | _ -> None
+
     let package (b: KeyValuePair<string, ResizeArray<TypeDefinition * Method>>) () =
         let nodes =
             seq {
@@ -2293,6 +2301,7 @@ let entryPointBundles (runtimeMeta: M.Info) (graph: DependencyGraph.Graph) asmNa
                 for td, m in b.Value do
                     if m = Definitions.getBody then
                         yield M.TypeNode td
+                        yield! Option.toList (bodyNode td)
                     else
                         yield M.MethodNode (td, m)    
             }
