@@ -198,6 +198,24 @@
   "bigint.divide": {
     "status": "pass"
   },
+  "pown.int": {
+    "status": "pass"
+  },
+  "pown.int64": {
+    "status": "pass"
+  },
+  "pown.bigint": {
+    "status": "pass"
+  },
+  "pown.small": {
+    "status": "pass"
+  },
+  "pown.overflow": {
+    "status": "pass"
+  },
+  "pown.zero.negative": {
+    "status": "pass"
+  },
   "pown": {
     "status": "pass"
   },

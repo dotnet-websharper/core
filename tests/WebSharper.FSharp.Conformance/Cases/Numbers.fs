@@ -102,6 +102,12 @@ module Numbers =
 #endif
         C "bigint.pow" (fun () -> string (bigint 2 ** 100))
         C "bigint.divide" (fun () -> string (bigint.Parse "1000000000000000000000" / bigint 7))
+        C "pown.int" (fun () -> string (pown 3 (n 4)) + "," + string (pown -3 (n 3)) + "," + string (pown (n 2) -2) + "," + string (pown (n -1) -3) + "," + string (pown (n 0) 0))
+        C "pown.int64" (fun () -> string (pown 10L 18) + "," + string (pown 3UL (n 40)) + "," + string (pown 2L -1) + "," + string (pown -1L -3))
+        C "pown.bigint" (fun () -> string (pown 10I (n 30)) + "," + string (pown 2I -1) + "," + string (pown 1I -1))
+        C "pown.small" (fun () -> string (pown 3uy 5) + "," + string (pown -2s 15) + "," + string (pown 7u 11))
+        C "pown.overflow" (fun () -> string (try pown 3 40 with :? OverflowException -> -1) + "," + string (try pown 3L (n 50) with :? OverflowException -> -1L) + "," + string (try pown 3uy (n 7) with :? OverflowException -> 0uy))
+        C "pown.zero.negative" (fun () -> string (try pown (n 0) -1 with :? DivideByZeroException -> -1) + "," + string (try pown 0L -1 with :? DivideByZeroException -> -1L))
         C "pown" (fun () -> string (pown 2 10) + "," + string (pown 2.0 -2))
         C "abs.sign" (fun () -> string (abs (n -5)) + "," + string (sign (n -5)) + "," + string (sign -0.0))
         C "abs.min.int" (fun () -> string (abs Int32.MinValue))

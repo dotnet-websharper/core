@@ -300,6 +300,27 @@ type Arith() =
             | _ -> MacroError "Arith macro: expecting a type parameters"
         | _ -> MacroError "Arith macro: expecting one or two arguments"
 
+/// The `pown` operator: the result has the type of the base. On integral types it is exact, a result outside the
+/// type's range throws OverflowException, and a negative exponent divides 1 by the power, like .NET.
+[<Sealed>]
+type PowInteger() =
+    inherit Macro()
+    override this.TranslateCall(c) =
+        match c.Method.Generics, c.Arguments with
+        | t :: _, [ a; p ] ->
+            if t.IsParameter then MacroNeedsResolvedTypeArg t else
+            let name = match t with ConcreteType ct -> ct.Entity.Value.FullName | _ -> ""
+            let mathPow() = Appl(ItemGet(Global [ "Math" ], Value (Literal.String "pow"), Pure), [ a; p ], Pure, Some 2)
+            if isIn bigIntegralTypes t then
+                utils c.Compilation "powBigInteger" [ a; p ] |> overflowChecked name |> MacroOk
+            elif isIn smallIntegralTypes t then
+                match IgnoreExprSourcePos p with
+                | Value (Int n) when n >= 0 -> mathPow()
+                | _ -> utils c.Compilation "powInteger" [ a; p ]
+                |> overflowChecked name |> MacroOk
+            else MacroOk (mathPow())
+        | _ -> MacroError "PowInteger macro: expecting two arguments"
+
 /// F# Checked.(+), (-), (*) and (~-): a result outside the type's range throws OverflowException
 [<Sealed>]
 type CheckedArith() =

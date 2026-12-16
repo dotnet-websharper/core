@@ -111,6 +111,25 @@ let bigintStep (min: bigint) (step: bigint) (max: bigint) : seq<bigint> =
     if count <= 0I then Seq.empty
     else Seq.unfold (fun state -> if (pos && state > max) || (not pos && state < max) then None else Some(state, state + step)) min
 
+[<Inline "$x ** $n">]
+let private jsPow (x: 'T) (n: 'U) = X<'T>
+
+/// `pown` on integers represented by JavaScript numbers: a negative exponent divides 1 by the power
+[<JavaScript>]
+let powInteger (x: float) (n: int) =
+    if n >= 0 then jsPow x n
+    elif x = 0.0 then raise (System.DivideByZeroException())
+    elif x = 1.0 || x = -1.0 then jsPow x -n
+    else 0.0
+
+/// `pown` on integers represented by JavaScript bigints
+[<JavaScript>]
+let powBigInteger (x: bigint) (n: int) =
+    if n >= 0 then jsPow x (bigint n)
+    elif x = 0I then raise (System.DivideByZeroException())
+    elif x = 1I || x = -1I then jsPow x (bigint -n)
+    else 0I
+
 [<JavaScript>]
 let nullableOp (a: obj) (b: obj) f = if a ==. null || b ==. null then null else f a b
 
