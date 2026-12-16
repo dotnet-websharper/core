@@ -46,11 +46,15 @@ namespace Conformance
     }
 
     [JavaScript]
+    public class Defaults { public (int X, int Y) T; public Guid G; public KeyValuePair<int, string> K; public bool F; public char C; }
+
+    [JavaScript]
     public struct MutPoint { public int X; public void Move() { X++; } }
 
     [JavaScript]
     public static class Language
     {
+        static string DefaultArgs(MutPoint p = default, (int, int) t = default, Guid g = default) => $"{p.X},{t.Item2},{B(g == Guid.Empty)}";
         static string Opt(int a, int b = 2, string c = "c") => $"{a},{b},{c}";
         static int Sum(params int[] xs) => xs.Sum();
         static void Out(out int a, ref int b) { a = 5; b *= 2; }
@@ -107,6 +111,17 @@ namespace Conformance
             C("goto.labels", () => { int i = 0; again: i++; if (i < 3) goto again; return $"{i}"; }),
             C("while.dowhile.continue", () => { var r = ""; int i = 0; do { i++; if (i == 2) continue; r += i; } while (i < 4); while (i > 0) { i--; if (i == 1) break; } return r + i; }),
             C("lazy", () => { var n = 0; var l = new Lazy<int>(() => ++n); var a = l.Value; var b = l.Value; return $"{a},{b},{n},{B(l.IsValueCreated)}"; }),
+            C("default.literal.struct", () => { MutPoint p = default; p.X++; return $"{p.X},{((MutPoint)default).X}"; }),
+            C("default.literal.guid", () => { Guid g = default; return B(g == Guid.Empty) + B(g == new Guid()) + g; }),
+            C("default.literal.bool.char", () => { bool b = default; var d = default(bool); return B(b == false) + B(d == false) + B(default(char) == '\0'); }),
+            C("default.literal.nullable", () => { int? n = default; MutPoint? p = default; return B(n == null) + B(p == null) + B(n.HasValue); }),
+            C("default.literal.keyvaluepair", () => { KeyValuePair<int, string> k = default; return $"{k.Key},{B(k.Value == null)}"; }),
+            C("default.tuple", () => { (int, string) t = default; var u = default((int A, (bool, double) B)); return $"{t.Item1},{B(t.Item2 == null)},{u.A},{B(u.B.Item1)},{u.B.Item2}"; }),
+            C("default.tuple.field", () => { var h = new Defaults(); h.T.X += 2; return $"{h.T.X},{h.T.Y},{B(h.G == Guid.Empty)},{h.K.Key},{B(h.F == false)},{B(h.C == '\0')}"; }),
+            C("default.tuple.array", () => { var a = new (int X, int Y)[2]; a[0].X = 5; return $"{a[0].X},{a[0].Y},{a[1].X}"; }),
+            C("default.tuple.array.2d", () => { var a = new (int X, int Y)[2, 2]; a[0, 1].X = 5; return $"{a[0, 1].X},{a[0, 0].X},{a[1, 1].X}"; }),
+            C("default.tuple.local", () => { (int X, int Y) t; t.X = 1; t.Y = 2; return $"{t.X},{t.Y}"; }),
+            C("default.parameter", () => DefaultArgs() + "|" + DefaultArgs(new MutPoint { X = 3 })),
             C("default.literal", () => { int i = default; string s = default; return $"{i},{s ?? "null"}"; }),
             C("nameof", () => nameof(Counter.Value) + nameof(Language)),
             C("checked.unchecked.block", () => { int m = int.MaxValue; int r = unchecked(m + 1); return $"{r}"; }),

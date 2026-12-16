@@ -2029,8 +2029,11 @@ type Comparer() =
         | "get_Default" -> Comparer.GetDefault(c.Compilation, c.DefiningType.Generics.[0])
         | _ -> MacroError "Not implemented"
 
-/// Returns 0 for number types, undefined for others.
-/// TODO: this is wrong for non-number value types!
+let private guidTy = Reflection.ReadTypeDefinition typeof<System.Guid>
+let private keyValuePairTy = Reflection.ReadTypeDefinition typedefof<System.Collections.Generic.KeyValuePair<_, _>>
+let private keyValuePairCtor = Constructor { CtorParameters = [ TypeParameter 0; TypeParameter 1 ] }
+
+/// The default value of a type: zero values for value types, null for others.
 /// TODO: also always returns undefined when called generically.
 [<Sealed>]
 type DefaultOf() =
@@ -2073,6 +2076,19 @@ type DefaultOf() =
                 | "System.Decimal" -> true
                 | _ -> false)
             -> MacroOk (Ctor(NonGeneric Definitions.Decimal, decimalIntCtor, [ Value (Int 0) ]))
+        | ConcreteType { Entity = td } when td = Definitions.Bool ->
+            MacroOk (Value (Bool false))
+        | ConcreteType { Entity = td } when td = charTy ->
+            MacroOk (Value (Literal.String "\000"))
+        | TupleType (ts, true) ->
+            // an element of a type parameter type has no known default
+            let items = ts |> List.map (fun t -> if t.IsParameter then Value Null else DefaultValueOf t)
+            MacroOk (NewTuple(items, ts))
+        | ConcreteType { Entity = td } when td = guidTy ->
+            MacroOk (Value (Literal.String "00000000-0000-0000-0000-000000000000"))
+        | ConcreteType { Entity = td; Generics = [ k; v ] as g } when td = keyValuePairTy ->
+            let items = g |> List.map (fun t -> if t.IsParameter then Value Null else DefaultValueOf t)
+            MacroOk (Ctor({ Entity = td; Generics = g }, keyValuePairCtor, items))
         | ConcreteType td -> 
             match c.Compilation.GetCustomTypeInfo td.Entity with
             | M.StructInfo ->

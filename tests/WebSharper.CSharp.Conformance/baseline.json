@@ -938,6 +938,39 @@
   "lazy": {
     "status": "pass"
   },
+  "default.literal.struct": {
+    "status": "pass"
+  },
+  "default.literal.guid": {
+    "status": "pass"
+  },
+  "default.literal.bool.char": {
+    "status": "pass"
+  },
+  "default.literal.nullable": {
+    "status": "pass"
+  },
+  "default.literal.keyvaluepair": {
+    "status": "pass"
+  },
+  "default.tuple": {
+    "status": "pass"
+  },
+  "default.tuple.field": {
+    "status": "pass"
+  },
+  "default.tuple.array": {
+    "status": "pass"
+  },
+  "default.tuple.array.2d": {
+    "status": "pass"
+  },
+  "default.tuple.local": {
+    "status": "pass"
+  },
+  "default.parameter": {
+    "status": "pass"
+  },
   "default.literal": {
     "status": "pass"
   },

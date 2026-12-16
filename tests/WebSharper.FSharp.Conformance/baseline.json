@@ -216,6 +216,15 @@
   "pown.zero.negative": {
     "status": "pass"
   },
+  "unchecked.default.struct.tuple": {
+    "status": "pass"
+  },
+  "unchecked.default.bool.char": {
+    "status": "pass"
+  },
+  "unchecked.default.guid.keyvaluepair": {
+    "status": "pass"
+  },
   "pown": {
     "status": "pass"
   },
