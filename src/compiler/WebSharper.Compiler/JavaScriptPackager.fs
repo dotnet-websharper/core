@@ -1743,12 +1743,12 @@ let packageTypeWith (factories: bool) (output: O) (refMeta: M.Info) (current: M.
                 false
 
         let packageLazyClass classDecl classExpr =
-            // TypeScript has no abstract class expressions: an abstract class is declared inside the factory function
-            let declareIfAbstract lazyClass =
-                let isAbstract =
-                    output = O.TypeScript
-                    && members |> Seq.exists (function ClassMethod ({ IsAbstract = true }, _, _, _, _, _) -> true | _ -> false)
-                if not isAbstract then lazyClass else
+            // In TypeScript output, the class is declared inside the factory function instead of returned as an expression:
+            // - there are no abstract class expressions
+            // - a class expression is checked to infer the type of the Lazy call, a circular reference if the base class
+            //   has members using this class
+            let declareInside lazyClass =
+                if output <> O.TypeScript then lazyClass else
                 { new Transformer() with
                     override this.TransformFunction(args, thisVar, ret, body) =
                         let rec statements e =
@@ -1762,7 +1762,7 @@ let packageTypeWith (factories: bool) (output: O) (refMeta: M.Info) (current: M.
                 }.TransformExpression lazyClass
             let withLazy() =
                 Block [
-                    VarDeclaration(outerClassId, bTr().TransformExpression (declareIfAbstract (JSRuntime.Lazy classExpr)))
+                    VarDeclaration(outerClassId, bTr().TransformExpression (declareInside (JSRuntime.Lazy classExpr)))
                     if output = O.TypeScript then
                         // the value is the class, the type is its instance type, as for a class declaration
                         Alias(outerClassId, cgen, TSType.Generic(TSType.Named [ "InstanceType" ], [ TSType.Typeof outerClassId |> addGenerics cgen ]))
