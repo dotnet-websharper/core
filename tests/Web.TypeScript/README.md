@@ -15,6 +15,8 @@ any error:
   `../Web.TypeScript.Library/consumer.ts` importing from `index.ts`, not `strict` as `ts`.
 - `bundle`: the `.ts` of the bundle (SPA) project `../WebSharper.SPA.Tests`, which runs most of the test assemblies,
   not `strict` as `ts`.
+- `fsconformance`, `csconformance`: the `.ts` modules of the cases of `../WebSharper.FSharp.Conformance` and
+  `../WebSharper.CSharp.Conformance`, not `strict`.
 - `librarydts`: the `.d.ts` files and `index.d.ts` of the npm package built by `../WebSharper.Library.Tests`, with
   `strict`.
 
@@ -34,6 +36,8 @@ dotnet build tests/Web.TypeScript.Declarations -c Release
 dotnet build tests/Web.TypeScript.Library -c Release
 dotnet build tests/WebSharper.Library.Tests -c Release
 dotnet build tests/WebSharper.SPA.Tests -c Release
+dotnet build tests/WebSharper.FSharp.Conformance/Js -c Release
+dotnet build tests/WebSharper.CSharp.Conformance/Ts -c Release
 cd tests/Web.TypeScript
 node check.mjs            # the number of errors per file
 node check.mjs --list     # also print every error

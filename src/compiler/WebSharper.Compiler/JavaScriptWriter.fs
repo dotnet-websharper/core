@@ -413,6 +413,51 @@ let transformMemberKind k =
     | MemberKind.Setter -> J.Set
     | MemberKind.Simple -> J.Simple
 
+/// An operand of an equality check that TypeScript compares by its literal value or identity, and rejects the check if it
+/// always has the same result (`-1 == 0`, `NaN === x`, `[1] === [1]`). It needs a cast to `any`.
+let private isLiteralOperand (e: J.Expression) =
+    match J.IgnoreExprPos e with
+    | J.Constant J.Null -> false
+    | J.Constant _
+    | J.Unary ((J.UnaryOperator.``-`` | J.UnaryOperator.``+``), J.IgnoreEPos (J.Constant _))
+    | J.NewArray _ | J.NewObject _ | J.NewRegex _ | J.Lambda _ | J.ClassExpr _ -> true
+    | J.Var id -> id.Name = "NaN"
+    | _ -> false
+
+let private isNaN (e: J.Expression) =
+    match J.IgnoreExprPos e with
+    | J.Constant (J.Number "NaN") -> true
+    | J.Var id -> id.Name = "NaN"
+    | _ -> false
+
+/// Arithmetic, bitwise and comparison operators: their result is never null or undefined
+let private (|ValueOperator|_|) op =
+    match op with
+    | J.BinaryOperator.``+`` | J.BinaryOperator.``-`` | J.BinaryOperator.``*`` | J.BinaryOperator.``/`` | J.BinaryOperator.``%``
+    | J.BinaryOperator.``|`` | J.BinaryOperator.``&`` | J.BinaryOperator.``^`` 
+    | J.BinaryOperator.``<<`` | J.BinaryOperator.``>>`` | J.BinaryOperator.``>>>``
+    | J.BinaryOperator.``==`` | J.BinaryOperator.``!=`` | J.BinaryOperator.``===`` | J.BinaryOperator.``!==``
+    | J.BinaryOperator.``<`` | J.BinaryOperator.``<=`` | J.BinaryOperator.``>`` | J.BinaryOperator.``>=``
+    | J.BinaryOperator.``in`` | J.BinaryOperator.``instanceof`` -> Some ()
+    | _ -> None
+
+/// Whether an expression is always (Some true) or never (Some false) null or undefined by its form alone, also under
+/// casts. TypeScript rejects `??` after such an expression.
+let rec private alwaysNullish (e: J.Expression) =
+    match J.IgnoreExprPos e with
+    | J.Cast (_, x) -> alwaysNullish x
+    | J.Constant J.Null
+    | J.Unary (J.UnaryOperator.``void``, J.IgnoreEPos (J.Constant _)) -> Some true
+    | J.Constant _ 
+    | J.NewArray _ | J.NewObject _ | J.NewRegex _ | J.Lambda _ | J.ClassExpr _ | J.New _ | J.TemplateLiteral (None, _, _) 
+    | J.Unary ((J.UnaryOperator.``-`` | J.UnaryOperator.``+`` | J.UnaryOperator.``!`` | J.UnaryOperator.``~`` | J.UnaryOperator.``typeof``), _) 
+    | J.Binary (_, ValueOperator, _) -> Some false
+    | J.Conditional (_, a, b) ->
+        match alwaysNullish a, alwaysNullish b with
+        | Some a, Some b when a = b -> Some a
+        | _ -> None
+    | _ -> None
+
 /// Accessibility and readonly modifiers of class members, TypeScript only
 let tsModifiers (env: Environment) (m: Modifiers) =
     if env.Output = O.JavaScript then Modifiers.None else m
@@ -524,6 +569,27 @@ let rec transformExpr (env: Environment) (expr: Expression) : J.Expression =
             J.Application(J.Lambda(None, [ vId ], [ J.Return (Some body) ], true, J.Normal), [], [ trO ])
     | ItemGet (x, y, _) 
         -> (transformAccessTarget env x).[trE y]
+    | Binary (x, (BinaryOperator.``===`` | BinaryOperator.``!==`` | BinaryOperator.``==`` | BinaryOperator.``!=`` as y), z)
+        when env.Output = O.TypeScript ->
+        let a = trE x
+        let b = trE z
+        let asAny e = J.Cast(transformType env TSType.Any, e)
+        let isObject e = match J.IgnoreExprPos e with J.Constant _ | J.Unary _ | J.Var _ -> false | _ -> isLiteralOperand e
+        let castA = isNaN a || isObject a || (isLiteralOperand a && isLiteralOperand b)
+        let castB = isNaN b || isObject b
+        let op =
+            match y with
+            | BinaryOperator.``===`` -> J.BinaryOperator.``===``
+            | BinaryOperator.``!==`` -> J.BinaryOperator.``!==``
+            | BinaryOperator.``==`` -> J.BinaryOperator.``==``
+            | _ -> J.BinaryOperator.``!=``
+        J.Binary((if castA then asAny a else a), op, (if castB then asAny b else b))
+    | Binary (x, BinaryOperator.``??``, z) when env.Output = O.TypeScript ->
+        let a = trE x
+        match alwaysNullish a with
+        | Some true -> trE z
+        | Some false -> a
+        | None -> J.Binary(a, J.BinaryOperator.``??``, trE z)
     | Binary (x, y, z) ->
         match y with
         | BinaryOperator.``!==``        -> J.Binary(trE x, J.BinaryOperator.``!==``       , trE z)

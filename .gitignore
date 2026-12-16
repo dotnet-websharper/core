@@ -40,6 +40,7 @@ websharper.log
 /tests/WebSharper.SPA.Tests/wwwroot/Scripts
 /tests/Web/build
 /tests/WebSharper.CSharp.Conformance/Js/build
+/tests/WebSharper.CSharp.Conformance/Ts/build
 /tests/WebSharper.FSharp.Conformance/Js/build
 /tests/Web.FSharp/.websharper
 /build-output.txt
