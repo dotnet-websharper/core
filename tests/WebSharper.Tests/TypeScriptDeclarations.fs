@@ -163,6 +163,10 @@ and [<JavaScript>] LastNode<'T>(value: 'T) =
 module Api =
     let abstractNode () = LastNode<int>(1).Next().Name
     let plain () = PC
+    // a local generic function returning a tuple
+    let localGeneric (x: 'T) =
+        let pair y (z: 'T) = y, z, 1
+        pair "a" x, pair 2 x
     let withMember (w: WithMember) = w.Describe()
     let tree () = Node(Leaf, 1, Leaf)
     let maybe (m: Maybe<int>) = m.OrDefault 0

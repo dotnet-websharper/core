@@ -266,6 +266,11 @@ let tryGetUnionValueProperty (typ: ITypeSymbol) =
         nt.GetMembers("Value").OfType<IPropertySymbol>() |> Seq.tryHead |> Option.map (fun p -> p, nullable)
     | _ -> None
 
+/// Type parameters in .NET order: a type nested in a generic type also has those of the types containing it
+let rec allTypeParameters (x: INamedTypeSymbol) : seq<ITypeParameterSymbol> =
+    if isNull x then Seq.empty else
+    Seq.append (allTypeParameters x.ContainingType) x.TypeParameters
+
 type SymbolReader(comp : WebSharper.Compiler.Compilation) as self =
     let getTypeFullName (t: ITypeSymbol) =
         let rec getNamespaceOrTypeAddress acc (symbol: INamespaceOrTypeSymbol) =
@@ -435,9 +440,9 @@ type SymbolReader(comp : WebSharper.Compiler.Compilation) as self =
             let t = match t.ReducedFrom with null -> t | t -> t
             match t.TypeParameterKind with
             | TypeParameterKind.Method ->
-                TypeParameter (t.Ordinal + t.DeclaringMethod.ContainingType.TypeParameters.Length)
+                TypeParameter (t.Ordinal + Seq.length (allTypeParameters t.DeclaringMethod.ContainingType))
             | TypeParameterKind.Type ->
-                TypeParameter t.Ordinal
+                TypeParameter (t.Ordinal + Seq.length (allTypeParameters t.DeclaringType.ContainingType))
             | _ -> errf x "Unexpected TypeParameterKind"
         | _ ->
             errf x "transformType: typekind %O not suppported" x.TypeKind

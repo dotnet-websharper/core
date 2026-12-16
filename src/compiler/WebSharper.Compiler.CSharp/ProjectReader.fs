@@ -177,7 +177,7 @@ let private transformInterface (sr: R.SymbolReader) (annot: A.TypeAnnotation) (i
             StrongName = annot.Name
             Extends = intf.Interfaces |> Seq.map sr.ReadNamedType |> List.ofSeq
             NotResolvedMethods = List.ofSeq methods 
-            Generics = getConstraints intf.TypeParameters sr
+            Generics = getConstraints (CodeReader.allTypeParameters intf) sr
             Type = annot.Type
         }
     ), false
@@ -390,7 +390,7 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
         | _ -> thisDef, None
 
     let thisTyp =
-        GenericType def (List.init cls.TypeParameters.Length TypeParameter)
+        GenericType def (List.init (Seq.length (CodeReader.allTypeParameters cls)) TypeParameter)
 
     if annot.IsJavaScriptExport then
         comp.AddJavaScriptExport (ExportNode (TypeNode def))
@@ -505,7 +505,7 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                 if not (isNull impl) && impl.ExplicitInterfaceImplementations.Length = 0 then 
                     Dict.addToMulti implicitImplementations impl (intf, meth)
 
-    let thisType = Generic def (List.init cls.TypeParameters.Length TypeParameter)
+    let thisType = Generic def (List.init (Seq.length (CodeReader.allTypeParameters cls)) TypeParameter)
     let unionDeclaration =
         cls.DeclaringSyntaxReferences |> Seq.exists (fun r -> r.GetSyntax() :? UnionDeclarationSyntax)
     let unionBackingField() =
@@ -1353,7 +1353,7 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                         match Seq.tryHead a.ConstructorArguments with
                         | Some arg when (arg.Value :? string) ->
                             let gs =
-                                Seq.append meth.ContainingType.TypeParameters meth.TypeParameters
+                                Seq.append (CodeReader.allTypeParameters meth.ContainingType) meth.TypeParameters
                                 |> Seq.map (fun p -> p.Name) |> List.ofSeq
                             try Some (TSType.ParseWith (fun n -> List.tryFindIndex ((=) n) gs) (arg.Value :?> string))
                             with e ->
@@ -1466,7 +1466,7 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                     checkNotAbstract() 
                     try
                         let thisVar = if getKind() = N.Static then None else Some (Id.NewThis())
-                        let parsed = WebSharper.Compiler.Recognize.createInline comp.MutableExternals thisVar (getVars()) mAnnot.Pure (getImport()) dollarVars comp.AssemblyName (Seq.append meth.ContainingType.TypeParameters meth.TypeParameters |> Seq.map (fun p -> p.Name) |> List.ofSeq) js
+                        let parsed = WebSharper.Compiler.Recognize.createInline comp.MutableExternals thisVar (getVars()) mAnnot.Pure (getImport()) dollarVars comp.AssemblyName (Seq.append (CodeReader.allTypeParameters meth.ContainingType) meth.TypeParameters |> Seq.map (fun p -> p.Name) |> List.ofSeq) js
                         List.iter warn parsed.Warnings
                         addMethod (Some (meth, memdef)) mAnnot mdef (N.Inline ta) true parsed.Expr
                     with e ->
@@ -1477,7 +1477,7 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                 | A.MemberKind.Direct (js, dollarVars) ->
                     try
                         let thisVar = if getKind() = N.Static then None else Some (Id.NewThis())
-                        let parsed = WebSharper.Compiler.Recognize.parseDirect comp.MutableExternals thisVar (getVars()) dollarVars comp.AssemblyName (Seq.append meth.ContainingType.TypeParameters meth.TypeParameters |> Seq.map (fun p -> p.Name) |> List.ofSeq) js
+                        let parsed = WebSharper.Compiler.Recognize.parseDirect comp.MutableExternals thisVar (getVars()) dollarVars comp.AssemblyName (Seq.append (CodeReader.allTypeParameters meth.ContainingType) meth.TypeParameters |> Seq.map (fun p -> p.Name) |> List.ofSeq) js
                         List.iter warn parsed.Warnings
                         addMethod (Some (meth, memdef)) mAnnot mdef (getKind()) true parsed.Expr
                     with e ->
@@ -1546,14 +1546,14 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                     addConstructor (Some (meth, memdef)) mAnnot cdef N.NoFallback true Undefined
                 | A.MemberKind.Inline (js, ta, dollarVars) ->
                     try
-                        let parsed = WebSharper.Compiler.Recognize.createInline comp.MutableExternals None (getVars()) mAnnot.Pure (getImport()) dollarVars comp.AssemblyName (Seq.append meth.ContainingType.TypeParameters meth.TypeParameters |> Seq.map (fun p -> p.Name) |> List.ofSeq) js
+                        let parsed = WebSharper.Compiler.Recognize.createInline comp.MutableExternals None (getVars()) mAnnot.Pure (getImport()) dollarVars comp.AssemblyName (Seq.append (CodeReader.allTypeParameters meth.ContainingType) meth.TypeParameters |> Seq.map (fun p -> p.Name) |> List.ofSeq) js
                         List.iter warn parsed.Warnings
                         addConstructor (Some (meth, memdef)) mAnnot cdef (N.Inline ta) true parsed.Expr 
                     with e ->
                         error ("Error parsing inline JavaScript: " + e.Message)
                 | A.MemberKind.Direct (js, dollarVars) ->
                     try
-                        let parsed = WebSharper.Compiler.Recognize.parseDirect comp.MutableExternals None (getVars()) dollarVars comp.AssemblyName (Seq.append meth.ContainingType.TypeParameters meth.TypeParameters |> Seq.map (fun p -> p.Name) |> List.ofSeq) js
+                        let parsed = WebSharper.Compiler.Recognize.parseDirect comp.MutableExternals None (getVars()) dollarVars comp.AssemblyName (Seq.append (CodeReader.allTypeParameters meth.ContainingType) meth.TypeParameters |> Seq.map (fun p -> p.Name) |> List.ofSeq) js
                         List.iter warn parsed.Warnings
                         addConstructor (Some (meth, memdef)) mAnnot cdef N.Static true parsed.Expr 
                     with e ->
@@ -1733,7 +1733,7 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
             StrongName = strongName
             BaseClass = baseCls
             Implements = implements
-            Generics = getConstraints cls.TypeParameters sr
+            Generics = getConstraints (CodeReader.allTypeParameters cls) sr
             Requires = annot.Requires
             Members = List.ofSeq clsMembers
             Kind = ckind

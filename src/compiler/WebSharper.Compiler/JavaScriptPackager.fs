@@ -737,7 +737,20 @@ let packageTypeWith (factories: bool) (output: O) (refMeta: M.Info) (current: M.
                     | FSharpFuncType (a, r) -> isClosed a && isClosed r
                     | VoidType | TSType _ -> true
                     | TypeParameter _ | StaticTypeParameter _ | LocalTypeParameter _ -> false
-                if output = O.TypeScript && not (List.isEmpty t) && List.length t = List.length a && t |> List.forall isClosed then
+                // type parameters of a local generic function are erased
+                let rec hasLocal (t: Type) =
+                    match t with
+                    | LocalTypeParameter _ -> true
+                    | ConcreteType c -> c.Generics |> List.exists hasLocal
+                    | ArrayType (t, _) | ByRefType t -> hasLocal t
+                    | TupleType (ts, _) -> ts |> List.exists hasLocal
+                    | FSharpFuncType (a, r) -> hasLocal a || hasLocal r
+                    | VoidType | TSType _ | TypeParameter _ | StaticTypeParameter _ -> false
+                if output <> O.TypeScript || List.isEmpty t || List.length t <> List.length a then res
+                elif t |> List.forall isClosed then
+                    Cast(resModule (tsTypeOf gsArr (TupleType (t, false))), res)
+                elif t |> List.exists hasLocal then
+                    let t = t |> List.map (fun t -> if isClosed t then t else TSType TSType.Any)
                     Cast(resModule (tsTypeOf gsArr (TupleType (t, false))), res)
                 else res
 
