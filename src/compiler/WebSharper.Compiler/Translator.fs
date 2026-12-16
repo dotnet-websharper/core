@@ -1659,7 +1659,12 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
                 this.AddTypeDependency typ
             //New(GlobalAccess a, [], [this.TransformExpression objExpr])
             JSRuntime.Create (GlobalAccess a) objExpr
-        | _ -> this.TransformExpression objExpr
+        | _ ->
+            match comp.TryLookupClassInfo typ with
+            | Some (_, cls) when Option.isSome cls.Type ->
+                // a union with a TypeScript type of its own (Type attribute), which is not that of the case object
+                Cast(TSType.Any, this.TransformExpression objExpr)
+            | _ -> this.TransformExpression objExpr
 
     member this.UnionCtor(typ, index, name, args) =
         // the arguments are translated in the branch that uses them, once:
