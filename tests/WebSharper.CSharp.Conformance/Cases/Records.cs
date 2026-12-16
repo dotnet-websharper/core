@@ -57,6 +57,7 @@ namespace Conformance
             C("record.equality.sealed.base", () => { Figure a = new Square(1), b = new Square(1); return B(a == b) + B(a.Equals(new RectF(1, 1))) + a.Show(); }),
             C("record.equality.abstract.base", () => { Figure a = new RectF(1, 2), b = new RectF(1, 2); return B(a == b) + B(a.Equals(new RectF(1, 1))) + B(new RectF(1, 2) == new RectF(1, 2)); }),
             C("lambda.delegate.out", () => { TryFind f = (string k, out int v) => { v = k.Length; return v > 0; }; var r = f("abc", out var n); return B(r) + n; }),
+            C("increment.in.sum", () => { var x = 5; var y = x++ + ++x; var z = x-- - --x; var m = -1; return y + "," + z + "," + (y - -m) + "," + (y + +m); }),
             C("lambda.delegate.ref", () => { Change f = (ref int v) => v += 2; var n = 1; f(ref n); f(ref n); return n.ToString(); }),
             C("record.equality.nested", () => B(new Nested(new Point(1, 2), "a") == new Nested(new Point(1, 2), "a"))),
             C("record.equality.array.member", () => { var t = new[] { 1 }; return B(new Tagged("a", t) == new Tagged("a", t)) + "," + B(new Tagged("a", new[] { 1 }) == new Tagged("a", new[] { 1 })); }),

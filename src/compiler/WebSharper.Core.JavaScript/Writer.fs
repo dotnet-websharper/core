@@ -1120,6 +1120,9 @@ let Render mode (out: CodeWriter) layout =
         | P p :: ys -> Some (p, None, ys)
         | N n :: LastP (p , _, ys) -> Some (p, Some n, ys)
         | _ -> None
+    /// `+` before `+`, `++` or `+x`, and the same for `-`, would be read as another operator
+    let joinsOperator (a: string) (b: string) =
+        a.Length > 0 && b.Length > 0 && a[a.Length - 1] = b[0] && (b[0] = '+' || b[0] = '-')
     let rec renderAtoms xs =
         match xs with
         | [] -> ()
@@ -1127,7 +1130,9 @@ let Render mode (out: CodeWriter) layout =
             out.Write s   
             match x, ys with
             | _, [] -> ()
-            | W _, O(W _) | T "+", O(T "+") | T "-", O(T "-") ->
+            | W _, O(W _) ->
+                out.Write ' '   
+            | T a, O(T b | W b) when joinsOperator a b ->
                 out.Write ' '   
             | _ -> () 
             renderAtoms ys

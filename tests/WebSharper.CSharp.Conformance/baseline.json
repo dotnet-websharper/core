@@ -338,6 +338,9 @@
   "lambda.delegate.out": {
     "status": "pass"
   },
+  "increment.in.sum": {
+    "status": "pass"
+  },
   "lambda.delegate.ref": {
     "status": "pass"
   },
