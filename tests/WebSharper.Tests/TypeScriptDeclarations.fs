@@ -140,8 +140,28 @@ type SyncNode =
     | TextLeaf of TextState
     | SyncPair of SyncNode * SyncNode
 
+// an abstract class referring to its subclass: written as a lazy class expression where modules import each other
+[<JavaScript; AbstractClass>]
+type AbstractNode<'T>(value: 'T) =
+    abstract Name: string
+    abstract Next: unit -> AbstractNode<'T>
+    default this.Next() = LastNode<'T>(value) :> AbstractNode<'T>
+    member this.Value = value
+    // accessors and fields of a static member cannot refer to 'T in TypeScript
+    static member val Created = 0 with get, set
+    static member val All = ResizeArray<'T>() with get, set
+
+and [<JavaScript>] LastNode<'T>(value: 'T) =
+    inherit AbstractNode<'T>(value)
+    override this.Name = "last"
+    override this.Next() =
+        AbstractNode<'T>.Created <- AbstractNode<'T>.Created + 1
+        AbstractNode<'T>.All.Add value
+        this :> AbstractNode<'T>
+
 [<JavaScript>]
 module Api =
+    let abstractNode () = LastNode<int>(1).Next().Name
     let plain () = PC
     let withMember (w: WithMember) = w.Describe()
     let tree () = Node(Leaf, 1, Leaf)

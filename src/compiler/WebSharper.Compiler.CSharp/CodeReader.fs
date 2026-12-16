@@ -319,7 +319,7 @@ type SymbolReader(comp : WebSharper.Compiler.Compilation) as self =
                     M.DelegateInfo {
                         DelegateArgs =                                
                             inv.Parameters |> Seq.map (fun p -> 
-                                this.ReadType p.Type, 
+                                this.ReadParameterType p, 
                                 if p.IsOptional then Some (ReadLiteral p.ExplicitDefaultValue) else None
                             ) |> List.ofSeq
                         ReturnType = this.ReadType inv.ReturnType

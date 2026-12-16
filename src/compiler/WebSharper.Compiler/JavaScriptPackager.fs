@@ -628,10 +628,18 @@ let packageTypeWith (factories: bool) (output: O) (refMeta: M.Info) (current: M.
                 TSType.Named a.Address
         )
 
+    /// type arguments for the type of a static member that cannot refer to the type parameters of its class
+    let anyParams = Array.create 64 TSType.Any
+
+    let isAccessor kind =
+        match kind with
+        | MemberKind.Getter | MemberKind.Setter -> true
+        | _ -> false
+
     let bodyTransformer gsArr =
         // the type parameters of a class are not in scope in its `static { }` block (the static constructor)
+        // and its static accessors
         let mutable inStaticBlock = false
-        let anyParams = Array.create 64 TSType.Any
         let noParams (t: TSType) = if inStaticBlock then t.SubstituteGenerics anyParams else t
         { new Transformer() with
             override this.TransformGlobalAccess a = getOrImportAddress false a
@@ -640,6 +648,13 @@ let packageTypeWith (factories: bool) (output: O) (refMeta: M.Info) (current: M.
                 let s = inStaticBlock
                 inStaticBlock <- true
                 let res = base.TransformClassStatic(a)
+                inStaticBlock <- s
+                res
+
+            override this.TransformClassMethod(info, n, p, t, b, typ) =
+                let s = inStaticBlock
+                if info.IsStatic && isAccessor info.Kind then inStaticBlock <- true
+                let res = base.TransformClassMethod(info, n, p, t, b, typ)
                 inStaticBlock <- s
                 res
 
@@ -1139,7 +1154,8 @@ let packageTypeWith (factories: bool) (output: O) (refMeta: M.Info) (current: M.
                         | _ -> intfGen
                     let s = getSignature baseGen false
                     members.Add <| ClassMethod(info, mname, declarationArgs s args, thisVar, implStOpt (fun () -> b), s |> addGenerics mgen)
-                | _ when modifier = M.Modifier.Abstract && output <> O.JavaScript && not (abstractLackedInBundle typ mname) ->
+                // the `<Clone>$` of an abstract record is left out, as the ones overriding it are inlined
+                | _ when modifier = M.Modifier.Abstract && output <> O.JavaScript && m.Value.MethodName <> "<Clone>$" && not (abstractLackedInBundle typ mname) ->
                     // an abstract member has no JavaScript, but it is part of the class shape (and makes the class abstract)
                     let info =
                         {
@@ -1165,8 +1181,11 @@ let packageTypeWith (factories: bool) (output: O) (refMeta: M.Info) (current: M.
                             Kind = mkind
                             FuncKind = FuncKind.Normal
                         }
-                    let s = getSignature intfGen fromInst
-                    members.Add <| ClassMethod(info, mname, declarationArgs s args, thisVar, implStOpt (fun () -> staticThisTransformer.TransformStatement b), s |> addGenerics (cgen @ mgen))
+                    let s = 
+                        let s = getSignature intfGen fromInst
+                        // an accessor cannot have type parameters
+                        if isAccessor mkind then s.SubstituteGenerics anyParams else s |> addGenerics (cgen @ mgen)
+                    members.Add <| ClassMethod(info, mname, declarationArgs s args, thisVar, implStOpt (fun () -> staticThisTransformer.TransformStatement b), s)
                 | _ ->
                     let info = 
                         {
@@ -1174,7 +1193,12 @@ let packageTypeWith (factories: bool) (output: O) (refMeta: M.Info) (current: M.
                             Modifiers = if Option.isSome intfGen then Modifiers.None else memberAccess true m mname mkind
                             IsOptional = false
                         }
-                    members.Add <| ClassProperty(info, mname, getSignature intfGen false |> addGenerics (cgen @ mgen), implExprOpt (fun () -> body))
+                    let s =
+                        let s = getSignature intfGen false
+                        match m.Value.Parameters, mgen with
+                        | [], [] -> s.SubstituteGenerics anyParams
+                        | _ -> s |> addGenerics (cgen @ mgen)
+                    members.Add <| ClassProperty(info, mname, s, implExprOpt (fun () -> body))
             | (M.Func _ | M.Remote _ | M.GlobalFunc _) when Option.isNone intfGen && accessOf (M.MethodId m) <> Modifiers.None ->
                 () // a function that is not public in .NET is left out of the declarations
             | M.Func (fname, fromInst) ->
@@ -1221,7 +1245,7 @@ let packageTypeWith (factories: bool) (output: O) (refMeta: M.Info) (current: M.
                         | _ -> fTyp
                     members.Add <| ClassProperty(propInfo false access true, name, fTyp, None)
                 | M.StaticField name ->
-                    members.Add <| ClassProperty(propInfo true access false, name, fTyp, None)
+                    members.Add <| ClassProperty(propInfo true access false, name, fTyp.SubstituteGenerics anyParams, None)
                 | M.IndexedField _ ->
                     () //TODO
                 | M.VarField _ -> ()
@@ -1702,9 +1726,26 @@ let packageTypeWith (factories: bool) (output: O) (refMeta: M.Info) (current: M.
                 false
 
         let packageLazyClass classDecl classExpr =
+            // TypeScript has no abstract class expressions: an abstract class is declared inside the factory function
+            let declareIfAbstract lazyClass =
+                let isAbstract =
+                    output = O.TypeScript
+                    && members |> Seq.exists (function ClassMethod ({ IsAbstract = true }, _, _, _, _, _) -> true | _ -> false)
+                if not isAbstract then lazyClass else
+                { new Transformer() with
+                    override this.TransformFunction(args, thisVar, ret, body) =
+                        let rec statements e =
+                            match IgnoreExprSourcePos e with
+                            | Sequential es -> es |> List.collect statements
+                            | ClassExpr(Some cid, b, m, g, bg) -> [ Class(cid, b, [], m, g, bg); Return (Var cid) ]
+                            | e -> [ ExprStatement e ]
+                        match IgnoreStatementSourcePos body with
+                        | Return e -> Function(args, thisVar, ret, Block (statements e))
+                        | _ -> Function(args, thisVar, ret, body)
+                }.TransformExpression lazyClass
             let withLazy() =
                 Block [
-                    VarDeclaration(outerClassId, bTr().TransformExpression (JSRuntime.Lazy classExpr))
+                    VarDeclaration(outerClassId, bTr().TransformExpression (declareIfAbstract (JSRuntime.Lazy classExpr)))
                     if output = O.TypeScript then
                         // the value is the class, the type is its instance type, as for a class declaration
                         Alias(outerClassId, cgen, TSType.Generic(TSType.Named [ "InstanceType" ], [ TSType.Typeof outerClassId |> addGenerics cgen ]))

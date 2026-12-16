@@ -139,6 +139,15 @@ namespace WebSharper.CSharp.Tests
             IsFalse(person == teacher);
         }
 
+        [Test("C# abstract record")]
+        public void AbstractRecord()
+        {
+            ShapeR shape = new SquareR(3);
+            Equal(shape.Area(), 9);
+            Equal(shape.Name, "square");
+            Equal(new SquareR(3) with { Side = 4 }, new SquareR(4));
+        }
+
         [Test("C# positional record ToString overridden sealed")]
         public void PosToStringTest()
         {
@@ -276,6 +285,18 @@ namespace WebSharper.CSharp.Tests
         {
             return $"{FirstName} {LastName}";
         }
+    }
+
+    [JavaScript]
+    public abstract record ShapeR(string Name)
+    {
+        public abstract int Area();
+    }
+
+    [JavaScript]
+    public record SquareR(int Side) : ShapeR("square")
+    {
+        public override int Area() => Side * Side;
     }
 
     [JavaScript]
