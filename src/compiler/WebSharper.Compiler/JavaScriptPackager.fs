@@ -1559,7 +1559,7 @@ let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattene
 let makeFileName (typ: TypeDefinition) =
     typ.Value.FullName.Replace('+', '.')
 
-let analyzeLazyClasses ext (pkgs: ResizeArray<string * TypeDefinition * PackageTypeResults>) =
+let analyzeLazyClasses ext asmName (pkgs: ResizeArray<string * TypeDefinition * PackageTypeResults>) =
     
     let pkgLookup = Dictionary()
     pkgs |> Seq.iteri (fun i (fn, td, pkg) ->
@@ -1572,6 +1572,12 @@ let analyzeLazyClasses ext (pkgs: ResizeArray<string * TypeDefinition * PackageT
         pkgLookupByType.Add(td, i) 
     )
     
+    // modules of proxies are imported by the assembly that contains the proxy, not that of the .NET type
+    let pkgLookupByModule = Dictionary()
+    pkgs |> Seq.iteri (fun i (fn, td, pkg) ->
+        pkgLookupByModule.[makeFileName td + ext] <- i
+    )
+
     let pkgsToProcess =  HashSet()
     pkgs |> Seq.iteri (fun i _ ->
         pkgsToProcess.Add(i) |> ignore 
@@ -1611,7 +1617,33 @@ let analyzeLazyClasses ext (pkgs: ResizeArray<string * TypeDefinition * PackageT
                 if not circularDepFound then
                     visitImport imp
             circularDepFound
-        let needsLazy = pkg.HasStaticConstructor || baseNeedsLazy() || hasCircularDeps()
+        // The module of the base class imports this one: if it is loaded first, it is not evaluated yet when
+        // this class is defined. (Proxies are not covered by the check above.)
+        let isImportedByBase() =
+            match pkg.BaseClass with
+            | Some bc ->
+                match pkgLookupByType.TryGetValue bc with
+                | true, j ->
+                    let visited = HashSet()
+                    let rec reaches j =
+                        j = i || (
+                            visited.Add j
+                            && (
+                                let _, _, pkgj = pkgs.[j]
+                                pkgj.Imports |> Seq.exists (fun imp ->
+                                    imp.Assembly = asmName
+                                    && (
+                                        match pkgLookupByModule.TryGetValue imp.FileName with
+                                        | true, k -> reaches k
+                                        | _ -> false
+                                    )
+                                )
+                            )
+                        )
+                    reaches j
+                | _ -> false
+            | _ -> false
+        let needsLazy = pkg.HasStaticConstructor || baseNeedsLazy() || hasCircularDeps() || isImportedByBase()
         if needsLazy then
             neededLazy.Add(i) |> ignore
         let tr = LazyClassTransformer(needsLazy)
@@ -1660,7 +1692,7 @@ let packageAssembly output (refMeta: M.Info) (current: M.Info) asmName flattened
             match output with
             | O.JavaScript -> ".js"
             | _ -> ""
-        analyzeLazyClasses ext pkgs
+        analyzeLazyClasses ext asmName pkgs
     pkgs |> Seq.map (fun (fn, _, pkg) -> fn, pkg.Statements) |> Array.ofSeq
 
 let bundleAssembly output (refMeta: M.Info) (current: M.Info) asmName entryPoint entryPointStyle =

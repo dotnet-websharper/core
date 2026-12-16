@@ -99,6 +99,16 @@ let dtsErrors = [];
   }
 }
 
+// Modules that import each other must load whichever is imported first (#1731)
+const moduleErrors = [];
+for (const name of ["System.Threading.Tasks.Task.js", "System.Threading.Tasks.Task`1.js"]) {
+  const url = new URL(`./Js/build/Scripts/WebSharper/WebSharper.StdLib/${name}`, import.meta.url).href;
+  const script = `import(${JSON.stringify(url)}).catch(e => console.log(e.message))`;
+  const error = execFileSync(process.execPath, ["--no-warnings", "--input-type=module", "-e", script], { encoding: "utf8" }).trim();
+  if (error) moduleErrors.push(`${name}: ${error}`);
+}
+console.log(`Modules loaded first: ${moduleErrors.length === 0 ? "ok" : moduleErrors.length + " error(s)"}`);
+
 const baselinePath = join(here, "baseline.json");
 if (update) {
   writeFileSync(baselinePath, JSON.stringify(results, null, 2) + "\n");
@@ -126,5 +136,6 @@ report("Not in baseline.json — run `node check.mjs --update`", unknown);
 report("Stale entries in known.json", staleKnown);
 report("REGRESSIONS", regressions);
 report("TypeScript declaration errors", dtsErrors);
+report("Modules failing when loaded first", moduleErrors);
 
-process.exit(regressions.length || unknown.length || staleKnown.length || dtsErrors.length ? 1 : 0);
+process.exit(regressions.length || unknown.length || staleKnown.length || dtsErrors.length || moduleErrors.length ? 1 : 0);
