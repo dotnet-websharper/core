@@ -2,6 +2,6 @@
   // The .ts output of a bundle project, checked by ../Web.TypeScript/check.mjs. Not strict, as
   // ../Web.TypeScript/tsconfig.json.
   "extends": "../Web.TypeScript/tsconfig.json",
-  "include": ["build/**/*.ts", "../Web.TypeScript/external.d.ts"],
+  "include": ["build/**/*.ts", "build/**/*.tsx", "../Web.TypeScript/external.d.ts"],
   "exclude": ["**/node_modules/**"]
 }
