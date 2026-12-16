@@ -766,6 +766,7 @@ let packageTypeWith (factories: bool) (output: O) (refMeta: M.Info) (current: M.
             let names = HashSet<string>()
             let add (mi: M.CompiledMember) =
                 match withoutMacros mi with
+                | M.Instance (_, _, M.Modifier.Abstract) -> () // declared, not implemented
                 | M.Instance (n, _, _) -> names.Add n |> ignore
                 | _ -> ()
             match current.Classes.TryFind td with
