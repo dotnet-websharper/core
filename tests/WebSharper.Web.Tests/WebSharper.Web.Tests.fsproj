@@ -9,6 +9,7 @@
     <Compile Include="ClientSideJson.fs" />
     <Compile Include="HelloWorld.fs" />
     <Compile Include="CacheBusting.fs" />
+    <Compile Include="WebControls.fs" />
     <Compile Include="Main.fs" />
     <Compile Include="SplitProxy.fs" />
     <Compile Include="Routers.fs" />

@@ -1931,6 +1931,15 @@ let pageInitDependencies =
         M.AbstractMethodNode (Definitions.iInitializer, Definitions.postInitialize)
     ]
 
+/// The Body getter of a web control class, or that of its nearest base class defining it: the page calls it to render
+/// the control, no client-side code refers to it.
+let rec private webControlBody (meta: M.Info) (td: TypeDefinition) =
+    match meta.Classes.TryGetValue td with
+    | true, (_, _, Some cls) ->
+        if cls.Methods.ContainsKey Definitions.getBody then Some (M.MethodNode (td, Definitions.getBody))
+        else cls.BaseClass |> Option.bind (fun b -> webControlBody meta b.Entity)
+    | _ -> None
+
 /// The prebundles of a sitelet: their names and functions packaging them, which only read
 /// the metadata and the graph, so they can run in parallel.
 let entryPointBundles (runtimeMeta: M.Info) (graph: DependencyGraph.Graph) asmName output =
@@ -1974,6 +1983,7 @@ let entryPointBundles (runtimeMeta: M.Info) (graph: DependencyGraph.Graph) asmNa
                 for td, m in b.Value do
                     if m = Definitions.getBody then
                         yield M.TypeNode td
+                        yield! Option.toList (webControlBody runtimeMeta td)
                     else
                         yield M.MethodNode (td, m)    
             }
@@ -2018,6 +2028,7 @@ let getTrimmedGraph (meta: M.Info) (graph: DependencyGraph.Graph) =
             match t with 
             | AST.ConcreteType ct ->
                 nodes.Add(M.TypeNode ct.Entity) |> ignore
+                webControlBody meta ct.Entity |> Option.iter (nodes.Add >> ignore)
                 for p in ct.Generics do
                     addWithGenerics p
             | _ -> ()
