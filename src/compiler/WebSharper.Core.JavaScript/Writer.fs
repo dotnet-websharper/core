@@ -805,7 +805,8 @@ and Member isClass mem =
         Accessibility m
         ++ Conditional (Word "static") s
         ++ ReadOnly m
-        ++ IdOrString n
+        // an index signature, only in TypeScript declarations
+        ++ (if n.Name.StartsWith "[" && n.Name.EndsWith ": string]" then Token n.Name ++ TypeAnnotation n.Type else IdOrString n)
         ++ Optional (fun v -> Token "=" ++ Expression v) v
         ++ Token ";"
     | S.Static body ->

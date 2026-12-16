@@ -1449,6 +1449,10 @@ let packageTypeWith (factories: bool) (output: O) (refMeta: M.Info) (current: M.
                 | _ -> 
                     if current.Interfaces.ContainsKey c then None else current.Classes.TryFind c
             match c.BaseClass |> Option.bind (fun b -> tryFindClass b.Entity) with
+            | Some ({ Module = StandardLibrary }, _, Some { Type = Some TSType.Any }) when output = O.TypeScriptDeclaration ->
+                // a declaration cannot extend a global class that has no type, allow using any inherited member instead
+                members.Add <| ClassProperty(propInfo false Modifiers.None false, "[name: string]", TSType.Any, None)
+                None, [], None, false
             | Some (ba, _, _) -> 
                 let bgen =
                     if output = O.JavaScript then [] else

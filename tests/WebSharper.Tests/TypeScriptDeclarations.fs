@@ -159,6 +159,26 @@ and [<JavaScript>] LastNode<'T>(value: 'T) =
         AbstractNode<'T>.All.Add value
         this :> AbstractNode<'T>
 
+/// Uses of a binding with no TypeScript declarations, only checked by type, there is no such library
+[<JavaScript>]
+module UntypedBinding =
+    open WebSharper.InterfaceGenerator.Tests.NoTypes
+
+    type Widget() =
+        inherit Box<string>("w")
+        member this.Length = this.Value.Length
+
+    let create () =
+        let options = Library.LibraryOptions("main")
+        let library = Library(options)
+        let box = Box<int>(1)
+        box.Value <- library.Box().Value
+        library
+
+    let listen (l: Library) (f: Library.IListener -> unit) =
+        f l.Options.Listener
+        l.Target
+
 [<JavaScript>]
 module Api =
     let abstractNode () = LastNode<int>(1).Next().Name

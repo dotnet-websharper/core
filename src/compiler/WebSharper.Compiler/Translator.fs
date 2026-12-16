@@ -1568,7 +1568,11 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
         let typParams() =
             // bindings (WIG classes) have no generic parameter info, their TypeScript classes take all type arguments,
             // for example `new Promise<void>(...)`
-            if List.isEmpty gc then typ.Generics |> List.map comp.TypeTranslator.TSTypeOf else
+            if List.isEmpty gc then
+                match comp.TryLookupClassInfo typ.Entity with
+                | Some (_, { Type = Some TSType.Any }) -> []
+                | _ -> typ.Generics |> List.map comp.TypeTranslator.TSTypeOf
+            else
             let gcArr = Array.ofList gc
             typ.Generics |> List.indexed |> List.choose (fun (i, c) ->
                 match gcArr.[i].Type with

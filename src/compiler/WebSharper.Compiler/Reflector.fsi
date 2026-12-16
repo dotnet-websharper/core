@@ -24,4 +24,4 @@ module WebSharper.Compiler.Reflector
 
 open WebSharper.Core.AST
 
-val TransformAssembly : prototypes: IDictionary<string, string> -> WebSharper.Compiler.PEMetadata.PEAssembly -> WebSharper.Core.Metadata.Info
+val TransformAssembly : prototypes: IDictionary<string, string> -> hasTypes: bool -> WebSharper.Compiler.PEMetadata.PEAssembly -> WebSharper.Core.Metadata.Info

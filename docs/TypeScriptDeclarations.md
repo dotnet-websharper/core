@@ -37,6 +37,12 @@ A `bundle` or `bundleOnly` project also gets its code as a single `.ts` file nex
 
 The generated `.ts` compiles without errors with TypeScript's default settings, not yet with `strict`. As TypeScript also checks `.ts` files in `node_modules` (`skipLibCheck` only skips `.d.ts` files), an npm package for TypeScript users should ship the `.d.ts` declarations rather than the `.ts` modules.
 
+### Types of bindings
+
+A type of a WebSharper Interface Generator binding is written with the JavaScript name given to it in its definition. For TypeScript to know these types, embed a `.d.ts` file that declares them as global types in the binding project (`<EmbeddedResource Include="MyLibrary.d.ts" />`). It is unpacked next to the scripts of the binding. To refer to a type by another name, use `WithTSType` in its definition. A type with `Import` is imported from its module, which has to export a type of that name.
+
+In a binding with no `.d.ts` file, types with no `WithTSType` or `Import` are written as `any`, except those named as a JavaScript global, for example `Promise` or `HTMLElement`.
+
 ## Type translations
 
 - Numeric values except `int64` and `uint64` are translated to type `number`. Also `DateTime` and `TimeSpan` are translated to type `number`.

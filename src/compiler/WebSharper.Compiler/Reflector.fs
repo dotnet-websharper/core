@@ -188,6 +188,15 @@ let private getTSType (attrs: seq<CustomAttr>) =
         else None
     )
 
+/// The TypeScript type of a binding set by WithTSType. Otherwise it is referred to by its name, if that can be a known type.
+let private getBindingTSType hasTypes (address: Address) (attrs: seq<CustomAttr>) =
+    match getTSType attrs with
+    | None when not hasTypes && address.Module = Module.StandardLibrary ->
+        match List.tryLast address.Address with
+        | Some n when StandardLibNames.Set.Contains n -> None
+        | _ -> Some TSType.Any
+    | t -> t
+
 let private getRequires md current (attrs: seq<CustomAttr>) =
     attrs
     |> Seq.filter (fun a ->
@@ -236,7 +245,7 @@ let private getImport (attrs: seq<CustomAttr>) asmName =
         | _ -> failwith "invalid constructor arguments for ImportAttribute"
     )
 
-let private trAsm (prototypes: IDictionary<string, string>) (assembly : PE) =
+let private trAsm (prototypes: IDictionary<string, string>) hasTypes (assembly : PE) =
     let md = assembly.Reader
     let asmName = assembly.Name
     let sigs = SigProvider(md, asmName)
@@ -536,7 +545,7 @@ let private trAsm (prototypes: IDictionary<string, string>) (assembly : PE) =
                     HasWSPrototype = false // do not overwrite external prototype
                     IsStub = true
                     Macros = []
-                    Type = getTSType typeAttrs
+                    Type = getBindingTSType hasTypes address typeAttrs
                     NonPublic = Map.empty
                 }
             )
@@ -607,7 +616,7 @@ let private trAsm (prototypes: IDictionary<string, string>) (assembly : PE) =
                     |> List.ofSeq
                 Methods = methods
                 Generics = getConstraints typeCtx typeParams 0
-                Type = getTSType typeAttrs
+                Type = getBindingTSType hasTypes address typeAttrs
             }
         )
 
@@ -629,6 +638,7 @@ let private trAsm (prototypes: IDictionary<string, string>) (assembly : PE) =
         RemoteMethods = Map.empty
     }
 
-/// Metadata of a WIG-generated assembly image.
-let TransformAssembly prototypes (assembly: WebSharper.Compiler.PEMetadata.PEAssembly) =
-    trAsm prototypes assembly
+/// Metadata of a WIG-generated assembly image. `hasTypes` tells that the binding has TypeScript declarations:
+/// without them, types that are not JavaScript globals are `any` in TypeScript output.
+let TransformAssembly prototypes hasTypes (assembly: WebSharper.Compiler.PEMetadata.PEAssembly) =
+    trAsm prototypes hasTypes assembly
