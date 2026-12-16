@@ -335,6 +335,12 @@
   "record.equality.abstract.base": {
     "status": "pass"
   },
+  "lambda.delegate.out": {
+    "status": "pass"
+  },
+  "lambda.delegate.ref": {
+    "status": "pass"
+  },
   "record.equality.nested": {
     "status": "pass"
   },

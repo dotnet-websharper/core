@@ -3320,7 +3320,7 @@ type RoslynTransformer(env: Environment) =
         let ids =
             parameterList |> Option.defaultValue [] |> List.map (fun p -> 
                 let id = Id.New p.ParameterId.Name.Value
-                env.Parameters.Add(p.Symbol, (id, false))
+                env.Parameters.Add(p.Symbol, (id, p.RefOrOut))
                 id
             )    
         let block = x.Block |> this.TransformBlock
@@ -3336,7 +3336,7 @@ type RoslynTransformer(env: Environment) =
     member this.TransformSimpleLambdaExpression (x: SimpleLambdaExpressionData) : _ =
         let parameter = x.Parameter |> this.TransformParameter
         let id = Id.New parameter.ParameterId.Name.Value              
-        env.Parameters.Add(parameter.Symbol, (id, false))
+        env.Parameters.Add(parameter.Symbol, (id, parameter.RefOrOut))
         let block = x.Block |> Option.map this.TransformBlock
         let expressionBody = x.ExpressionBody |> Option.map (fun b -> this.TransformExpression b |> this.CopyIfMutableStruct b.Node)
         let body =
@@ -3354,7 +3354,7 @@ type RoslynTransformer(env: Environment) =
         let ids =
             parameterList |> List.map (fun p -> 
                 let id = Id.New p.ParameterId.Name.Value
-                env.Parameters.Add(p.Symbol, (id, false))
+                env.Parameters.Add(p.Symbol, (id, p.RefOrOut))
                 id
             )    
         let block = x.Block |> Option.map this.TransformBlock

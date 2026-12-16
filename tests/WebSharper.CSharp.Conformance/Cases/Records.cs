@@ -31,6 +31,8 @@ namespace Conformance
     [JavaScript] public sealed record Square(int Side) : Figure("square") { public override int Area() => Side * Side; }
     [JavaScript] public record RectF(int W, int H) : Figure("rect") { public override int Area() => W * H; }
     [JavaScript] public sealed record Single(int V);
+    public delegate bool TryFind(string key, out int value);
+    public delegate void Change(ref int value);
     [JavaScript] public record Person(string Name, int Age) { public string Greeting => $"Hi {Name}"; }
     [JavaScript] public record Tagged(string Name, int[] Tags);
     [JavaScript] public record struct Vec(double X, double Y);
@@ -54,6 +56,8 @@ namespace Conformance
             C("record.equality.sealed.derived", () => B(new Square(1) == new Square(1)) + B(new Square(1).Equals(new Square(2)))),
             C("record.equality.sealed.base", () => { Figure a = new Square(1), b = new Square(1); return B(a == b) + B(a.Equals(new RectF(1, 1))) + a.Show(); }),
             C("record.equality.abstract.base", () => { Figure a = new RectF(1, 2), b = new RectF(1, 2); return B(a == b) + B(a.Equals(new RectF(1, 1))) + B(new RectF(1, 2) == new RectF(1, 2)); }),
+            C("lambda.delegate.out", () => { TryFind f = (string k, out int v) => { v = k.Length; return v > 0; }; var r = f("abc", out var n); return B(r) + n; }),
+            C("lambda.delegate.ref", () => { Change f = (ref int v) => v += 2; var n = 1; f(ref n); f(ref n); return n.ToString(); }),
             C("record.equality.nested", () => B(new Nested(new Point(1, 2), "a") == new Nested(new Point(1, 2), "a"))),
             C("record.equality.array.member", () => { var t = new[] { 1 }; return B(new Tagged("a", t) == new Tagged("a", t)) + "," + B(new Tagged("a", new[] { 1 }) == new Tagged("a", new[] { 1 })); }),
             C("record.hash.equal", () => B(new Point(1, 2).GetHashCode() == new Point(1, 2).GetHashCode())),
