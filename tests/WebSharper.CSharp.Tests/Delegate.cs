@@ -29,6 +29,23 @@ namespace WebSharper.CSharp.Tests
 {
     delegate int FuncWithOptional(int a = 5);
 
+    // the event of a generic interface uses the type parameters of the interface for those of the delegate
+    [JavaScript]
+    interface IStore<TKey, T>
+    {
+        T Find(TKey key);
+        event EventHandler<T> Saved;
+    }
+
+    [JavaScript]
+    class Store<T> : IStore<string, T>
+    {
+        T last;
+        public event EventHandler<T> Saved;
+        public T Find(string key) => last;
+        public void Save(T x) { last = x; Saved?.Invoke(this, x); }
+    }
+
     [JavaScript, Test("Delegate tests")]
     class DelegateTests : TestCategory
     {
@@ -46,6 +63,17 @@ namespace WebSharper.CSharp.Tests
             A1(a1);
             Equal(F1(f1), 32, "Func<T> method invocation");
             Equal(F2(f2), 5, "Func<T,U> method invocation");
+        }
+
+        [Test]
+        public void GenericDelegateInInterface()
+        {
+            var store = new Store<int>();
+            var saved = 0;
+            store.Saved += (s, x) => saved += x;
+            store.Save(3);
+            Equal(saved, 3);
+            Equal(((IStore<string, int>)store).Find("a"), 3);
         }
 
         [Test]

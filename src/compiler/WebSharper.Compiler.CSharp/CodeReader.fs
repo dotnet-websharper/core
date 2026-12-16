@@ -318,7 +318,8 @@ type SymbolReader(comp : WebSharper.Compiler.Compilation) as self =
 
     member this.RegisterCustomType def (td: INamedTypeSymbol) =
         if not (comp.HasCustomTypeInfo def) then
-            let inv = td.DelegateInvokeMethod
+            // the types of the definition, not of its first use: `T` of `EventHandler<T>` instead of a type argument
+            let inv = td.OriginalDefinition.DelegateInvokeMethod
             if not (isNull inv) then
                 let info =
                     M.DelegateInfo {
