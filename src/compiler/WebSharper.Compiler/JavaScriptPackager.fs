@@ -519,6 +519,8 @@ let packageTypeWith (factories: bool) (output: O) (refMeta: M.Info) (current: M.
             | _ -> ()
             TSType.Named t
         | DotNetType _ when isLeftOut a -> TSType.Any
+        // a bundle has no modules to import: a type it does not contain is only used in type positions
+        | DotNetType m when not isSingleType && not (currentScope.Contains(m.ToResource(ext))) -> TSType.Any
         | JavaScriptModule _ 
         | NpmPackage _
         | DotNetType _ ->
@@ -583,10 +585,31 @@ let packageTypeWith (factories: bool) (output: O) (refMeta: M.Info) (current: M.
             | _ ->
                 TSType.Generic(t, g)
 
+    // global types named in TypeScript annotations (inline templates, Type attributes): an import or a class of the
+    // bundle with the same name (a WebSharper type named Event) is renamed not to hide them
+    let rec reserveGlobalTypes (t: TSType) =
+        let r = reserveGlobalTypes
+        match t with
+        | TSType.Named (n :: _) -> if StandardLibNames.Set.Contains n then jsUsed.Add n |> ignore
+        | TSType.Generic (e, g) -> r e; List.iter r g
+        | TSType.Function (t, a, e, res) -> Option.iter r t; a |> List.iter (fst >> r); Option.iter r e; r res
+        | TSType.New (a, res) -> List.iter r a; r res
+        | TSType.Tuple ts | TSType.Union ts | TSType.Intersection ts -> List.iter r ts
+        | TSType.Constraint (t, c) -> r t; List.iter r c
+        | TSType.TypeGuard (_, t) | TSType.ObjectOf t -> r t
+        | TSType.TypeLiteral m -> m |> List.iter (fun (_, _, t) -> r t)
+        | _ -> ()
+
     let resModule (t: TSType) =
         if output = O.JavaScript then t else 
+        reserveGlobalTypes t
         t.ResolveAddress (fun a ->
             if isLeftOut a then TSType.Any else
+            match a.Module with
+            | DotNetType m when not isSingleType && not (currentScope.Contains(m.ToResource(ext))) ->
+                // a bundle has no modules to import: a type it does not contain is only used in type positions
+                TSType.Any
+            | _ ->
             let a =
                 match a.Address with
                 | [] -> { a with Address = [ "default" ] }
@@ -598,7 +621,11 @@ let packageTypeWith (factories: bool) (output: O) (refMeta: M.Info) (current: M.
                 | true, c -> TSType.Imported (c, [])
                 | _ -> TSType.Imported (v, [])
             | GlobalAccess ({ Module = ImportedModule v; Address = ia }) -> TSType.Imported (v, ia)
-            | _ -> TSType.Named a.Address
+            | _ ->
+                // an import of the same name (a WebSharper type named Event) is renamed not to hide the global type
+                for n in a.Address do
+                    if StandardLibNames.Set.Contains n then jsUsed.Add n |> ignore
+                TSType.Named a.Address
         )
 
     let bodyTransformer gsArr =
@@ -728,6 +755,51 @@ let packageTypeWith (factories: bool) (output: O) (refMeta: M.Info) (current: M.
 
     let mutable baseClass: option<TypeDefinition> = None
     let mutable hasStaticConstructor = false
+
+    // in a bundle, dead code elimination can leave out members of an interface that are not called from the classes
+    // implementing it; the interface declaration of the bundle leaves out a member that such a class lacks
+    let instanceNames = Dictionary<TypeDefinition, HashSet<string>>()
+    let rec instanceNamesOf (td: TypeDefinition) =
+        match instanceNames.TryGetValue td with
+        | true, names -> names
+        | _ ->
+            let names = HashSet<string>()
+            let add (mi: M.CompiledMember) =
+                match withoutMacros mi with
+                | M.Instance (n, _, _) -> names.Add n |> ignore
+                | _ -> ()
+            match current.Classes.TryFind td with
+            | Some (_, _, Some c) ->
+                for mi in c.Methods.Values do add mi.CompiledForm
+                for mi in c.Implementations.Values do add mi.CompiledForm
+                c.BaseClass |> Option.iter (fun b -> names.UnionWith(instanceNamesOf b.Entity))
+            | _ -> ()
+            instanceNames[td] <- names
+            names
+    let lackedInBundle (intf: TypeDefinition) (name: string) =
+        not isSingleType &&
+        current.Classes |> Seq.exists (fun (KeyValue(td, (_, _, c))) ->
+            match c with
+            | Some c when c.HasWSPrototype && c.Implements |> List.exists (fun i -> i.Entity = intf) -> not ((instanceNamesOf td).Contains name)
+            | _ -> false
+        )
+    // the same for the abstract members of a class, which its subclasses in the bundle lack
+    let abstractLackedInBundle (cls: TypeDefinition) (name: string) =
+        not isSingleType &&
+        current.Classes |> Seq.exists (fun (KeyValue(td, (_, _, c))) ->
+            match c with
+            | Some c when c.HasWSPrototype && td <> cls ->
+                let rec extends (b: option<Concrete<TypeDefinition>>) =
+                    match b with
+                    | Some b when b.Entity = cls -> true
+                    | Some b ->
+                        match current.Classes.TryFind b.Entity with
+                        | Some (_, _, Some bc) -> extends bc.BaseClass
+                        | _ -> false
+                    | None -> false
+                extends c.BaseClass && not ((instanceNamesOf td).Contains name)
+            | _ -> false
+        )
 
     let packageClass (typ: TypeDefinition) (a: Address) (ct: M.CustomTypeInfo) (c: M.ClassInfo) =
         match classRes.TryGetValue typ with 
@@ -1066,7 +1138,7 @@ let packageTypeWith (factories: bool) (output: O) (refMeta: M.Info) (current: M.
                         | _ -> intfGen
                     let s = getSignature baseGen false
                     members.Add <| ClassMethod(info, mname, declarationArgs s args, thisVar, implStOpt (fun () -> b), s |> addGenerics mgen)
-                | _ when modifier = M.Modifier.Abstract && output <> O.JavaScript ->
+                | _ when modifier = M.Modifier.Abstract && output <> O.JavaScript && not (abstractLackedInBundle typ mname) ->
                     // an abstract member has no JavaScript, but it is part of the class shape (and makes the class abstract)
                     let info =
                         {
@@ -1720,34 +1792,6 @@ let packageTypeWith (factories: bool) (output: O) (refMeta: M.Info) (current: M.
                 else
                     packageClass classDecl
     
-    // in a bundle, dead code elimination can leave out members of an interface that are not called from the classes
-    // implementing it; the interface declaration of the bundle leaves out a member that such a class lacks
-    let instanceNames = Dictionary<TypeDefinition, HashSet<string>>()
-    let rec instanceNamesOf (td: TypeDefinition) =
-        match instanceNames.TryGetValue td with
-        | true, names -> names
-        | _ ->
-            let names = HashSet<string>()
-            let add (mi: M.CompiledMember) =
-                match withoutMacros mi with
-                | M.Instance (n, _, _) -> names.Add n |> ignore
-                | _ -> ()
-            match current.Classes.TryFind td with
-            | Some (_, _, Some c) ->
-                for mi in c.Methods.Values do add mi.CompiledForm
-                for mi in c.Implementations.Values do add mi.CompiledForm
-                c.BaseClass |> Option.iter (fun b -> names.UnionWith(instanceNamesOf b.Entity))
-            | _ -> ()
-            instanceNames[td] <- names
-            names
-    let lackedInBundle (intf: TypeDefinition) (name: string) =
-        not isSingleType &&
-        current.Classes |> Seq.exists (fun (KeyValue(td, (_, _, c))) ->
-            match c with
-            | Some c when c.HasWSPrototype && c.Implements |> List.exists (fun i -> i.Entity = intf) -> not ((instanceNamesOf td).Contains name)
-            | _ -> false
-        )
-
     let packageInterface (typ: TypeDefinition) (i: M.InterfaceInfo) =
         match classRes.TryGetValue typ with 
         | false, _ -> ()

@@ -1653,18 +1653,19 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
         | _ -> this.Error($"Invalid metadata for constructor: %A{info}.")
 
     override this.TransformCopyCtor(typ, objExpr) =
-        match comp.TryLookupClassAddressOrCustomType typ with
-        | Choice1Of2 a ->
-            if comp.HasGraph then
-                this.AddTypeDependency typ
-            //New(GlobalAccess a, [], [this.TransformExpression objExpr])
-            JSRuntime.Create (GlobalAccess a) objExpr
-        | _ ->
-            match comp.TryLookupClassInfo typ with
-            | Some (_, cls) when Option.isSome cls.Type ->
-                // a union with a TypeScript type of its own (Type attribute), which is not that of the case object
-                Cast(TSType.Any, this.TransformExpression objExpr)
+        let res =
+            match comp.TryLookupClassAddressOrCustomType typ with
+            | Choice1Of2 a ->
+                if comp.HasGraph then
+                    this.AddTypeDependency typ
+                //New(GlobalAccess a, [], [this.TransformExpression objExpr])
+                JSRuntime.Create (GlobalAccess a) objExpr
             | _ -> this.TransformExpression objExpr
+        match comp.TryLookupClassInfo typ with
+        | Some (_, cls) when Option.isSome cls.Type ->
+            // a union with a TypeScript type of its own (Type attribute), which is not that of the case object
+            Cast(TSType.Any, res)
+        | _ -> res
 
     member this.UnionCtor(typ, index, name, args) =
         // the arguments are translated in the branch that uses them, once:
