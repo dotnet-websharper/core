@@ -1096,8 +1096,8 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                                         | [ p ] -> p = thisTyp
                                         | _ -> false
                                     | _ ->
-                                        // record structs: Equals(T) implements IEquatable<T>
-                                        isStruct && meth.Parameters.Length = 1
+                                        // record structs and sealed records: Equals(T) is not virtual, it implements IEquatable<T>
+                                        meth.Parameters.Length = 1
                                         && SymbolEqualityComparer.Default.Equals(meth.Parameters[0].Type, cls)
                                 let p = CodeReader.CSharpParameter.New ("obj", if isEqualsImpl then thisTyp else NonGenericType Definitions.Obj)
                                 let b =
