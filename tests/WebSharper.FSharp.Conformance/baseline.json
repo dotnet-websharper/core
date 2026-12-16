@@ -198,6 +198,33 @@
   "bigint.divide": {
     "status": "pass"
   },
+  "pown.int": {
+    "status": "pass"
+  },
+  "pown.int64": {
+    "status": "pass"
+  },
+  "pown.bigint": {
+    "status": "pass"
+  },
+  "pown.small": {
+    "status": "pass"
+  },
+  "pown.overflow": {
+    "status": "pass"
+  },
+  "pown.zero.negative": {
+    "status": "pass"
+  },
+  "unchecked.default.struct.tuple": {
+    "status": "pass"
+  },
+  "unchecked.default.bool.char": {
+    "status": "pass"
+  },
+  "unchecked.default.guid.keyvaluepair": {
+    "status": "pass"
+  },
   "pown": {
     "status": "pass"
   },

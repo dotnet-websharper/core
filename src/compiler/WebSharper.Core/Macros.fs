@@ -303,6 +303,27 @@ type Arith() =
             | _ -> MacroError "Arith macro: expecting a type parameters"
         | _ -> MacroError "Arith macro: expecting one or two arguments"
 
+/// The `pown` operator: the result has the type of the base. On integral types it is exact, a result outside the
+/// type's range throws OverflowException, and a negative exponent divides 1 by the power, like .NET.
+[<Sealed>]
+type PowInteger() =
+    inherit Macro()
+    override this.TranslateCall(c) =
+        match c.Method.Generics, c.Arguments with
+        | t :: _, [ a; p ] ->
+            if t.IsParameter then MacroNeedsResolvedTypeArg t else
+            let name = match t with ConcreteType ct -> ct.Entity.Value.FullName | _ -> ""
+            let mathPow() = Appl(ItemGet(Global [ "Math" ], Value (Literal.String "pow"), Pure), [ a; p ], Pure, Some 2)
+            if isIn bigIntegralTypes t then
+                utils c.Compilation "powBigInteger" [ a; p ] |> overflowChecked name |> MacroOk
+            elif isIn smallIntegralTypes t then
+                match IgnoreExprSourcePos p with
+                | Value (Int n) when n >= 0 -> mathPow()
+                | _ -> utils c.Compilation "powInteger" [ a; p ]
+                |> overflowChecked name |> MacroOk
+            else MacroOk (mathPow())
+        | _ -> MacroError "PowInteger macro: expecting two arguments"
+
 /// F# Checked.(+), (-), (*) and (~-): a result outside the type's range throws OverflowException
 [<Sealed>]
 type CheckedArith() =
@@ -2011,8 +2032,11 @@ type Comparer() =
         | "get_Default" -> Comparer.GetDefault(c.Compilation, c.DefiningType.Generics.[0])
         | _ -> MacroError "Not implemented"
 
-/// Returns 0 for number types, undefined for others.
-/// TODO: this is wrong for non-number value types!
+let private guidTy = Reflection.ReadTypeDefinition typeof<System.Guid>
+let private keyValuePairTy = Reflection.ReadTypeDefinition typedefof<System.Collections.Generic.KeyValuePair<_, _>>
+let private keyValuePairCtor = Constructor { CtorParameters = [ TypeParameter 0; TypeParameter 1 ] }
+
+/// The default value of a type: zero values for value types, null for others.
 /// TODO: also always returns undefined when called generically.
 [<Sealed>]
 type DefaultOf() =
@@ -2055,6 +2079,19 @@ type DefaultOf() =
                 | "System.Decimal" -> true
                 | _ -> false)
             -> MacroOk (Ctor(NonGeneric Definitions.Decimal, decimalIntCtor, [ Value (Int 0) ]))
+        | ConcreteType { Entity = td } when td = Definitions.Bool ->
+            MacroOk (Value (Bool false))
+        | ConcreteType { Entity = td } when td = charTy ->
+            MacroOk (Value (Literal.String "\000"))
+        | TupleType (ts, true) ->
+            // an element of a type parameter type has no known default
+            let items = ts |> List.map (fun t -> if t.IsParameter then Value Null else DefaultValueOf t)
+            MacroOk (NewTuple(items, ts))
+        | ConcreteType { Entity = td } when td = guidTy ->
+            MacroOk (Value (Literal.String "00000000-0000-0000-0000-000000000000"))
+        | ConcreteType { Entity = td; Generics = [ k; v ] as g } when td = keyValuePairTy ->
+            let items = g |> List.map (fun t -> if t.IsParameter then Value Null else DefaultValueOf t)
+            MacroOk (Ctor({ Entity = td; Generics = g }, keyValuePairCtor, items))
         | ConcreteType td -> 
             match c.Compilation.GetCustomTypeInfo td.Entity with
             | M.StructInfo ->

@@ -73,6 +73,12 @@ type Abs =
     new : unit -> Abs
     inherit Macro
 
+/// The `pown` operator.
+[<Sealed>]
+type PowInteger =
+    new : unit -> PowInteger
+    inherit Macro
+
 /// F# Checked.(+), (-), (*), (~-): throw OverflowException outside the type's range
 [<Sealed>]
 type CheckedArith =

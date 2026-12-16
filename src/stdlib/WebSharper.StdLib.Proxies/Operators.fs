@@ -61,7 +61,7 @@ let ( * ) (a: 'T1) (b: 'T2) = X<'T3>
 [<Macro(typeof<M.Arith>)>]
 let ( ** ) (a: 'T1) (b: 'T2) = X<'T1>
 
-[<Inline "Math.pow($a, $p)">]
+[<Macro(typeof<M.PowInteger>)>]
 let PowInteger (a: 'T, p: int) = X<'T>
 
 [<Macro(typeof<M.Arith>)>]

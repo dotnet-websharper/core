@@ -535,7 +535,11 @@ type SymbolReader(comp : WebSharper.Compiler.Compilation) as self =
         let typ = this.ReadType x.Type
         let defValue = 
             if x.HasExplicitDefaultValue then 
-                Some (ReadLiteral x.ExplicitDefaultValue |> Value) 
+                if isNull x.ExplicitDefaultValue && x.Type.IsValueType then
+                    // `default` of a struct
+                    Some (DefaultValueOf typ)
+                else
+                    Some (ReadLiteral x.ExplicitDefaultValue |> Value) 
             elif x.IsOptional then
                 Some (DefaultValueOf typ)
             elif x.IsParams then
@@ -1771,7 +1775,12 @@ type RoslynTransformer(env: Environment) =
         x.Arguments |> Seq.map this.TransformArgument |> Seq.map snd |> List.ofSeq
  
     member this.TransformLiteralExpression (x: LiteralExpressionData) =
-        getConstantValueOfExpression x.Node
+        match env.SemanticModel.GetTypeInfo(x.Node).Type with
+        | :? INamedTypeSymbol as t when
+                x.Node.IsKind SyntaxKind.DefaultLiteralExpression && t.IsValueType
+                && not (env.SemanticModel.GetConstantValue(x.Node).HasValue) ->
+            DefaultValueOf (sr.ReadType t)
+        | _ -> getConstantValueOfExpression x.Node
 
     member this.TransformStatement (x: StatementData) : Statement =
         try
@@ -2006,8 +2015,8 @@ type RoslynTransformer(env: Environment) =
             | Some t -> DefaultValueOf (sr.ReadType t)
             | _ ->
             match symbol with
-            | :? ILocalSymbol as s when isMutableStruct s.Type ->
-                // fields of a struct local can be assigned before the whole value
+            | :? ILocalSymbol as s when isMutableStruct s.Type || s.Type.IsTupleType ->
+                // fields of a struct or tuple local can be assigned before the whole value
                 DefaultValueOf (sr.ReadType s.Type)
             | _ -> Undefined
         id, initializer
@@ -3355,7 +3364,7 @@ type RoslynTransformer(env: Environment) =
         let ids =
             parameterList |> Option.defaultValue [] |> List.map (fun p -> 
                 let id = Id.New p.ParameterId.Name.Value
-                env.Parameters.Add(p.Symbol, (id, false))
+                env.Parameters.Add(p.Symbol, (id, p.RefOrOut))
                 id
             )    
         let block = x.Block |> this.TransformBlock
@@ -3371,7 +3380,7 @@ type RoslynTransformer(env: Environment) =
     member this.TransformSimpleLambdaExpression (x: SimpleLambdaExpressionData) : _ =
         let parameter = x.Parameter |> this.TransformParameter
         let id = Id.New parameter.ParameterId.Name.Value              
-        env.Parameters.Add(parameter.Symbol, (id, false))
+        env.Parameters.Add(parameter.Symbol, (id, parameter.RefOrOut))
         let block = x.Block |> Option.map this.TransformBlock
         let expressionBody = x.ExpressionBody |> Option.map (fun b -> this.TransformExpression b |> this.CopyIfMutableStruct b.Node)
         let body =
@@ -3389,7 +3398,7 @@ type RoslynTransformer(env: Environment) =
         let ids =
             parameterList |> List.map (fun p -> 
                 let id = Id.New p.ParameterId.Name.Value
-                env.Parameters.Add(p.Symbol, (id, false))
+                env.Parameters.Add(p.Symbol, (id, p.RefOrOut))
                 id
             )    
         let block = x.Block |> Option.map this.TransformBlock
@@ -3497,7 +3506,7 @@ type RoslynTransformer(env: Environment) =
                 | [ size ] when not (size :? OmittedArraySizeExpressionSyntax) ->
                     let size = this.TransformExpression (ExpressionData.FromNode size)
                     let def = DefaultValueOf (sr.ReadType t.ElementType)
-                    if isMutableStruct t.ElementType then
+                    if isMutableStruct t.ElementType || t.ElementType.IsTupleType then
                         // a separate value for each element
                         Appl(Global [ "Array"; "from" ], [ Object [ "length", MemberKind.Simple, size ]; Function([], None, None, Return def) ], NonPure, Some 2)
                     else
@@ -3513,7 +3522,7 @@ type RoslynTransformer(env: Environment) =
                     let def = DefaultValueOf (sr.ReadType t.ElementType)
                     let mv = Id.New(mut = false)
                     let row =
-                        if isMutableStruct t.ElementType then
+                        if isMutableStruct t.ElementType || t.ElementType.IsTupleType then
                             Appl(Global [ "Array"; "from" ], [ Object [ "length", MemberKind.Simple, Var mv ]; Function([], None, None, Return def) ], NonPure, Some 2)
                         else
                             Appl(ItemGet(New(Global [ "Array" ], [], [ Var mv ]), Value (String "fill"), NonPure), [ def ], NonPure, Some 1)

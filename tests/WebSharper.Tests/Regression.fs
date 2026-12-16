@@ -1071,7 +1071,7 @@ let Tests =
             let x = TestConfigObj()
             x.Value <- 4
             equal x?value 4
-            equal x.X (As null)
+            equal x.X false
             x.X <- true
             isTrue x.X
         }

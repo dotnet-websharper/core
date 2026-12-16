@@ -323,6 +323,27 @@
   "record.equality.derived": {
     "status": "pass"
   },
+  "record.equality.sealed": {
+    "status": "pass"
+  },
+  "record.equality.sealed.derived": {
+    "status": "pass"
+  },
+  "record.equality.sealed.base": {
+    "status": "pass"
+  },
+  "record.equality.abstract.base": {
+    "status": "pass"
+  },
+  "lambda.delegate.out": {
+    "status": "pass"
+  },
+  "increment.in.sum": {
+    "status": "pass"
+  },
+  "lambda.delegate.ref": {
+    "status": "pass"
+  },
   "record.equality.nested": {
     "status": "pass"
   },
@@ -915,6 +936,39 @@
     "status": "pass"
   },
   "lazy": {
+    "status": "pass"
+  },
+  "default.literal.struct": {
+    "status": "pass"
+  },
+  "default.literal.guid": {
+    "status": "pass"
+  },
+  "default.literal.bool.char": {
+    "status": "pass"
+  },
+  "default.literal.nullable": {
+    "status": "pass"
+  },
+  "default.literal.keyvaluepair": {
+    "status": "pass"
+  },
+  "default.tuple": {
+    "status": "pass"
+  },
+  "default.tuple.field": {
+    "status": "pass"
+  },
+  "default.tuple.array": {
+    "status": "pass"
+  },
+  "default.tuple.array.2d": {
+    "status": "pass"
+  },
+  "default.tuple.local": {
+    "status": "pass"
+  },
+  "default.parameter": {
     "status": "pass"
   },
   "default.literal": {
