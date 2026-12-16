@@ -181,6 +181,19 @@ type Assembly =
             SidecarWebResourceFiles this.Definition this.Sidecar
         ]
 
+    /// The declaration files (.d.ts) of bindings: those that do not belong to a generated module, which has its types in
+    /// the .ts next to it. TypeScript resolves a .ts before a .d.ts.
+    member this.GetBindingDeclarations() =
+        let tsNames = this.GetScripts O.TypeScript |> Seq.map (fun r -> r.FileName) |> System.Collections.Generic.HashSet
+        this.GetScripts O.TypeScriptDeclaration
+        |> Seq.filter (fun r ->
+            let n = r.FileName
+            n.EndsWith ".d.ts" && (
+                let name = n.Substring(0, n.Length - ".d.ts".Length)
+                not (tsNames.Contains(name + ".ts") || tsNames.Contains(name + ".tsx"))
+            )
+        )
+
     /// Web resources: WebResource attributes and embedded resources, or sidecar entries.
     member this.GetWebResources() =
         Seq.append (ParseWebResources this.Definition) (SidecarWebResourceFiles this.Definition this.Sidecar)

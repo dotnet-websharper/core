@@ -13,12 +13,14 @@ any error:
   is marked with `// @ts-expect-error`.
 - `library`: the `.ts` modules and `index.ts` of `../Web.TypeScript.Library/build`, and
   `../Web.TypeScript.Library/consumer.ts` importing from `index.ts`, not `strict` as `ts`.
+- `bundle`: the `.ts` of the bundle (SPA) project `../WebSharper.SPA.Tests`, which runs most of the test assemblies,
+  not `strict` as `ts`.
 - `librarydts`: the `.d.ts` files and `index.d.ts` of the npm package built by `../WebSharper.Library.Tests`, with
   `strict`.
 
 The settings and files of each check are in a `tsconfig.json`: `tsconfig.json` here,
 `../Web.TypeScript.Declarations/tsconfig.json`, `../Web.TypeScript.Declarations/consumer/tsconfig.json`,
-`../Web.TypeScript.Library/tsconfig.json` and `../WebSharper.Library.Tests/tsconfig.json`, which
+`../Web.TypeScript.Library/tsconfig.json`, `../WebSharper.SPA.Tests/tsconfig.json` and `../WebSharper.Library.Tests/tsconfig.json`, which
 extend the first one: ES2022, bundler module resolution, no `skipLibCheck`. Editors use them for the generated files
 too, and `npx tsc -p <tsconfig.json>` from the repository root gives the same errors.
 
@@ -31,6 +33,7 @@ dotnet build tests/Web.TypeScript -c Release
 dotnet build tests/Web.TypeScript.Declarations -c Release
 dotnet build tests/Web.TypeScript.Library -c Release
 dotnet build tests/WebSharper.Library.Tests -c Release
+dotnet build tests/WebSharper.SPA.Tests -c Release
 cd tests/Web.TypeScript
 node check.mjs            # the number of errors per file
 node check.mjs --list     # also print every error

@@ -27,6 +27,9 @@ type Assembly =
     /// Loads embedded non-script resources.
     member GetContents : unit -> seq<EmbeddedFile>
 
+    /// The declaration files (.d.ts) of bindings, those that do not belong to a generated module.
+    member GetBindingDeclarations : unit -> seq<EmbeddedFile>
+
     /// Loads embedded script resources with a WebResource attribute.
     member GetResScripts : unit -> seq<EmbeddedFile>
 

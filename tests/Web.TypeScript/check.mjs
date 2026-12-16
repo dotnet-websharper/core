@@ -27,12 +27,13 @@
 //   consumer  ../Web.TypeScript.Declarations/consumer/tsconfig.json: TypeScript using those declarations, `strict`
 //   library   ../Web.TypeScript.Library/tsconfig.json: the .ts output of a javascriptExport library (build/), with
 //             TypeScript using it through index.ts
+//   bundle    ../WebSharper.SPA.Tests/tsconfig.json: the .ts output of a bundle (SPA) project (build/)
 //   librarydts ../WebSharper.Library.Tests/tsconfig.json: the .d.ts output of a javascriptExport library, `strict`
 //
 //   node check.mjs            print the number of errors per file, fail when there are any
 //   node check.mjs --list     also print every error
 //
-// Build Web.TypeScript, Web.TypeScript.Declarations, Web.TypeScript.Library and WebSharper.Library.Tests first (Release, part of WebSharper.sln), and run
+// Build Web.TypeScript, Web.TypeScript.Declarations, Web.TypeScript.Library, WebSharper.SPA.Tests and WebSharper.Library.Tests first (Release, part of WebSharper.sln), and run
 // `npm install` in the repository root for `typescript`. See README.md.
 
 import { existsSync } from "node:fs";
@@ -51,6 +52,7 @@ const corpora = {
   // errors in the imported declarations are counted by dts, here only the consumer code counts
   consumer: { config: join(decls, "consumer", "tsconfig.json"), root: join(decls, "consumer"), ownOnly: true },
   library: { config: join(here, "..", "Web.TypeScript.Library", "tsconfig.json"), root: join(here, "..", "Web.TypeScript.Library", "build") },
+  bundle: { config: join(here, "..", "WebSharper.SPA.Tests", "tsconfig.json"), root: join(here, "..", "WebSharper.SPA.Tests", "build") },
   librarydts: { config: join(here, "..", "WebSharper.Library.Tests", "tsconfig.json"), root: join(here, "..", "WebSharper.Library.Tests", "build") },
 };
 

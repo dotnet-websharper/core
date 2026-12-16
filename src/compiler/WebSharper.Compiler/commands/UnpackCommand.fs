@@ -173,16 +173,10 @@ module UnpackCommand =
                 | Some ca when ca = p -> true
                 | _ -> false
             let writeTypeScript () =
-                let tsScripts = a.GetScripts(O.TypeScript) |> Array.ofSeq
-                for r in tsScripts do
+                for r in a.GetScripts(O.TypeScript) do
                     writeText script r.FileName r.Content false
-                // declaration files of bindings; the generated modules have their types in the .ts next to them,
-                // which TypeScript resolves before a .d.ts
-                let tsNames = tsScripts |> Seq.map (fun r -> r.FileName) |> System.Collections.Generic.HashSet
-                for r in a.GetScripts(O.TypeScriptDeclaration) do
-                    let n = r.FileName
-                    if not (tsNames.Contains(n.Substring(0, n.Length - ".d.ts".Length) + ".ts")) then
-                        writeText script n r.Content false
+                for r in a.GetBindingDeclarations() do
+                    writeText script r.FileName r.Content false
             if cmd.WebResourcesOnly && not isCurrentAsm then
                 for r in a.GetResScripts() do
                     writeText script r.FileName r.Content false

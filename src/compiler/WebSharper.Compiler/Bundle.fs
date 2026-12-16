@@ -62,6 +62,8 @@ module Bundling =
             JsMap: option<Content>
             MinJs: Content
             MinJsMap: option<Content>
+            /// The TypeScript of the bundle with its file extension (.tsx when it contains JSX).
+            Ts: option<Lazy<string * string>>
             Imports: Lazy<list<string * list<string>>>
             Sources: Lazy<list<string * string>>
         }
@@ -140,7 +142,7 @@ module Bundling =
 
         let nodes = o.GetAllDeps graph
 
-        let pkg =   
+        let package output =   
             let meta = 
                 o.RefMetas |> Seq.map refreshAllIds
                 |> Seq.append (Seq.singleton o.CurrentMeta)
@@ -150,9 +152,10 @@ module Bundling =
                     if dce <> Some false then trimMetadata meta nodes 
                     else meta
                 let asmName = Path.GetFileNameWithoutExtension o.Config.AssemblyFile
-                JavaScriptPackager.bundleAssembly O.JavaScript current current asmName o.EntryPoint o.EntryPointStyle
+                JavaScriptPackager.bundleAssembly output current current asmName o.EntryPoint o.EntryPointStyle
             with e -> 
                 CommandTools.argError ("Error during bundling: " + e.Message + " at " + e.StackTrace)
+        let pkg = package O.JavaScript
         let resources = graph.GetResourcesOf nodes
 
         let noHtmlWriter = new HtmlTextWriter(TextWriter.Null)
@@ -190,7 +193,7 @@ module Bundling =
                         ScriptBaseUrl = o.Config.ScriptBaseUrl
                         GetSetting = fun _ -> None
                         GetWebResourceRendering = fun ty name ->
-                            if name.ToLower().EndsWith ".js" && (mode = BundleMode.JavaScript || mode = BundleMode.MinifiedJavaScript) then
+                            if name.ToLower().EndsWith ".js" && (mode = BundleMode.JavaScript || mode = BundleMode.MinifiedJavaScript || mode = BundleMode.TypeScript) then
                                 let a = ty.Assembly.GetName().Name
                                 let i = a, name 
                                 if not (jsImports.Contains(i)) && i <> ("WebSharper.Core.JavaScript", "Runtime.js") then
@@ -267,6 +270,17 @@ module Bundling =
                 //Res.HtmlTextWriter.WriteStartCode(writer, o.Config.ScriptBaseUrl, false, o.IsExtraBundle)
             | _ -> ()
 
+        let typeScript =
+            lazy
+            render BundleMode.TypeScript (new StringWriter()) // collects the scripts to load
+            let pref = WebSharper.Core.JavaScript.Readable
+            let program, jsx =
+                package O.TypeScript
+                |> JavaScriptPackager.addLoadedModules (List.ofSeq toLoad) (defaultArg o.Config.ScriptBaseUrl "") o.IsExtraBundle
+                |> JavaScriptPackager.transformProgramWithJSX O.TypeScript pref
+            let ts, _, isJSX = JavaScriptPackager.programToString pref (fun () -> WebSharper.Core.JavaScript.Writer.CodeWriter()) program jsx
+            ts, (if isJSX then ".tsx" else ".ts")
+
         let content mode =
             let t =
                 lazy
@@ -329,6 +343,7 @@ module Bundling =
             JsMap = mapping
             MinJs = minifiedJavaScript
             MinJsMap = minifiedMapping
+            Ts = if o.Config.TypeScriptOutput && not o.IsExtraBundle then Some typeScript else None
             Imports = imports
             Sources = sources
         }
@@ -405,6 +420,11 @@ module Bundling =
             Option.iter (write ".head.js") bundle.HeadJs
             writeMapped ".js" bundle.Js bundle.JsMap
             writeMapped ".min.js" bundle.MinJs bundle.MinJsMap
+            // the types of the bundle, next to the .js that runs
+            bundle.Ts |> Option.iter (fun ts ->
+                let code, ext = ts.Value
+                write ext (Content.Create (lazy code))
+            )
             for (f, s) in bundle.Sources.Value do
                 let loc = Path.Combine(outputDir, "Source", f)
                 System.IO.Directory.CreateDirectory(Path.GetDirectoryName(loc)) |> ignore 
@@ -473,7 +493,13 @@ module Bundling =
                 |> Seq.append (
                     refAssemblies
                     |> Seq.collect (fun asm ->
-                        let res = Seq.append (asm.GetResScripts()) (asm.GetContents()) |> List.ofSeq
+                        let res = 
+                            [
+                                yield! asm.GetResScripts()
+                                yield! asm.GetContents()
+                                if config.TypeScriptOutput then
+                                    yield! asm.GetBindingDeclarations()
+                            ]
                         if List.isEmpty res then
                             []
                         else

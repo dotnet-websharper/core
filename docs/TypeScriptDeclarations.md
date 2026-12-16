@@ -33,6 +33,8 @@ With the [`ts`](CompilerSettings.md#ts) setting (or the `WebSharperTypeScriptOut
 
 The prebundles of a site (the [`preBundle`](CompilerSettings.md#prebundle) setting) are also written as `.ts` next to the `.js` prebundles, which the bundling step and the runtime use.
 
+A `bundle` or `bundleOnly` project also gets its code as a single `.ts` file next to the `.js` bundle, and the declaration files of the bindings it uses in the folders next to it. It is for type-checking the project; the `.js` bundle is the one to run or to pass to a bundler.
+
 The generated `.ts` compiles without errors with TypeScript's default settings, not yet with `strict`. As TypeScript also checks `.ts` files in `node_modules` (`skipLibCheck` only skips `.d.ts` files), an npm package for TypeScript users should ship the `.d.ts` declarations rather than the `.ts` modules.
 
 ## Type translations
