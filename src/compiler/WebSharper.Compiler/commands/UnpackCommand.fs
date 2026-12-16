@@ -172,24 +172,29 @@ module UnpackCommand =
                 match cmd.ScriptsFromCurrentAssembly with
                 | Some ca when ca = p -> true
                 | _ -> false
+            let writeTypeScript () =
+                let tsScripts = a.GetScripts(O.TypeScript) |> Array.ofSeq
+                for r in tsScripts do
+                    writeText script r.FileName r.Content false
+                // declaration files of bindings; the generated modules have their types in the .ts next to them,
+                // which TypeScript resolves before a .d.ts
+                let tsNames = tsScripts |> Seq.map (fun r -> r.FileName) |> System.Collections.Generic.HashSet
+                for r in a.GetScripts(O.TypeScriptDeclaration) do
+                    let n = r.FileName
+                    if not (tsNames.Contains(n.Substring(0, n.Length - ".d.ts".Length) + ".ts")) then
+                        writeText script n r.Content false
             if cmd.WebResourcesOnly && not isCurrentAsm then
                 for r in a.GetResScripts() do
                     writeText script r.FileName r.Content false
+                // the .ts prebundles import types from the modules and the declarations of bindings
+                if cmd.UnpackTypeScript then
+                    writeTypeScript ()
             else
                 // the JavaScript is always written, so that the project runs without compiling the TypeScript
                 for r in a.GetScripts(O.JavaScript) do
                     writeText script r.FileName r.Content true
                 if cmd.UnpackTypeScript then
-                    let tsScripts = a.GetScripts(O.TypeScript) |> Array.ofSeq
-                    for r in tsScripts do
-                        writeText script r.FileName r.Content false
-                    // declaration files of bindings; the generated modules have their types in the .ts next to them,
-                    // which TypeScript resolves before a .d.ts
-                    let tsNames = tsScripts |> Seq.map (fun r -> r.FileName) |> System.Collections.Generic.HashSet
-                    for r in a.GetScripts(O.TypeScriptDeclaration) do
-                        let n = r.FileName
-                        if not (tsNames.Contains(n.Substring(0, n.Length - ".d.ts".Length) + ".ts")) then
-                            writeText script n r.Content false
+                    writeTypeScript ()
                 elif cmd.UnpackTypeScriptDeclaration then
                     for r in a.GetScripts(O.TypeScriptDeclaration) do
                         writeText script r.FileName r.Content false
