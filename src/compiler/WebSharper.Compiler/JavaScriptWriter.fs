@@ -491,6 +491,10 @@ let rec transformExpr (env: Environment) (expr: Expression) : J.Expression =
         | UInt16Array v -> J.NewArray [ for b in v -> Some (J.Constant (J.Number (string b))) ]
         | JSNumber s -> J.Number s |> J.Constant
         | Decimal _ -> failwith "Cannot write Decimal directly to JavaScript output"
+    | Application (ItemGet (IgnoreSourcePos.NewArray (_ :: _) as arr, Value (String "concat"), _), [ rest ], _) when env.Output = O.TypeScript ->
+        // the arguments before those of a ParamArray can have other types than the rest
+        let arr = J.Cast(transformType env TSType.Any, trE arr)
+        J.Application (J.Binary(arr, J.BinaryOperator.``.``, J.Constant (J.String "concat")), [], [ trE rest ])
     | Application (e, ps, i) -> J.Application (trE e, transformGenerics env i.Params, ps |> List.map trE)
     | VarSet (id, e) -> J.Binary(J.Var (trI id), J.BinaryOperator.``=``, trE e)   
     | ExprSourcePos (pos, e) -> 

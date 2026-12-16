@@ -175,6 +175,8 @@ module UntypedBinding =
         box.Value <- library.Box().Value
         library
 
+    let log (l: Library) (xs: int[]) = l.Log("a", 1, xs)
+
     let listen (l: Library) (f: Library.IListener -> unit) =
         f l.Options.Listener
         l.Target

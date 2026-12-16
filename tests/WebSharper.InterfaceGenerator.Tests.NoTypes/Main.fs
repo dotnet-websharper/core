@@ -55,6 +55,7 @@ module Definition =
         |+> Instance [
             "options" =? Options
             "box" => T<unit> ^-> Box.[T<int>]
+            "log" => T<string> * T<int> *+ T<int> ^-> T<unit>
             "target" =? T<JavaScript.Dom.EventTarget>
         ]
 
