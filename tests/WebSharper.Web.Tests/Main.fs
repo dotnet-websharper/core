@@ -34,4 +34,5 @@ let RunTests jsonBaseUri includeRemoting =
             Remoting.Tests
             ClientSideJson.SiteletRoundTripTests jsonBaseUri
             CacheBusting.Tests
+            WebControls.Tests
     |]
