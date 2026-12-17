@@ -89,6 +89,18 @@ namespace WebSharper.CSharp.Tests
             IsTrue(Counter < 5);
         }
 
+        [Test("Local async function with a default parameter")]
+        public async Task LocalAsyncDefault()
+        {
+            async Task<int> Add(int a, int b = 2)
+            {
+                await Task.Delay(0);
+                return a + b;
+            }
+            Equal(await Add(1), 3);
+            Equal(await Add(1, 5), 6);
+        }
+
         [Test("Local async function")]
         public async Task LocalAsync()
         {
