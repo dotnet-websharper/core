@@ -839,6 +839,24 @@
   "static.local.function": {
     "status": "pass"
   },
+  "local.function.default.params": {
+    "status": "pass"
+  },
+  "local.function.default.params.named": {
+    "status": "pass"
+  },
+  "local.function.default.params.null": {
+    "status": "pass"
+  },
+  "local.function.default.params.struct": {
+    "status": "pass"
+  },
+  "local.function.default.params.recursive": {
+    "status": "pass"
+  },
+  "local.function.params.array": {
+    "status": "pass"
+  },
   "optional.named.args": {
     "status": "pass"
   },

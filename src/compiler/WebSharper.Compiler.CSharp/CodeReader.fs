@@ -1892,9 +1892,16 @@ type RoslynTransformer(env: Environment) =
             | Some b -> Return b
             | _ -> body.Value
         let b = this.WithTupleParameterCopies(symbol.Parameters, b)
+        // an omitted argument is undefined: set the default value of the parameter
+        let defaults =
+            parameterList |> List.choose (fun p ->
+                p.DefaultValue |> Option.map (fun v ->
+                    VarSetStatement(p.ParameterId, Conditional(Var p.ParameterId ^=== Undefined, v, Var p.ParameterId))
+                )
+            )
+        let b = if List.isEmpty defaults then b else CombineStatements (defaults @ [ b ])
         let b = this.FunctionBody(symbol, b)
  
-        // TODO : optional?
         // TODO : generics?
         funcFromLambda(id, None, true, parameterList |> List.map (fun p -> p.ParameterId), b, [])
         |> withStatementSourcePos x.Node
