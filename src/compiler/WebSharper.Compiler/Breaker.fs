@@ -347,7 +347,12 @@ let rec removeLetsWith (closureMutated: HashSet<Id>) expr =
                 match b with
                 | I.Function _ -> notMutatedOrCapturedExceptAppl a c
                 | _ -> notMutatedOrCaptured a c
-            if isStronglyPureExpr b && notMutated a c && (isTrivialValue b || notmut()) then 
+            // a function value is called in place of its variable
+            let canMove() =
+                match b with
+                | I.Function _ -> true
+                | _ -> not (usedInLoop a c)
+            if isStronglyPureExpr b && notMutated a c && (isTrivialValue b || (notmut() && canMove())) then 
                 SubstituteVar(a, b).TransformExpression(c)
             else
                 let accVars = HashSet [a]
@@ -358,8 +363,9 @@ let rec removeLetsWith (closureMutated: HashSet<Id>) expr =
                         collectVars ((a, b) :: acc) c
                     | _ -> List.rev acc, expr
                 let varsAndVals, innerExpr = collectVars [a, b] c 
-                if varEvalOrder (varsAndVals |> List.map fst) innerExpr then
-                    SubstituteVars(varsAndVals |> dict).TransformExpression(innerExpr)
+                let vals = dict varsAndVals
+                if varEvalOrder (fun v -> not (isPureExpr vals[v])) (varsAndVals |> List.map fst) innerExpr then
+                    SubstituteVars(vals).TransformExpression(innerExpr)
                 else 
                     expr
         | _ -> 
@@ -839,7 +845,7 @@ let rec breakExpr expr : Broken<BreakResult> =
                         match aUses with
                         | 0 -> Some c
                         | 1 -> 
-                            if notMutated a c && (isTrivialValue brB.Body || notMutatedOrCaptured a c) then
+                            if notMutated a c && (isTrivialValue brB.Body || (notMutatedOrCaptured a c && not (usedInLoop a c))) then
                                 Some (SubstituteVar(a, brB.Body).TransformExpression(c))
                             else None
                         | _ -> None
@@ -853,7 +859,7 @@ let rec breakExpr expr : Broken<BreakResult> =
                     let brC = br c 
                     if hasNoStatements brC then
                         let brC = toBrExpr brC
-                        if funcVariablesDoNotUse a brC && varEvalOrder [a] brC.Body then 
+                        if funcVariablesDoNotUse a brC && varEvalOrder (fun _ -> not (isPureExpr brB.Body)) [a] brC.Body then 
                             {
                                 Body = ResultExpr(SubstituteVar(a, brB.Body).TransformExpression(brC.Body))
                                 Statements = []

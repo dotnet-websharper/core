@@ -909,7 +909,8 @@ module Macro =
                 if isIdentLambda x then
                     arg
                 else
-                    Appl(x, [arg], Pure, Some 1)
+                    // reads the fields and items of arg, which may be assigned later
+                    Appl(x, [arg], NoSideEffect, Some 1)
             )
 
         let decodeLambda name param t =

@@ -343,7 +343,7 @@ let Sleep (ms: Milliseconds) : C<unit> =
                 fork (fun () -> cancel c)
             )
 
-[<JavaScript; Pure>]
+[<JavaScript>]
 let Parallel (cs: seq<C<'T>>) : C<'T[]> =
     let cs = Array.ofSeq cs
     if cs.Length = 0 then Return [||] else
@@ -367,7 +367,7 @@ let Parallel (cs: seq<C<'T>>) : C<'T[]> =
         for i = 0 to n - 1 do
             fork (fun () -> cs.[i] { k = accept i; ct = c.ct })            
 
-[<JavaScript; Pure>]
+[<JavaScript>]
 let ParallelWithMaxDegree (cs: seq<C<'T>>) (d: int) : C<'T[]> =
     if d <= 0 then
        invalidArg "maxDegreeOfParallelism" ("maxDegreeOfParallelism must be positive, was " + string d)
@@ -401,7 +401,7 @@ let ParallelWithMaxDegree (cs: seq<C<'T>>) (d: int) : C<'T[]> =
         for i = 0 to (min d n) - 1 do 
             start i
 
-[<JavaScript; Pure>]
+[<JavaScript>]
 let Sequential (cs: seq<C<'T>>) : C<'T[]> =
     let cs = Array.ofSeq cs
     if cs.Length = 0 then Return [||] else

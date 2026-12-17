@@ -1186,5 +1186,137 @@
   },
   "equalitycomparer.default": {
     "status": "pass"
+  },
+  "order.field": {
+    "status": "pass"
+  },
+  "order.property": {
+    "status": "pass"
+  },
+  "order.auto.property": {
+    "status": "pass"
+  },
+  "order.method": {
+    "status": "pass"
+  },
+  "order.property.in.method": {
+    "status": "pass"
+  },
+  "order.call.before.field": {
+    "status": "pass"
+  },
+  "order.call.before.field.in.method": {
+    "status": "pass"
+  },
+  "order.call.before.property": {
+    "status": "pass"
+  },
+  "order.call.before.field.tuple": {
+    "status": "pass"
+  },
+  "order.call.before.field.operator": {
+    "status": "pass"
+  },
+  "order.static.field": {
+    "status": "pass"
+  },
+  "order.static.method": {
+    "status": "pass"
+  },
+  "order.static.property": {
+    "status": "pass"
+  },
+  "order.call.before.static.read": {
+    "status": "pass"
+  },
+  "order.array.item": {
+    "status": "pass"
+  },
+  "order.array.swap": {
+    "status": "pass"
+  },
+  "order.call.before.array.item": {
+    "status": "pass"
+  },
+  "order.array.to.array": {
+    "status": "pass"
+  },
+  "order.array.range": {
+    "status": "pass"
+  },
+  "order.list.count": {
+    "status": "pass"
+  },
+  "order.list.item": {
+    "status": "pass"
+  },
+  "order.list.add.before.count": {
+    "status": "pass"
+  },
+  "order.list.to.array": {
+    "status": "pass"
+  },
+  "order.dictionary": {
+    "status": "pass"
+  },
+  "order.queue": {
+    "status": "pass"
+  },
+  "order.hashset": {
+    "status": "pass"
+  },
+  "order.stringbuilder": {
+    "status": "pass"
+  },
+  "order.loop.array": {
+    "status": "pass"
+  },
+  "order.loop.array.method": {
+    "status": "pass"
+  },
+  "order.loop.array.while": {
+    "status": "pass"
+  },
+  "order.loop.array.foreach": {
+    "status": "pass"
+  },
+  "order.loop.object": {
+    "status": "pass"
+  },
+  "order.loop.reads.once": {
+    "status": "pass"
+  },
+  "order.lambda.captures.value": {
+    "status": "pass"
+  },
+  "order.inline.argument": {
+    "status": "pass"
+  },
+  "order.static.auto.property": {
+    "status": "pass"
+  },
+  "order.same.expression": {
+    "status": "pass"
+  },
+  "order.deconstruct": {
+    "status": "pass"
+  },
+  "order.pattern.list": {
+    "status": "pass"
+  },
+  "order.pattern.property": {
+    "status": "pass"
+  },
+  "order.switch.expression": {
+    "status": "pass"
+  },
+  "order.list.foreach.count": {
+    "status": "pass"
+  },
+  "order.string.join": {
+    "status": "pass"
+  },
+  "order.linq.to.list": {
+    "status": "pass"
   }
 }
