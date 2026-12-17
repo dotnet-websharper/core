@@ -857,6 +857,36 @@
   "local.function.params.array": {
     "status": "pass"
   },
+  "local.function.iterator": {
+    "status": "pass"
+  },
+  "local.function.iterator.foreach": {
+    "status": "pass"
+  },
+  "local.function.iterator.lazy": {
+    "status": "pass"
+  },
+  "local.function.iterator.yield.break": {
+    "status": "pass"
+  },
+  "local.function.iterator.recursive": {
+    "status": "pass"
+  },
+  "local.function.iterator.goto": {
+    "status": "pass"
+  },
+  "local.function.iterator.capture": {
+    "status": "pass"
+  },
+  "local.function.iterator.nested": {
+    "status": "pass"
+  },
+  "local.function.iterator.in.iterator": {
+    "status": "pass"
+  },
+  "local.function.iterator.this": {
+    "status": "pass"
+  },
   "optional.named.args": {
     "status": "pass"
   },

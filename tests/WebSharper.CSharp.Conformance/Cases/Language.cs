@@ -62,6 +62,8 @@ namespace Conformance
         static IEnumerable<int> Fib() { int a = 0, b = 1; while (true) { yield return a; (a, b) = (b, a + b); } }
         static IEnumerable<string> WithFinally(List<string> log) { try { yield return "a"; yield return "b"; } finally { log.Add("finally"); } }
         static IEnumerable<int> YieldBreak(int n) { for (int i = 0; ; i++) { if (i >= n) yield break; yield return i; } }
+        static IEnumerable<int> WithLocalIterator() { IEnumerable<int> G(int n) { yield return n; if (n > 1) yield break; yield return n + 1; } yield return 0; foreach (var x in G(1)) yield return x; foreach (var x in G(5)) yield return x; }
+        class LocalIterator { int n; public LocalIterator(int n) { this.n = n; } public List<int> Items() { IEnumerable<int> F() { for (int i = 0; i < n; i++) yield return i * this.n; } return F().ToList(); } }
         // the argument is read twice, around a call that may assign the variable passed in
         [Inline] static string ReadAround(int x, Action f) { var before = x; f(); return $"{before},{x}"; }
         [Inline] static int ReadTwice(int x, Func<int> f) => x + f() + x;
@@ -85,6 +87,16 @@ namespace Conformance
             C("local.function.default.params.struct", () => { string F(MutPoint p = default, (int, int) t = default, string s = null) => $"{p.X},{t.Item2},{B(s == null)}"; return F(); }),
             C("local.function.default.params.recursive", () => { int Fact(int n, int acc = 1) => n <= 1 ? acc : Fact(n - 1, acc * n); return $"{Fact(5)}"; }),
             C("local.function.params.array", () => { int F(int a = 1, params int[] r) => a * 10 + r.Length; return $"{F()},{F(2)},{F(1, 2, 3)}"; }),
+            C("local.function.iterator", () => { IEnumerable<int> F(int from, int count = 3) { for (int i = 0; i < count; i++) yield return from + i; } var e = F(5); return J(e) + J(e) + J(F(1, 2)); }),
+            C("local.function.iterator.foreach", () => { static IEnumerable<int> Twice(IEnumerable<int> xs) { foreach (var x in xs) { yield return x; yield return x; } } return J(Twice(new[] { 1, 2 })) + J(Twice(new List<int> { 3 })); }),
+            C("local.function.iterator.lazy", () => { var log = new List<string>(); IEnumerable<int> F() { try { for (int i = 0; ; i++) { log.Add($"y{i}"); yield return i; } } finally { log.Add("finally"); } } var e = F(); log.Add("start"); foreach (var x in e) if (x == 1) break; return J(log); }),
+            C("local.function.iterator.yield.break", () => { IEnumerable<int> F(int n) { yield return 1; if (n == 0) yield break; yield return 2; } return J(F(0)) + J(F(1)); }),
+            C("local.function.iterator.recursive", () => { IEnumerable<int> F(int n) { if (n == 0) yield break; foreach (var x in F(n - 1)) yield return x; yield return n; } return J(F(4)); }),
+            C("local.function.iterator.goto", () => { IEnumerable<int> F() { int i = 0; again: yield return i; i++; if (i < 3) goto again; } return J(F()); }),
+            C("local.function.iterator.capture", () => { var fs = new List<Func<int>>(); IEnumerable<int> F() { for (int i = 0; i < 3; i++) { int j = i * 2; fs.Add(() => j); yield return j; } } var r = J(F()); return r + J(fs.Select(f => f())); }),
+            C("local.function.iterator.nested", () => { IEnumerable<int> F() { IEnumerable<int> G(int n) { yield return n; yield return n + 1; } foreach (var x in G(1)) yield return x; foreach (var x in G(5)) yield return x; } return J(F()); }),
+            C("local.function.iterator.in.iterator", () => J(WithLocalIterator())),
+            C("local.function.iterator.this", () => J(new LocalIterator(3).Items())),
             C("optional.named.args", () => Opt(1) + "|" + Opt(1, c: "z") + "|" + Names(last: "L")),
             C("params", () => $"{Sum()},{Sum(1, 2, 3)},{Sum(new[] { 4, 5 })}"),
             C("out.ref", () => { int b = 3; Out(out var a, ref b); return $"{a},{b}"; }),
