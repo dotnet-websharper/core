@@ -66,7 +66,7 @@ let GetMethodInline asmName (tAnnot: TypeAnnotation) (mAnnot: MemberAnnotation) 
                     | _ ->
                         Hole (i+1)
                 ) mdef.Value.Parameters
-            Appl(ItemGet(Hole 0, item, NoSideEffect), args, NonPure, None)
+            Appl(ItemGet(Hole 0, item, Pure), args, NonPure, None)
     else
         let useAddress f =
             match mAnnot.Import with

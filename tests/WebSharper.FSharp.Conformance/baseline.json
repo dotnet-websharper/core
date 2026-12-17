@@ -1578,9 +1578,7 @@
     "status": "pass"
   },
   "class.static.let": {
-    "status": "mismatch",
-    "net": "1",
-    "js": "0"
+    "status": "pass"
   },
   "inheritance": {
     "status": "pass"
@@ -1676,6 +1674,288 @@
     "status": "pass"
   },
   "action.delegate": {
+    "status": "pass"
+  },
+  "order.ref": {
+    "status": "pass"
+  },
+  "order.ref.module.value": {
+    "status": "pass"
+  },
+  "order.ref.tuple": {
+    "status": "pass"
+  },
+  "order.ref.before.call": {
+    "status": "pass"
+  },
+  "order.ref.in.condition": {
+    "status": "pass"
+  },
+  "order.ref.captured": {
+    "status": "pass"
+  },
+  "order.ref.closure.reads.now": {
+    "status": "pass"
+  },
+  "order.ref.match": {
+    "status": "pass"
+  },
+  "order.ref.lazy": {
+    "status": "pass"
+  },
+  "order.mutable.local": {
+    "status": "pass"
+  },
+  "order.module.mutable": {
+    "status": "pass"
+  },
+  "order.module.mutable.read": {
+    "status": "pass"
+  },
+  "order.module.function.read": {
+    "status": "pass"
+  },
+  "order.call.before.module.read": {
+    "status": "pass"
+  },
+  "order.call.before.function.read": {
+    "status": "pass"
+  },
+  "order.record.field": {
+    "status": "pass"
+  },
+  "order.record.field.parameter": {
+    "status": "pass"
+  },
+  "order.call.before.record.read": {
+    "status": "pass"
+  },
+  "order.call.before.record.read.tuple": {
+    "status": "pass"
+  },
+  "order.call.before.record.read.operator": {
+    "status": "pass"
+  },
+  "order.two.calls.around.read": {
+    "status": "pass"
+  },
+  "order.inline.argument": {
+    "status": "pass"
+  },
+  "order.inline.js.argument": {
+    "status": "pass"
+  },
+  "order.array.item": {
+    "status": "pass"
+  },
+  "order.array.swap": {
+    "status": "pass"
+  },
+  "order.array.item.before.call": {
+    "status": "pass"
+  },
+  "order.call.before.array.item": {
+    "status": "pass"
+  },
+  "order.array.sub": {
+    "status": "pass"
+  },
+  "order.array2d": {
+    "status": "pass"
+  },
+  "order.array.copy": {
+    "status": "pass"
+  },
+  "order.array.append": {
+    "status": "pass"
+  },
+  "order.array.concat": {
+    "status": "pass"
+  },
+  "order.array.rev": {
+    "status": "pass"
+  },
+  "order.array.module.sub": {
+    "status": "pass"
+  },
+  "order.array.sum.head": {
+    "status": "pass"
+  },
+  "order.list.of.array": {
+    "status": "pass"
+  },
+  "order.class.members": {
+    "status": "pass"
+  },
+  "order.class.property": {
+    "status": "pass"
+  },
+  "order.class.method.argument": {
+    "status": "pass"
+  },
+  "order.call.before.member": {
+    "status": "pass"
+  },
+  "order.class.field.after.set": {
+    "status": "pass"
+  },
+  "order.auto.property": {
+    "status": "pass"
+  },
+  "order.derived.member": {
+    "status": "pass"
+  },
+  "order.static.member": {
+    "status": "pass"
+  },
+  "order.interface.member": {
+    "status": "pass"
+  },
+  "order.resizearray.count": {
+    "status": "pass"
+  },
+  "order.resizearray": {
+    "status": "pass"
+  },
+  "order.resizearray.add.before.count": {
+    "status": "pass"
+  },
+  "order.resizearray.contains": {
+    "status": "pass"
+  },
+  "order.resizearray.toarray": {
+    "status": "pass"
+  },
+  "order.dictionary": {
+    "status": "pass"
+  },
+  "order.queue": {
+    "status": "pass"
+  },
+  "order.queue.peek": {
+    "status": "pass"
+  },
+  "order.hashset": {
+    "status": "pass"
+  },
+  "order.stack": {
+    "status": "pass"
+  },
+  "order.linkedlist": {
+    "status": "pass"
+  },
+  "order.stringbuilder": {
+    "status": "pass"
+  },
+  "order.loop.reads.once": {
+    "status": "pass"
+  },
+  "order.loop.array": {
+    "status": "pass"
+  },
+  "order.loop.array.inline": {
+    "status": "pass"
+  },
+  "order.loop.array.function": {
+    "status": "pass"
+  },
+  "order.loop.array.foreach": {
+    "status": "pass"
+  },
+  "order.loop.array.while": {
+    "status": "pass"
+  },
+  "order.loop.array.condition": {
+    "status": "pass"
+  },
+  "order.loop.record": {
+    "status": "pass"
+  },
+  "order.loop.record.function": {
+    "status": "pass"
+  },
+  "order.loop.ref": {
+    "status": "pass"
+  },
+  "order.loop.iterated.array": {
+    "status": "pass"
+  },
+  "order.list.expression": {
+    "status": "pass"
+  },
+  "order.array.expression": {
+    "status": "pass"
+  },
+  "order.seq.expression": {
+    "status": "pass"
+  },
+  "order.record.optional.field": {
+    "status": "pass"
+  },
+  "order.tostring": {
+    "status": "pass"
+  },
+  "order.sprintf": {
+    "status": "pass"
+  },
+  "order.equality": {
+    "status": "pass"
+  },
+  "order.array.equality": {
+    "status": "pass"
+  },
+  "order.array.isempty": {
+    "status": "pass"
+  },
+  "order.array.map": {
+    "status": "pass"
+  },
+  "order.array.clone": {
+    "status": "pass"
+  },
+  "order.array.collect": {
+    "status": "pass"
+  },
+  "order.string.concat": {
+    "status": "pass"
+  },
+  "order.string.of.chars": {
+    "status": "pass"
+  },
+  "order.enumerator": {
+    "status": "pass"
+  },
+  "order.lazy.created": {
+    "status": "pass"
+  },
+  "order.dictionary.keys": {
+    "status": "pass"
+  },
+  "order.local.function": {
+    "status": "pass"
+  },
+  "order.higher.order": {
+    "status": "pass"
+  },
+  "order.pipe": {
+    "status": "pass"
+  },
+  "order.nested.lets": {
+    "status": "pass"
+  },
+  "order.loop.computed.once": {
+    "status": "pass"
+  },
+  "order.loop.nested": {
+    "status": "pass"
+  },
+  "order.rec.loop": {
+    "status": "pass"
+  },
+  "order.sortedset": {
+    "status": "pass"
+  },
+  "order.sorteddictionary": {
     "status": "pass"
   },
   "datetime.parts": {

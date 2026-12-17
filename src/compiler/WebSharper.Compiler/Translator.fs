@@ -811,7 +811,7 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
                     gen |> this.CheckResult, cm
             let opts =
                 { info.Optimizations with
-                    IsPure = info.NotVirtual && (info.Optimizations.IsPure || (Option.isNone cls.StaticConstructor && isPureFunction res))
+                    IsPure = info.NotVirtual && (info.Optimizations.IsPure || (Option.isNone cls.StaticConstructor && isStronglyPureFunction res))
                 } 
             comp.AddCompiledMethod(typ, meth, modifyDelayedInlineInfo cm, opts, res)
 #if DEBUG
@@ -868,7 +868,7 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
                     gen |> this.CheckResult, cm
             let opts =
                 { info.Optimizations with
-                    IsPure = info.Optimizations.IsPure || (Option.isNone cls.StaticConstructor && isPureFunction res)
+                    IsPure = info.Optimizations.IsPure || (Option.isNone cls.StaticConstructor && isStronglyPureFunction res)
                 }
             comp.AddCompiledConstructor(typ, ctor, modifyDelayedInlineInfo cm, opts, res)
         with e ->
@@ -1204,7 +1204,11 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
         | M.Static (name, _, kind) ->
             match kind with
             | MemberKind.Getter ->
-                this.Static(typ, name)
+                // the optimizer takes a `GlobalAccess` for a constant
+                if opts.IsPure then
+                    this.Static(typ, name)
+                else
+                    this.Static(typ) |> getItemNP name
             | MemberKind.Setter ->
                 this.StaticSet(typ, name, trArgs()[0])
             | MemberKind.Simple ->
@@ -2137,12 +2141,13 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
             | M.InstanceField fname ->
                 this.TransformExpression expr.Value |> getItemRO fname ro
             | M.StaticField fname ->
-                CombineExpressions [
-                    //this.TransformCctor typ.Entity
+                // the optimizer takes a `GlobalAccess` for a constant
+                if ro then
                     this.Static(typ, fname)
-                ]
+                else
+                    this.Static(typ) |> getItemRO fname false
             | M.OptionalField fname -> 
-                JSRuntime.GetOptionalOfType ftyp (this.TransformExpression expr.Value |> getItem fname)
+                JSRuntime.GetOptionalOfType ftyp (this.TransformExpression expr.Value |> getItemRO fname ro)
             | M.IndexedField i ->
                 this.TransformExpression expr.Value |> getIndexRO i ro
             | M.VarField v ->
@@ -2161,7 +2166,7 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
                 | Some f ->
                     let name = f.JSName
                     if f.Optional then
-                        JSRuntime.GetOptionalOfType f.RecordFieldType (this.TransformExpression expr.Value |> getItem name)
+                        JSRuntime.GetOptionalOfType f.RecordFieldType (this.TransformExpression expr.Value |> getItemRO name (not f.IsMutable))
                     else
                         this.TransformExpression expr.Value |> getItemRO name (not f.IsMutable)
                 | _ -> this.Error(sprintf "Could not find field of F# record type: %s.%s" typ.Entity.Value.FullName field)

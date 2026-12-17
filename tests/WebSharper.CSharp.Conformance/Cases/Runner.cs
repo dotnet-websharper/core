@@ -64,6 +64,7 @@ namespace Conformance
             all.AddRange(LinqCases.Cases());
             all.AddRange(Language.Cases());
             all.AddRange(Types.Cases());
+            all.AddRange(Ordering.Cases());
             var res = new List<string>();
             foreach (var (name, f) in all)
             {

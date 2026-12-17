@@ -43,6 +43,7 @@ type private StartupCode =
         RecDecls : ResizeArray<Statement>
         Statements : ResizeArray<Statement>
         Fields : Dictionary<string, Type>
+        MutableFields : HashSet<string>
         Quotations : ResizeArray<SourcePos * Method * string list * Expression * string list>
     }
 
@@ -772,6 +773,7 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                                         | Member.Method (_, mdef) -> mdef.Value.ReturnType
                                         | _ -> failwith "F# Module value or member should be represented as a static method"
                                     let name = Resolve.getRenamedInDict meth.CompiledName mtyp sc.Fields
+                                    if meth.IsMutable then sc.MutableFields.Add name |> ignore
                                     sc.Statements.Add (ExprStatement (ItemSet(JSThis, Value (String name), TailCalls.optimize None inlinesOfClass b)))
                                     Lambda([], Some mtyp, FieldGet(None, NonGeneric sc.TypeDefinition, name))
                             else
@@ -1763,6 +1765,7 @@ let transformAssemblyWith (logger: LoggerBase) (comp : Compilation) assemblyName
                 RecDecls = ResizeArray()
                 Statements = ResizeArray()
                 Fields = Dictionary()
+                MutableFields = HashSet()
                 Quotations = ResizeArray()
             }
 
@@ -1846,7 +1849,7 @@ let transformAssemblyWith (logger: LoggerBase) (comp : Compilation) assemblyName
                                     StrongName = None
                                     IsStatic = true
                                     IsOptional = false
-                                    IsReadonly = true
+                                    IsReadonly = not (sc.MutableFields.Contains f)
                                     FieldType = t
                                     Order = 0
                                 } 

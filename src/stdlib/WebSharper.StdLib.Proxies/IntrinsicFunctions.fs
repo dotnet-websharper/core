@@ -59,7 +59,9 @@ let checkRange (arr: 'T []) (start: int) (size: int) : unit =
     if (size < 0) || (start < 0) || (Array.length arr < start + size) then
         raise (new ArgumentOutOfRangeException("count", "Index was outside the bounds of the array."))
 
-[<Inline "$arr[$n]"; Pure>]
+// Functions reading the items of an array are not `Pure`: their calls must not move past an assignment.
+
+[<Inline "$arr[$n]">]
 let GetArrayInternal<'T> (arr: 'T[]) (n:int) = X<'T>
 
 [<Inline "void ($arr[$n] = $x)">]
@@ -74,7 +76,7 @@ let SetArray<'T> (arr: 'T[]) (n: int) (x: 'T) =
 [<Name "WebSharper.Strings.get">]
 let GetString (s: string) (ix: int) = X<char>
 
-[<Name "get"; Pure>]
+[<Name "get">]
 let GetArray<'T> (arr: 'T[]) (n: int) =
     checkBounds arr n
     GetArrayInternal arr n
@@ -82,7 +84,7 @@ let GetArray<'T> (arr: 'T[]) (n: int) =
 [<Inline "$x.slice($start,$start+$length)">]
 let private subArray (x: 'T) start length = X<'T>
 
-[<Name "sub"; Pure>]
+[<Name "sub">]
 let GetArraySub<'T> (arr: 'T[]) start length =
     checkRange arr start length
     subArray arr start length
@@ -92,10 +94,10 @@ let SetArraySub<'T> (arr: 'T[]) start len (src: 'T[]) =
     for i = 0 to len - 1 do
         arr.[start+i] <- src.[i]
 
-[<Inline "$arr[$n1][$n2]"; Pure>]
+[<Inline "$arr[$n1][$n2]">]
 let GetArray2DInternal (arr: 'T[,]) (n1:int) (n2:int) = X<'T>
 
-[<Name "get2D"; Pure >]
+[<Name "get2D">]
 let GetArray2D (arr: 'T[,]) (n1: int) (n2: int) =
     checkBounds2D arr n1 n2
     GetArray2DInternal arr n1 n2
@@ -115,7 +117,7 @@ let Array2DZeroCreate<'T> (n:int) (m:int) =
     arr?dims <- 2
     arr
 
-[<Name "sub2D"; Pure >]
+[<Name "sub2D">]
 let GetArray2DSub<'T> (src: 'T[,]) src1 src2 len1 len2 =
     let len1 = (if len1 < 0 then 0 else len1)
     let len2 = (if len2 < 0 then 0 else len2)
@@ -131,7 +133,8 @@ let SetArray2DSub<'T> (dst: 'T[,]) src1 src2 len1 len2 (src: 'T[,]) =
         for j = 0 to len2 - 1 do
             dst.[src1+i, src2+j] <- src.[i, j]
 
-[<Name "length"; Pure >]
+// not `Pure`: arrays can grow in JavaScript, and collections such as `SortedSet` use one that does
+[<Name "length">]
 let GetLength<'T> (arr: System.Array) =
     match arr?dims with
     | 2 -> GetArray2DLength1 (As arr) * GetArray2DLength2 (As arr)
