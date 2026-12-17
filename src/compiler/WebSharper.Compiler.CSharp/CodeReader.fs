@@ -1511,7 +1511,10 @@ type RoslynTransformer(env: Environment) =
     /// async bodies become native async functions or state machines,
     /// backward gotos are eliminated like in methods (forward ones become labeled breaks)
     member this.FunctionBody (symbol: IMethodSymbol, body: Statement) =
-        match Continuation.iteratorBody (sr.ReadType symbol.ReturnType) body with
+        let returnType = sr.ReadType symbol.ReturnType
+        match Continuation.iteratorBody returnType body with
+        // a local function has no signature in TypeScript output: say the type of the sequence
+        | Some (Return b) -> Return (Coerce(b, NonGenericType Definitions.Obj, returnType))
         | Some b -> b
         | None ->
         if symbol.IsAsync then this.AsyncBody(symbol, body) else
