@@ -738,6 +738,49 @@ let iteratorToGenerator (s: Statement) =
     let genFunc = FuncWithKind (FuncKind.Generator, Function ([], None, None, tr.TransformStatement s))
     Return (Appl (GlobalAccess (Address.Runtime "Iterate"), [ genFunc ], Pure, Some 1))
 
+type private HasYield() =
+    inherit StatementVisitor()
+    let mutable found = false
+
+    override this.VisitYield _ = found <- true
+
+    member this.Found = found
+
+    static member Check s =
+        let vis = HasYield()
+        vis.VisitStatement s
+        vis.Found
+
+/// Translates the body of a C# method or local function that has `yield` and returns
+/// `IEnumerable<T>` or `IAsyncEnumerable<T>`. Returns None for any other body.
+let iteratorBody (returnType: Type) (s: Statement) =
+    let isNamedType name =
+        match returnType with
+        | ConcreteType ct ->
+            let t = ct.Entity.Value
+            t.Assembly = "netstandard" && t.FullName.StartsWith name
+        | _ -> false
+    if not (HasYield.Check s) then None
+    elif isNamedType "System.Collections.Generic.IAsyncEnumerable" then
+        let b =
+            s |> addLastReturnIfNeeded (Value (Bool false))
+            |> AwaitTransformer().TransformStatement
+            |> BreakStatement
+            |> Scoping.fix
+            |> FreeNestedGotos().TransformStatement
+        Some (AsyncGeneratorTransformer(CollectLabels.Collect b).TransformMethodBody(b))
+    elif isNamedType "System.Collections.Generic.IEnumerable" then
+        let noForwardGotos = Scoping.forwardGotosToBreaks s
+        if not (HasJumps.Check noForwardGotos) then
+            Some (iteratorToGenerator noForwardGotos)
+        else
+            let b = 
+                s |> addLastReturnIfNeeded (Value (Bool false))
+                |> Scoping.fix
+                |> FreeNestedGotos().TransformStatement
+            Some (GeneratorTransformer(CollectLabels.Collect b).TransformMethodBody(b))
+    else None
+
 let eliminateGotos s =
     if HasGotos.Check s then 
         let g =

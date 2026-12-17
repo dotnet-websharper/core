@@ -267,6 +267,25 @@ namespace WebSharper.CSharp.Tests
             Equal(res.ToArray(), new[] { 1, 2 });
         }
 
+        [Test("Await Foreach on a local async iterator")]
+        public async Task AwaitForeachLocal()
+        {
+            async IAsyncEnumerable<int> Items(int from, int count = 2)
+            {
+                for (var i = 0; i < count; i++)
+                {
+                    await Task.Delay(0);
+                    yield return from + i;
+                }
+            }
+            var res = new List<int>();
+            await foreach (var a in Items(1))
+                res.Add(a);
+            await foreach (var a in Items(5, 3))
+                res.Add(a);
+            Equal(res.ToArray(), new[] { 1, 2, 5, 6, 7 });
+        }
+
         public async Task WebWorker()
         {
             if (Remoting.ShouldRun)

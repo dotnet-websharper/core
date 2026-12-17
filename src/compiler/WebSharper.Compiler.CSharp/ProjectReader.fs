@@ -212,19 +212,6 @@ let uncheckedHash =
         Generics = 1
     }
 
-type HasYieldVisitor() =
-    inherit StatementVisitor()
-    let mutable found = false
-
-    override this.VisitYield _ = found <- true
-
-    member this.Found = found
-
-let hasYield st =
-    let visitor = HasYieldVisitor()
-    visitor.VisitStatement st
-    visitor.Found
-
 let private isResourceType (sr: R.SymbolReader) (c: INamedTypeSymbol) =
     c.AllInterfaces |> Seq.exists (fun i ->
         sr.ReadNamedTypeDefinition i = Definitions.IResource
@@ -814,33 +801,10 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                                         m.Body
                                     ]    
                             let b2 =
-                                let isNamedType name =
-                                    match m.ReturnType with
-                                    | ConcreteType ct ->
-                                        let t = ct.Entity.Value
-                                        t.Assembly = "netstandard" && t.FullName.StartsWith name
-                                    | _ -> false
-                                let isSeq = isNamedType "System.Collections.Generic.IEnumerable"
-                                let isAsyncSeq = isNamedType "System.Collections.Generic.IAsyncEnumerable"
-                                if isAsyncSeq && hasYield b1 then
-                                    let b =
-                                        b1 |> Continuation.addLastReturnIfNeeded (Value (Bool false))
-                                        |> Continuation.AwaitTransformer().TransformStatement
-                                        |> BreakStatement
-                                        |> Scoping.fix
-                                        |> Continuation.FreeNestedGotos().TransformStatement
-                                    let labels = Continuation.CollectLabels.Collect b
-                                    Continuation.AsyncGeneratorTransformer(labels).TransformMethodBody(b)
-                                elif isSeq && hasYield b1 && not (Continuation.HasJumps.Check (Scoping.forwardGotosToBreaks b1)) then
-                                    Scoping.forwardGotosToBreaks b1 |> Continuation.iteratorToGenerator
-                                elif isSeq && hasYield b1 then
-                                    let b = 
-                                        b1 |> Continuation.addLastReturnIfNeeded (Value (Bool false))
-                                        |> Scoping.fix
-                                        |> Continuation.FreeNestedGotos().TransformStatement
-                                    let labels = Continuation.CollectLabels.Collect b
-                                    Continuation.GeneratorTransformer(labels).TransformMethodBody(b)
-                                elif m.IsAsync then
+                                match Continuation.iteratorBody m.ReturnType b1 with
+                                | Some b -> b
+                                | None ->
+                                if m.IsAsync then
                                     match Continuation.asyncToNative (sr.ReadAsyncReturnKind meth) (sr.AsyncResultMayBeThenable meth) b1 with
                                     | Some b -> b
                                     | None ->
