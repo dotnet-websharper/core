@@ -611,7 +611,9 @@ type Environment =
             this.Labels.Add(symbol, id)
             id
 
-    member this.GetLocalFunctionId(symbol) =
+    member this.GetLocalFunctionId(symbol: IMethodSymbol) =
+        // a call to a generic local function refers to the constructed function
+        let symbol = symbol.OriginalDefinition
         match this.LocalFunctions.TryGetValue(symbol) with
         | true, id -> id
         | _ ->
@@ -1512,7 +1514,13 @@ type RoslynTransformer(env: Environment) =
     /// backward gotos are eliminated like in methods (forward ones become labeled breaks)
     member this.FunctionBody (symbol: IMethodSymbol, body: Statement) =
         let returnType = sr.ReadType symbol.ReturnType
-        match Continuation.iteratorBody returnType body with
+        let parameters =
+            symbol.Parameters |> Seq.choose (fun p ->
+                match env.Parameters.TryGetValue(p) with
+                | true, (id, _) -> Some id
+                | _ -> None
+            ) |> List.ofSeq
+        match Continuation.iteratorBody returnType parameters body with
         // a local function has no signature in TypeScript output: say the type of the sequence
         | Some (Return b) -> Return (Coerce(b, NonGenericType Definitions.Obj, returnType))
         | Some b -> b

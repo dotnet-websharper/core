@@ -810,7 +810,7 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                                         m.Body
                                     ]    
                             let b2 =
-                                match Continuation.iteratorBody m.ReturnType b1 with
+                                match Continuation.iteratorBody m.ReturnType (m.Parameters |> List.map (fun p -> p.ParameterId)) b1 with
                                 | Some b -> b
                                 | None ->
                                 if m.IsAsync then

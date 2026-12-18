@@ -492,7 +492,7 @@ type private Cleaner(info: VarInfo) =
                     | Some next ->
                         let total, _ = countReads a (rest i)
                         if total = 1 && fst (countReads a [ ExprStatement next ]) = 1
-                            && varEvalOrderWith true isConst [ a ] next then
+                            && varEvalOrderWith true isConst (fun _ -> not (isPureExpr e)) [ a ] next then
                             arr[n] <- SubstituteVar(a, value).TransformStatement arr[n]
                             arr[i] <- Empty
                     | None -> ()

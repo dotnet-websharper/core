@@ -36,7 +36,7 @@ let checkLength (arr1: 'T1[]) (arr2: 'T2[]) =
 [<Inline "$x.push($y)">]
 let push (x: obj) (y: obj) = ()
 
-[<Inline "$arr1.concat($arr2)"; Pure>]
+[<Inline "$arr1.concat($arr2)">]
 let Append<'T> (arr1: 'T []) (arr2: 'T []) : 'T [] = arr1
 
 [<Name "allPairs">]
@@ -65,7 +65,7 @@ let Choose<'T,'U> (f: 'T -> option<'U>) (arr: 'T []) : 'U [] =
         | None   -> ()
     q
 
-[<Inline "Array.prototype.concat.apply([], $x)"; Pure>]
+[<Inline "Array.prototype.concat.apply([], $x)">]
 let concatArray (x: 'T[][]) = X<'T[]>
 
 [<Name "collect">]
@@ -79,7 +79,7 @@ let Concat<'T> (xs: seq<'T []>) : 'T [] =
 [<Inline>]
 let SplitInto count (arr: 'T[]) = ArraySplitInto count arr
 
-[<Inline "$x.slice()"; Pure>]
+[<Inline "$x.slice()">]
 let Copy (x: 'T []) = X<'T []>
 
 [<Name "create">]
@@ -219,7 +219,7 @@ let Initialize (size: int) f =
         r.[i] <- f i
     r.Self
 
-[<Inline "$arr.length == 0"; Pure>]
+[<Inline "$arr.length == 0">]
 let IsEmpty (arr: _ []) = X<bool>
 
 [<Name "iter">]
@@ -244,7 +244,7 @@ let IterateIndexed2 f (arr1: _ []) (arr2: _ []) =
     for i = 0 to Array.length arr1 - 1 do
         f i arr1.JS.[i] arr2.JS.[i]
 
-[<Inline "$arr.length"; Pure>]
+[<Inline "$arr.length">]
 let Length<'T> (arr: 'T []) = X<int>
 
 [<Name "map">]
@@ -413,7 +413,7 @@ let ReduceBack f (arr: _ []) =
         acc <- f arr.JS.[len - i] acc
     acc
 
-[<Inline "$x.slice().reverse()"; Pure>]
+[<Inline "$x.slice().reverse()">]
 let Reverse (x: 'T []) = X<'T []>
 
 [<Name "scan">]
@@ -469,7 +469,7 @@ let SortByDescending<'T,'U when 'U: comparison> (f: 'T -> 'U) (arr: 'T []) : 'T 
 let SortDescending<'T when 'T: comparison> (arr: 'T []) : 'T [] =
     (Array.mapi (fun i x -> x, i) arr).JS.Sort(fun (x, y) -> - compare x y) |> Array.map fst
 
-[<Inline "$x.slice($start,$start+$length)"; Pure>]
+[<Inline "$x.slice($start,$start+$length)">]
 let private subArray (x: 'T) start length = X<'T>
 
 [<Inline>]

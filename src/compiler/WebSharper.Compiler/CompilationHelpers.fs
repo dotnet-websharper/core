@@ -117,6 +117,8 @@ let rec isPureExpr expr =
         isPureExpr a && List.forall isPureExpr b    
     | _ -> false
 
+/// Determine if a function has no side effect. It may still read state that changes,
+/// see `isStronglyPureFunction`.
 let isPureFunction expr =
     match IgnoreExprSourcePos expr with
     | Function (_, _, _, (I.Return body | I.ExprStatement body)) -> isPureExpr body
@@ -206,6 +208,12 @@ let getFunctionPurity expr =
             NonPure
     | Function (_, _, _, (I.Empty | I.Block [])) -> Pure
     | _ -> NonPure
+
+/// Determine if the calls of a function are `Pure`: it has no side effect, and its result does not depend on
+/// when it is called. A function that reads a mutable field or an array item is not, its calls must not move
+/// past an assignment.
+let isStronglyPureFunction expr =
+    getFunctionPurity expr = Pure
 
 /// Checks if a specific Id is mutated or accessed within a function body
 /// (captured) inside an Expression
@@ -303,6 +311,58 @@ let notMutatedOrCaptured (v: Id)  expr =
 
 let notMutatedOrCapturedExceptAppl (v: Id)  expr =
     NotMutatedOrCaptured(v, true).Check(expr)
+
+/// Checks if a specific Id is used where a loop evaluates it repeatedly
+type private UsedInLoop(v) =
+    inherit Visitor()
+
+    let mutable loops = 0
+    let mutable found = false
+
+    let inLoop f =
+        loops <- loops + 1
+        f ()
+        loops <- loops - 1
+
+    override this.VisitId a =
+        if loops > 0 && a = v then found <- true
+
+    override this.VisitWhile (a, b) =
+        inLoop <| fun () ->
+            this.VisitExpression a
+            this.VisitStatement b
+
+    override this.VisitDoWhile (a, b) =
+        inLoop <| fun () ->
+            this.VisitStatement a
+            this.VisitExpression b
+
+    override this.VisitFor (a, b, c, d) =
+        Option.iter this.VisitExpression a
+        inLoop <| fun () ->
+            Option.iter this.VisitExpression b
+            Option.iter this.VisitExpression c
+            this.VisitStatement d
+
+    override this.VisitForIn (_, b, c) =
+        this.VisitExpression b
+        inLoop <| fun () -> this.VisitStatement c
+
+    override this.VisitForOf (_, b, c) =
+        this.VisitExpression b
+        inLoop <| fun () -> this.VisitStatement c
+
+    override this.VisitExpression a =
+        if not found then base.VisitExpression a
+
+    member this.Check a =
+        this.VisitExpression a
+        found
+
+/// The variable is used inside a loop of the expression. Moving its value there would compute it on each
+/// pass, and make a new array or object each time.
+let usedInLoop (v: Id) expr =
+    UsedInLoop(v).Check(expr)
 
 /// Collects the mutable variables assigned inside a function nested deeper than their declaration.
 /// Any call may run such a closure, so a read of the variable cannot be moved past a call.
@@ -485,9 +545,11 @@ type CollectUnusedVars(vs : HashSet<Id>) =
 /// Optimization for inlining: if arguments are always accessed in
 /// the same order as they are provided, and there are no side effects
 /// between then, then extra Let forms and variables for them are not needed.
+/// `hasSideEffect` tells if the value of a variable has side effects: then state
+/// that may change is not read before the variable.
 /// With `relaxed`, looking up a method to call on an object is not treated as a
 /// side effect, and variables for which `isConst` holds can be read in any order.
-let varEvalOrderWith (relaxed: bool) (isConst: Id -> bool) (vars : Id list) expr =
+let varEvalOrderWith (relaxed: bool) (isConst: Id -> bool) (hasSideEffect: Id -> bool) (vars : Id list) expr =
     let watchedVars = HashSet vars
     let varsNotUsed = VarsNotUsed watchedVars
         
@@ -501,6 +563,11 @@ let varEvalOrderWith (relaxed: bool) (isConst: Id -> bool) (vars : Id list) expr
     let stop () =
         if List.isEmpty vars |> not then 
             fail()  
+
+    // reading state that the value of a later variable may change
+    let read () =
+        if List.exists hasSideEffect vars then
+            fail()
         
     let rec eval e =
         if ok then
@@ -526,7 +593,11 @@ let varEvalOrderWith (relaxed: bool) (isConst: Id -> bool) (vars : Id list) expr
                     vars <- aVars
                     eval c
                     if ok && (bVars <> vars) then fail()
-            | ItemGet(a, b, (NoSideEffect | Pure))
+            | ItemGet(a, b, NoSideEffect) ->
+                eval a
+                eval b
+                read()
+            | ItemGet(a, b, Pure)
             | Binary (a, _, b)
             | Let (_, a, b)
                 ->
@@ -596,7 +667,10 @@ let varEvalOrderWith (relaxed: bool) (isConst: Id -> bool) (vars : Id list) expr
                 | _ ->
                     eval a
                 List.iter eval b
-                if c.Purity = NonPure then stop()
+                match c.Purity with
+                | NonPure -> stop()
+                | NoSideEffect -> read()
+                | Pure -> ()
             | New(a, _, b) ->
                 eval a
                 List.iter eval b
@@ -610,6 +684,7 @@ let varEvalOrderWith (relaxed: bool) (isConst: Id -> bool) (vars : Id list) expr
                 stop()
             | FieldGet(a, _, _) ->
                 Option.iter eval a
+                read()
             | FieldSet(a, _, _, b) ->   
                 Option.iter eval a
                 eval b
@@ -702,8 +777,8 @@ let varEvalOrderWith (relaxed: bool) (isConst: Id -> bool) (vars : Id list) expr
     eval expr
     ok && List.isEmpty vars   
 
-let varEvalOrder (vars : Id list) expr =
-    varEvalOrderWith false (fun _ -> false) vars expr
+let varEvalOrder (hasSideEffect: Id -> bool) (vars : Id list) expr =
+    varEvalOrderWith false (fun _ -> false) hasSideEffect vars expr
 
 let sameVars vars args =
     args |> List.forall (function I.Var _ -> true | _ -> false)
@@ -900,7 +975,8 @@ module AsyncTask =
         | _ -> false
 
 let makeExprInline (vars: Id list) expr =
-    if varEvalOrder vars expr then
+    // the arguments are not known yet, they may have side effects
+    if varEvalOrder (fun _ -> true) vars expr then
         SubstituteVars(vars |> Seq.mapi (fun i a -> a, Hole i) |> dict).TransformExpression(expr)
     else
         List.foldBack (fun (v, h) body ->

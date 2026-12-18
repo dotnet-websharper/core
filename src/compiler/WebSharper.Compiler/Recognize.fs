@@ -508,6 +508,9 @@ let rec private transformExpression (env: Environment) (expr: S.Expression) =
                         ItemGet(trA, trC, env.Purity)
                     else
                         GlobalAccess { Module = m; Address = b :: a }
+                | _, Value (String "length") when env.Purity = NonPure ->
+                    // arrays can grow, so it depends on when it is read, but reading it changes nothing
+                    ItemGet(trA, trC, NoSideEffect)
                 | _ ->
                     ItemGet(trA, trC, env.Purity) 
         | SB.``/``      -> Binary(trE a, BinaryOperator.``/``, trE c)

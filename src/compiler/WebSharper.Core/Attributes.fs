@@ -80,6 +80,8 @@ type DirectAttribute(template: string) =
 
 /// Marks methods and constructors as pure, so the call may be erased by optimizer
 /// or applied in different execution order. 
+/// Do not use it on a member that reads state that can change, such as a mutable field
+/// or the items of an array: a call could then return a value assigned after it.
 [<Sealed; U(T.Constructor|||T.Method|||T.Property)>]
 type PureAttribute() =
     inherit A()

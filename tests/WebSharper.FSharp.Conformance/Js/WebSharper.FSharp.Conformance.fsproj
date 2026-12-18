@@ -20,6 +20,7 @@
     <Compile Include="..\Cases\Records.fs" />
     <Compile Include="..\Cases\Patterns.fs" />
     <Compile Include="..\Cases\Language.fs" />
+    <Compile Include="..\Cases\Ordering.fs" />
     <Compile Include="..\Cases\Dates.fs" />
     <Compile Include="..\Cases\Runner.fs" />
     <None Include="paket.references" />

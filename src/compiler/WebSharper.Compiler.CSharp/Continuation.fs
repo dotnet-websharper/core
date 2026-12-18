@@ -752,17 +752,63 @@ type private HasYield() =
         vis.VisitStatement s
         vis.Found
 
+/// Finds the variables of a set that are changed, not counting setting the default value of a parameter
+type private ChangedVars(vars: System.Collections.Generic.HashSet<Id>) =
+    inherit Visitor()
+    let changed = System.Collections.Generic.HashSet<Id>()
+
+    let add e =
+        match IgnoreExprSourcePos e with
+        | Var v when vars.Contains v -> changed.Add v |> ignore
+        | _ -> ()
+
+    member this.Changed = changed
+
+    override this.VisitVarSet(v, value) =
+        match IgnoreExprSourcePos value with
+        | Conditional (c, _, Var x) when x = v && (match IgnoreExprSourcePos c with Binary (Var y, BinaryOperator.``===``, Undefined) -> y = v | _ -> false) -> ()
+        | _ -> add (Var v)
+        base.VisitVarSet(v, value)
+
+    override this.VisitMutatingBinary(a, op, b) =
+        add a
+        base.VisitMutatingBinary(a, op, b)
+
+    override this.VisitMutatingUnary(op, a) =
+        add a
+        base.VisitMutatingUnary(op, a)
+
+/// Each enumeration of an iterator starts from the values of the parameters at the call:
+/// copies the parameters the body changes
+let private copyChangedParameters (parameters: Id list) (s: Statement) =
+    let v = ChangedVars(System.Collections.Generic.HashSet parameters)
+    v.VisitStatement s
+    if v.Changed.Count = 0 then s else
+    let copies = parameters |> List.filter v.Changed.Contains |> List.map (fun p -> p, Id.New(?name = p.Name, ?typ = p.VarType))
+    CombineStatements [
+        for p, c in copies -> VarDeclaration(c, Var p)
+        yield ReplaceIds(dict copies).TransformStatement s
+    ]
+
 /// Translates the body of a C# method or local function that has `yield` and returns
-/// `IEnumerable<T>` or `IAsyncEnumerable<T>`. Returns None for any other body.
-let iteratorBody (returnType: Type) (s: Statement) =
-    let isNamedType name =
+/// `IEnumerable<T>`, `IEnumerable`, `IEnumerator<T>`, `IEnumerator` or `IAsyncEnumerable<T>`.
+/// Returns None for any other body.
+let rec iteratorBody (returnType: Type) (parameters: Id list) (s: Statement) =
+    let returnTypeName =
         match returnType with
-        | ConcreteType ct ->
-            let t = ct.Entity.Value
-            t.Assembly = "netstandard" && t.FullName.StartsWith name
-        | _ -> false
-    if not (HasYield.Check s) then None
-    elif isNamedType "System.Collections.Generic.IAsyncEnumerable" then
+        | ConcreteType ct when ct.Entity.Value.Assembly = "netstandard" -> ct.Entity.Value.FullName
+        | _ -> ""
+    if not (HasYield.Check s) then None else
+    match returnTypeName with
+    | "System.Collections.Generic.IEnumerator`1" | "System.Collections.IEnumerator" ->
+        // the enumerator of the sequence: the body runs at the first MoveNext
+        let seqType = NonGenericType (TypeDefinition { Assembly = "netstandard"; FullName = "System.Collections.IEnumerable" })
+        iteratorBody seqType [] s |> Option.map (function
+            | Return e -> Return (Appl(ItemGet(e, Value (String "GetEnumerator"), Pure), [], NonPure, Some 0))
+            | b -> failwithf "Unexpected iterator body: %A" b
+        )
+    | "System.Collections.Generic.IAsyncEnumerable`1" ->
+        let s = copyChangedParameters parameters s
         let b =
             s |> addLastReturnIfNeeded (Value (Bool false))
             |> AwaitTransformer().TransformStatement
@@ -770,7 +816,8 @@ let iteratorBody (returnType: Type) (s: Statement) =
             |> Scoping.fix
             |> FreeNestedGotos().TransformStatement
         Some (AsyncGeneratorTransformer(CollectLabels.Collect b).TransformMethodBody(b))
-    elif isNamedType "System.Collections.Generic.IEnumerable" then
+    | "System.Collections.Generic.IEnumerable`1" | "System.Collections.IEnumerable" ->
+        let s = copyChangedParameters parameters s
         let noForwardGotos = Scoping.forwardGotosToBreaks s
         if not (HasJumps.Check noForwardGotos) then
             Some (iteratorToGenerator noForwardGotos)
@@ -780,7 +827,7 @@ let iteratorBody (returnType: Type) (s: Statement) =
                 |> Scoping.fix
                 |> FreeNestedGotos().TransformStatement
             Some (GeneratorTransformer(CollectLabels.Collect b).TransformMethodBody(b))
-    else None
+    | _ -> None
 
 let eliminateGotos s =
     if HasGotos.Check s then 

@@ -56,6 +56,7 @@ module Runner =
                 Records.Cases ()
                 Patterns.Cases ()
                 Language.Cases ()
+                Ordering.Cases ()
                 Dates.Cases ()
             ]
         [|

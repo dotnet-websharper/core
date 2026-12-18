@@ -128,8 +128,8 @@ type ResizeArrayProxy<'T> [<Inline "$wsruntime.MarkResizable($_arr)">] (_arr: 'T
     member this.CopyTo(index: int, target: 'T[], offset: int, count: int) : unit =
         Array.blit (As<'T[]> this) index target offset count
 
-    [<Inline>]
-    member this.Count : int = (As<'T[]> this).Length
+    [<Inline "$this.length">]
+    member this.Count : int = X<int>
 
     [<Inline>]
     member this.Exists(pred: System.Predicate<'T>) : bool =

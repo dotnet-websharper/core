@@ -2091,7 +2091,7 @@ type Compilation(meta: Info, ?hasGraph) =
                         let comp = compiledNoAddressMember nr
                         if nr.Compiled then
                             let isPure =
-                                nr.Pure || (Option.isNone cc.StaticConstructor && isPureFunction nr.Body)
+                                nr.Pure || (Option.isNone cc.StaticConstructor && isStronglyPureFunction nr.Body)
                             cc.Constructors |> add cDef { CompiledForm = comp; Optimizations = opts isPure nr; Expression = nr.Body }
                         else 
                             compilingConstructors.Add((typ, cDef), (toCompilingMember nr comp, nr.Body))      
@@ -2099,7 +2099,7 @@ type Compilation(meta: Info, ?hasGraph) =
                         let comp = compiledNoAddressMember nr
                         if nr.Compiled then
                             let isPure =
-                                nr.Pure || (notVirtual nr.Kind && Option.isNone cc.StaticConstructor && isPureFunction nr.Body)
+                                nr.Pure || (notVirtual nr.Kind && Option.isNone cc.StaticConstructor && isStronglyPureFunction nr.Body)
                             cc.Methods |> addMethod typ mDef { CompiledForm = comp; Optimizations = opts isPure nr; Generics = nr.Generics; Expression = nr.Body }
                         else 
                             compilingMethods |> addCMethod (typ, mDef) (toCompilingMember nr comp, nr.Generics, nr.Body)
@@ -2153,7 +2153,7 @@ type Compilation(meta: Info, ?hasGraph) =
             //let addConstructor (cDef, nr) comp =
             //    if nr.Compiled then
             //        let isPure =
-            //            nr.Pure || isPureFunction nr.Body
+            //            nr.Pure || isStronglyPureFunction nr.Body
             //        cc.Constructors.Add(cDef, (comp, opts isPure nr, nr.Body))
             //    else
             //        compilingConstructors.Add((typ, cDef), (toCompilingMember nr comp, nr.Body))
@@ -2294,7 +2294,7 @@ type Compilation(meta: Info, ?hasGraph) =
                 //        failwith "Expecting a function as compiled form of constructor"
                 if nr.Compiled then
                     let isPure =
-                        nr.Pure || (Option.isNone res.StaticConstructor && isPureFunction nr.Body)
+                        nr.Pure || (Option.isNone res.StaticConstructor && isStronglyPureFunction nr.Body)
                     res.Constructors |> add cDef { CompiledForm = comp; Optimizations = opts isPure nr; Expression = nr.Body }
                 else
                     compilingConstructors.Add((typ, cDef), (toCompilingMember nr comp, nr.Body))
@@ -2416,7 +2416,7 @@ type Compilation(meta: Info, ?hasGraph) =
                 let comp = compiledStaticMember name k res.HasWSPrototype typ nr
                 if nr.Compiled then 
                     let isPure =
-                        nr.Pure || (notVirtual nr.Kind && Option.isNone res.StaticConstructor && isPureFunction body)
+                        nr.Pure || (notVirtual nr.Kind && Option.isNone res.StaticConstructor && isStronglyPureFunction body)
                     res.Methods |> addMethod typ mDef { CompiledForm = comp; Optimizations = opts isPure nr; Generics = nr.Generics; Expression = body }
                 else
                     compilingMethods |> addCMethod (typ, mDef) (toCompilingMember nr comp, nr.Generics, body)
@@ -2458,7 +2458,7 @@ type Compilation(meta: Info, ?hasGraph) =
                         compilingImplementations |> add (typ, dtyp, mDef) (toCompilingMember nr comp, nr.Body) snd
                 | _ ->
                     if nr.Compiled then 
-                        let isPure = nr.Pure || (Option.isNone res.StaticConstructor && isPureFunction nr.Body)
+                        let isPure = nr.Pure || (Option.isNone res.StaticConstructor && isStronglyPureFunction nr.Body)
                         res.Methods |> add mDef { CompiledForm = comp; Optimizations = opts isPure nr; Generics = nr.Generics; Expression = nr.Body} (fun m -> m.Expression)
                     else
                         compilingMethods |> add (typ, mDef) (toCompilingMember nr comp, nr.Generics, nr.Body) trd
