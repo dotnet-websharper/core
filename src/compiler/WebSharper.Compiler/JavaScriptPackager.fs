@@ -1594,21 +1594,35 @@ let packageTypeWith (factories: bool) (output: O) (refMeta: M.Info) (current: M.
                         // requires `super()` before `this` on every path)
                         let singleTerminal =
                             orderedCtorData |> Seq.filter (fun (_, _, _, chainedCtor, _, _) -> Option.isNone chainedCtor) |> Seq.length = 1
-                        for (_, name, args, chainedCtor, bodyRest, _) in orderedCtorData do
-                            match chainedCtor, bodyRest with
-                            | None, Some br ->
-                                let settersAndBody =
-                                    [
-                                        // set original arg vars
-                                        for (a, ca) in Seq.zip args cArgs do
-                                            yield VarDeclaration (a, Var ca)
-                                        yield br
-                                    ]
-                                if singleTerminal then
-                                    yield! settersAndBody
-                                else
-                                    yield If((Var index) ^== Value (String name), Block settersAndBody, Empty)
-                            | _ -> ()
+                        let terminals =
+                            [
+                                for (_, name, args, chainedCtor, bodyRest, _) in orderedCtorData do
+                                    match chainedCtor, bodyRest with
+                                    | None, Some br ->
+                                        yield name, [
+                                            // set original arg vars
+                                            for (a, ca) in Seq.zip args cArgs do
+                                                yield VarDeclaration (a, Var ca)
+                                            yield br
+                                        ]
+                                    | _ -> ()
+                            ]
+                        // code after a chained constructor call uses `this` too: the last constructor is then an `else`
+                        // branch, so that the base constructor is called on every path
+                        let allCallBase =
+                            origIndices.Count > 0 && Option.isSome baseType
+                            && (orderedCtorData |> Seq.forall (fun (_, _, _, chainedCtor, bodyRest, _) ->
+                                Option.isSome chainedCtor || Option.isSome bodyRest))
+                        if singleTerminal then
+                            for _, body in terminals do yield! body
+                        elif allCallBase then
+                            let last = List.last terminals |> snd |> Block
+                            yield
+                                (terminals |> List.take (terminals.Length - 1), last)
+                                ||> List.foldBack (fun (name, body) rest -> If((Var index) ^== Value (String name), Block body, rest))
+                        else
+                            for name, body in terminals do
+                                yield If((Var index) ^== Value (String name), Block body, Empty)
                         for (_, name, args, _, bodyRest, _) in orderedCtorData do
                             match origIndices.TryGetValue name, bodyRest with
                             | (true, oi), Some br ->
