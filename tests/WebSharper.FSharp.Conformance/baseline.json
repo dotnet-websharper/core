@@ -898,6 +898,30 @@
   "array.2d.set": {
     "status": "pass"
   },
+  "array.2d.zerocreate.int": {
+    "status": "pass"
+  },
+  "array.2d.zerocreate.float.bool": {
+    "status": "pass"
+  },
+  "array.2d.zerocreate.int64": {
+    "status": "pass"
+  },
+  "array.2d.zerocreate.string.option": {
+    "status": "pass"
+  },
+  "array.2d.zerocreate.struct.tuple": {
+    "status": "pass"
+  },
+  "array.2d.zerocreate.rows": {
+    "status": "pass"
+  },
+  "array.2d.create.map.copy": {
+    "status": "pass"
+  },
+  "array.2d.slice": {
+    "status": "pass"
+  },
   "array.jagged": {
     "status": "pass"
   },

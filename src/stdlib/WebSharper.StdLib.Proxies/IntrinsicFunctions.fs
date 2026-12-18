@@ -111,17 +111,22 @@ let SetArray2D (arr: 'T[,]) (n1: int) (n2: int) (x: 'T) =
     checkBounds2D arr n1 n2
     SetArray2DInternal arr n1 n2 x
 
-[<Name "zeroCreate2D"; Pure >]
-let Array2DZeroCreate<'T> (n:int) (m:int) =
-    let arr = As<'T[,]>(Array.init n (fun _ -> Array.zeroCreate m))
+[<Name "create2D">]
+let Array2DCreate (n:int) (m:int) (x: 'T) =
+    let arr = As<'T[,]>(Array.init n (fun _ -> Array.create m x))
     arr?dims <- 2
     arr
+
+// inlined, as the default value depends on the type
+[<Inline>]
+let Array2DZeroCreate<'T> (n:int) (m:int) =
+    Array2DCreate n m Unchecked.defaultof<'T>
 
 [<Name "sub2D">]
 let GetArray2DSub<'T> (src: 'T[,]) src1 src2 len1 len2 =
     let len1 = (if len1 < 0 then 0 else len1)
     let len2 = (if len2 < 0 then 0 else len2)
-    let dst = Array2DZeroCreate len1 len2
+    let dst = Array2DCreate len1 len2 (As<'T> null)
     for i = 0 to len1 - 1 do
         for j = 0 to len2 - 1 do
             dst.[i,j] <- src.[src1 + i, src2 + j]
