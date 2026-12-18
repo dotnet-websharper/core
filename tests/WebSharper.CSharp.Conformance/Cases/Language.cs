@@ -68,6 +68,19 @@ namespace Conformance
         static IEnumerable<int> DownGoto(int n) { again: yield return n--; if (n > 0) goto again; }
         static IEnumerable<string> Steps(string s, int n = 2) { for (; n > 0; n--) { s += "+"; yield return s; } }
         static IEnumerable<int> CountUp(int n, List<Func<int>> fs) { fs.Add(() => n); for (var i = 0; i < 2; i++) yield return ++n; }
+        static IEnumerator<int> Two(List<string> log) { log.Add("start"); yield return 1; yield return 2; }
+        static System.Collections.IEnumerable Mixed() { yield return 1; yield return "a"; yield return true; }
+        static System.Collections.IEnumerable MixedGoto(int n) { again: yield return n; n--; if (n > 0) goto again; yield return "end"; }
+        static System.Collections.IEnumerator MixedEnumerator() { yield return 'c'; yield return 2.5; }
+        static IEnumerator<int> TwoGoto() { int i = 0; again: yield return i; i++; if (i < 2) goto again; }
+        static string Drain(System.Collections.IEnumerator e) { var r = ""; while (e.MoveNext()) r += e.Current + ";"; return r; }
+        class Bag : IEnumerable<int>
+        {
+            readonly int[] items;
+            public Bag(params int[] items) { this.items = items; }
+            public IEnumerator<int> GetEnumerator() { foreach (var x in items) yield return x * 10; }
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+        }
         // the argument is read twice, around a call that may assign the variable passed in
         [Inline] static string ReadAround(int x, Action f) { var before = x; f(); return $"{before},{x}"; }
         [Inline] static int ReadTwice(int x, Func<int> f) => x + f() + x;
@@ -112,6 +125,14 @@ namespace Conformance
             C("iterator.reenumerate.changed.param.captured", () => { var fs = new List<Func<int>>(); var e = CountUp(5, fs); var r = J(e) + J(e); return r + J(fs.Select(f => f())); }),
             C("iterator.reenumerate.changed.param.enumerators", () => { var d = Down(2); var a = d.GetEnumerator(); var b = d.GetEnumerator(); a.MoveNext(); a.MoveNext(); b.MoveNext(); return $"{a.Current},{b.Current}"; }),
             C("local.function.iterator.reenumerate.changed.param", () => { IEnumerable<int> F(int n, int step = 1) { while (n > 0) { yield return n; n -= step; } } var e = F(4, 2); var f = F(2); return J(e) + J(e) + J(f) + J(f); }),
+            C("iterator.enumerator", () => { var log = new List<string>(); var e = Two(log); log.Add("got"); var r = Drain(e); return r + J(log); }),
+            C("iterator.enumerator.goto", () => Drain(TwoGoto())),
+            C("iterator.enumerator.nongeneric", () => Drain(MixedEnumerator())),
+            C("iterator.enumerable.nongeneric", () => { var r = ""; foreach (var x in Mixed()) r += x + ";"; return r + Drain(Mixed().GetEnumerator()); }),
+            C("iterator.enumerable.nongeneric.goto", () => { var r = ""; var e = MixedGoto(2); foreach (var x in e) r += x + ";"; return r + Drain(e.GetEnumerator()); }),
+            C("iterator.enumerable.nongeneric.linq", () => J(Mixed().Cast<object>().Select(x => x.ToString()))),
+            C("iterator.get.enumerator.class", () => { var b = new Bag(1, 2, 3); var r = ""; foreach (var x in b) r += x + ";"; return r + J(b.Where(x => x > 10)) + b.Sum() + Drain(((System.Collections.IEnumerable)b).GetEnumerator()); }),
+            C("local.function.iterator.enumerator", () => { IEnumerator<string> F(string s) { foreach (var c in s.ToCharArray()) yield return c + "!"; } return Drain(F("ab")); }),
             C("optional.named.args", () => Opt(1) + "|" + Opt(1, c: "z") + "|" + Names(last: "L")),
             C("params", () => $"{Sum()},{Sum(1, 2, 3)},{Sum(new[] { 4, 5 })}"),
             C("out.ref", () => { int b = 3; Out(out var a, ref b); return $"{a},{b}"; }),

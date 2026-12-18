@@ -920,6 +920,30 @@
   "local.function.iterator.reenumerate.changed.param": {
     "status": "pass"
   },
+  "iterator.enumerator": {
+    "status": "pass"
+  },
+  "iterator.enumerator.goto": {
+    "status": "pass"
+  },
+  "iterator.enumerator.nongeneric": {
+    "status": "pass"
+  },
+  "iterator.enumerable.nongeneric": {
+    "status": "pass"
+  },
+  "iterator.enumerable.nongeneric.goto": {
+    "status": "pass"
+  },
+  "iterator.enumerable.nongeneric.linq": {
+    "status": "pass"
+  },
+  "iterator.get.enumerator.class": {
+    "status": "pass"
+  },
+  "local.function.iterator.enumerator": {
+    "status": "pass"
+  },
   "optional.named.args": {
     "status": "pass"
   },

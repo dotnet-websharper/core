@@ -790,17 +790,24 @@ let private copyChangedParameters (parameters: Id list) (s: Statement) =
     ]
 
 /// Translates the body of a C# method or local function that has `yield` and returns
-/// `IEnumerable<T>` or `IAsyncEnumerable<T>`. Returns None for any other body.
-let iteratorBody (returnType: Type) (parameters: Id list) (s: Statement) =
-    let isNamedType name =
+/// `IEnumerable<T>`, `IEnumerable`, `IEnumerator<T>`, `IEnumerator` or `IAsyncEnumerable<T>`.
+/// Returns None for any other body.
+let rec iteratorBody (returnType: Type) (parameters: Id list) (s: Statement) =
+    let returnTypeName =
         match returnType with
-        | ConcreteType ct ->
-            let t = ct.Entity.Value
-            t.Assembly = "netstandard" && t.FullName.StartsWith name
-        | _ -> false
+        | ConcreteType ct when ct.Entity.Value.Assembly = "netstandard" -> ct.Entity.Value.FullName
+        | _ -> ""
     if not (HasYield.Check s) then None else
-    let s = copyChangedParameters parameters s
-    if isNamedType "System.Collections.Generic.IAsyncEnumerable" then
+    match returnTypeName with
+    | "System.Collections.Generic.IEnumerator`1" | "System.Collections.IEnumerator" ->
+        // the enumerator of the sequence: the body runs at the first MoveNext
+        let seqType = NonGenericType (TypeDefinition { Assembly = "netstandard"; FullName = "System.Collections.IEnumerable" })
+        iteratorBody seqType [] s |> Option.map (function
+            | Return e -> Return (Appl(ItemGet(e, Value (String "GetEnumerator"), Pure), [], NonPure, Some 0))
+            | b -> failwithf "Unexpected iterator body: %A" b
+        )
+    | "System.Collections.Generic.IAsyncEnumerable`1" ->
+        let s = copyChangedParameters parameters s
         let b =
             s |> addLastReturnIfNeeded (Value (Bool false))
             |> AwaitTransformer().TransformStatement
@@ -808,7 +815,8 @@ let iteratorBody (returnType: Type) (parameters: Id list) (s: Statement) =
             |> Scoping.fix
             |> FreeNestedGotos().TransformStatement
         Some (AsyncGeneratorTransformer(CollectLabels.Collect b).TransformMethodBody(b))
-    elif isNamedType "System.Collections.Generic.IEnumerable" then
+    | "System.Collections.Generic.IEnumerable`1" | "System.Collections.IEnumerable" ->
+        let s = copyChangedParameters parameters s
         let noForwardGotos = Scoping.forwardGotosToBreaks s
         if not (HasJumps.Check noForwardGotos) then
             Some (iteratorToGenerator noForwardGotos)
@@ -818,7 +826,7 @@ let iteratorBody (returnType: Type) (parameters: Id list) (s: Statement) =
                 |> Scoping.fix
                 |> FreeNestedGotos().TransformStatement
             Some (GeneratorTransformer(CollectLabels.Collect b).TransformMethodBody(b))
-    else None
+    | _ -> None
 
 let eliminateGotos s =
     if HasGotos.Check s then 
