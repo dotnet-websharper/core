@@ -55,6 +55,16 @@ module MutableStructState =
     let first (xs: 'T[]) = xs.[0]
     let same (x: 'T) = x
     let make v = { V = v }
+    let setField (r: byref<MStruct>) = r.V <- 9
+    let getField (r: byref<MStruct>) = r.V
+    let getFieldIn (r: inref<MStruct>) = r.V
+    let callMember (r: byref<MStruct>) = r.Plus 2
+    let passOn (r: byref<MStruct>) = setField &r; r.V <- r.V + 1
+    let setNested (r: byref<MOuter>) = r.Inner.V <- 7; r.W <- r.Inner.V + 1
+    let passNested (r: byref<MOuter>) = setField &r.Inner
+    let replaceThenSet (r: byref<MStruct>) (v: MStruct) = r <- v; r.V <- r.V + 1
+    let setClassField (r: byref<MHolder>) = r.S.V <- 6; r <- { S = { V = 3 }; Name = r.Name + "x" }
+    let intToString (r: byref<int>) = r.ToString()
     let replaceByRef (r: byref<MStruct>) (v: MStruct) = r <- v
     let readByRef (r: byref<MStruct>) = let s = r in r <- { V = 8 }; s.V
 
@@ -104,6 +114,15 @@ module MutableStructs =
         C "mutable.struct.ref" (fun () -> let mutable a = { V = 1 } in let r = ref a in a.V <- 2; let mutable b = r.Value in b.V <- 3; Ji [ r.Value.V; a.V; b.V ])
         C "mutable.struct.byref" (fun () -> let mutable a = { V = 1 } in let b = a in let c = { V = 5 } in let mutable d = a in replaceByRef &d c; d.V <- 6; let e = readByRef &a in Ji [ a.V; b.V; c.V; d.V; e ])
         C "mutable.struct.byref.array" (fun () -> let xs = [| { V = 1 } |] in let a = xs.[0] in let b = { V = 2 } in replaceByRef &xs.[0] b; xs.[0].V <- 3; Ji [ a.V; b.V; xs.[0].V ])
+        C "byref.field.set" (fun () -> let mutable a = { V = 1 } in let b = a in setField &a; Ji [ a.V; b.V ])
+        C "byref.field.get" (fun () -> let mutable a = { V = 1 } in Ji [ getField &a; getFieldIn &a ])
+        C "byref.member" (fun () -> let mutable a = { V = 1 } in let mutable n = 12 in string (callMember &a) + intToString &n)
+        C "byref.passed.on" (fun () -> let mutable a = { V = 1 } in passOn &a; string a.V)
+        C "byref.nested" (fun () -> let mutable a = { Inner = { V = 1 }; W = 1 } in let mutable b = a in setNested &a; passNested &b; Ji [ a.Inner.V; a.W; b.Inner.V; b.W ])
+        C "byref.array.item" (fun () -> let xs = [| { V = 1 }; { V = 2 } |] in setField &xs.[0]; let r = &xs.[1] in r.V <- r.V + 4; Ji [ xs.[0].V; xs.[1].V; r.V ])
+        C "byref.record.field" (fun () -> let h = { S = { V = 1 }; Name = "n" } in setField &h.S; string h.S.V)
+        C "byref.replaced" (fun () -> let mutable a = { V = 1 } in let c = { V = 5 } in replaceThenSet &a c; Ji [ a.V; c.V ])
+        C "byref.reference.type" (fun () -> let h = { S = { V = 1 }; Name = "n" } in let mutable k = h in setClassField &k; string h.S.V + string k.S.V + k.Name)
         C "mutable.struct.tuple.option" (fun () -> let mutable a = { V = 1 } in let t, o = (a, 1), Some a in a.V <- 2; Ji [ (fst t).V; o.Value.V; a.V ])
         C "mutable.struct.members" (fun () -> let mutable a = { V = 1 } in let s = a.Self in a.V <- 2; Ji [ s.V; a.Plus 3; s.Plus 3 ])
         C "mutable.struct.equality" (fun () -> let mutable a = { V = 1 } in let b = a in let e = (a = b) in a.V <- 2; B e + B (a = b) + string (compare a b) + string a.V)

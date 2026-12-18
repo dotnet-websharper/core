@@ -854,6 +854,14 @@ and transformWithoutCopy (env: Environment) (expr: FSharpExpr) =
     let inline tr x = transformExpression env x
     let inline trStored x = transformStored env x
     let inline trObj x = transformWithoutCopy env x
+    /// The object of a member access: the value that a byref refers to
+    let trTarget x =
+        match x with
+        | P.Value v ->
+            match env.LookupVar v with
+            | r, ByRefArg -> GetRef (Var r)
+            | _ -> trObj x
+        | _ -> trObj x
     let sr = env.SymbolReader
     try
         match expr with
@@ -1102,19 +1110,19 @@ and transformWithoutCopy (env: Environment) (expr: FSharpExpr) =
                         else
                             let mt = Generic m (methodGenerics |> List.map (sr.ReadType env.TParams) |> useInlineTypeArgs)
                             if isInstance then
-                                Call (Option.map trObj this, t, mt, args)
+                                Call (Option.map trTarget this, t, mt, args)
                             else 
                                 if meth.IsInstanceMember && not meth.IsExtensionMember then
-                                    CallNeedingMoreArgs (None, t, mt, Option.toList (Option.map trObj this) @ args)
+                                    CallNeedingMoreArgs (None, t, mt, Option.toList (Option.map trTarget this) @ args)
                                 else 
-                                    Call (None, t, mt, Option.toList (Option.map trObj this) @ args)
+                                    Call (None, t, mt, Option.toList (Option.map trTarget this) @ args)
                     | Member.Implementation (i, m) ->
                         let t = Generic i (typeGenerics |> List.map (sr.ReadType env.TParams) |> useInlineTypeArgs)
                         let mt = Generic m (methodGenerics |> List.map (sr.ReadType env.TParams) |> useInlineTypeArgs)
-                        Call (Option.map trObj this, t, mt, args)
+                        Call (Option.map trTarget this, t, mt, args)
                     | Member.Override (_, m) ->
                         let mt = Generic m (methodGenerics |> List.map (sr.ReadType env.TParams) |> useInlineTypeArgs)
-                        Call (Option.map trObj this, t, mt, args)
+                        Call (Option.map trTarget this, t, mt, args)
                     | Member.Constructor c -> Ctor (t, c, args)
                     | Member.StaticConstructor -> parsefailf "Invalid: direct call to static constructor" 
                 let call = copyStructItems env td meth arguments expr.Type call
@@ -1384,13 +1392,13 @@ and transformWithoutCopy (env: Environment) (expr: FSharpExpr) =
                 match sr.ReadType env.TParams typ with
                 | ConcreteType ct -> ct
                 | _ -> parsefailf "Expected a named type in FSharpFieldGet"
-            FieldGet(thisOpt |> Option.map trObj, t, field.Name)
+            FieldGet(thisOpt |> Option.map trTarget, t, field.Name)
         | P.FSharpFieldSet (thisOpt, typ, field, value) ->
             let t = 
                 match sr.ReadType env.TParams typ with
                 | ConcreteType ct -> ct
                 | _ -> parsefailf "Expected a named type in FSharpFieldSet"
-            FieldSet(thisOpt |> Option.map trObj, t, field.Name, if field.IsMutable then trStored value else tr value)
+            FieldSet(thisOpt |> Option.map trTarget, t, field.Name, if field.IsMutable then trStored value else tr value)
         | P.ILFieldGet (thisOpt, typ, field) -> 
             let t = 
                 match sr.ReadType env.TParams typ with
