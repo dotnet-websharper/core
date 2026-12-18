@@ -3,7 +3,7 @@ export function Create<T extends object, U>(ctor: { prototype: T }, copyFrom: U)
 }
 
 export function Clone<T>(obj: T): T {
-  return Object.assign(Object.create(Object.getPrototypeOf(obj)), obj);
+  return obj && Object.assign(Object.create(Object.getPrototypeOf(obj)), obj);
 }
 
 const forceSymbol = Symbol("force")

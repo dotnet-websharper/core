@@ -709,8 +709,151 @@ let (|CompGenLambda|_|) n (expr: FSharpExpr) =
         | _ -> None 
     get [] n expr
 
+/// A struct record with a field that can be set in place: its values are copied like in .NET
+let isMutableStruct (t: FSharpType) =
+    let t = getOrigType t
+    t.HasTypeDefinition && (
+        let td = t.TypeDefinition
+        td.IsFSharpRecord && td.IsValueType && td.FSharpFields |> Seq.exists (fun f -> f.IsMutable)
+    )
+
+/// Reads a value that may be changed in place later through where it is stored. For calls this is not known,
+/// `xs.[0]`, `r.Value` and generic functions can return a stored value.
+let private readsStoredValue (env: Environment) (expr: FSharpExpr) =
+    match expr with
+    | P.Value v ->
+        v.IsMutable || v.IsMemberThisValue || isByRef v.FullType
+        || (match env.LookupVar v with _, (ByRefArg | ThisArg) -> true | _ -> false)
+    | P.FSharpFieldGet (_, _, field) -> field.IsMutable
+    | P.ThisValue _
+    | P.CallWithWitnesses _
+    | P.Application _
+    | P.TraitCall _
+    | P.ILAsm _ -> true
+    | _ -> false
+
+/// The translated value is not shared: it is new, or already copied when read
+let rec private isUnsharedValue env (expr: FSharpExpr) =
+    match expr with
+    | P.NewRecord _
+    | P.DefaultValue _ -> true
+    | P.Let (_, body)
+    | P.LetRec (_, body)
+    | P.Sequential (_, body) -> isUnsharedBody body
+    | P.IfThenElse (_, a, b) -> isUnsharedBody a && isUnsharedBody b
+    | _ -> readsStoredValue env expr
+
+/// As isUnsharedValue, where variables declared in the expression are not in the environment
+and private isUnsharedBody (expr: FSharpExpr) =
+    match expr with
+    | P.NewRecord _
+    | P.DefaultValue _ -> true
+    | P.Let (_, body)
+    | P.LetRec (_, body)
+    | P.Sequential (_, body) -> isUnsharedBody body
+    | P.IfThenElse (_, a, b) -> isUnsharedBody a && isUnsharedBody b
+    | P.Value v -> v.IsMutable
+    | _ -> false
+
+/// Copies a value of a mutable struct type, with the mutable structs in its fields that can be set in place
+let rec private copyStruct (env: Environment) (t: FSharpType) (e: Expression) =
+    let t = getOrigType t
+    let td = t.TypeDefinition
+    let typeArgs = Seq.zip td.GenericParameters t.GenericArguments |> List.ofSeq
+    let nested =
+        td.FSharpFields |> Seq.filter (fun f -> f.IsMutable) |> Seq.map (fun f ->
+            f.Name, if List.isEmpty typeArgs then f.FieldType else f.FieldType.Instantiate typeArgs
+        )
+        |> Seq.filter (snd >> isMutableStruct) |> List.ofSeq
+    match nested, env.SymbolReader.ReadType env.TParams t with
+    | _ :: _, ConcreteType ct ->
+        let v = newId()
+        Let (v, JSRuntime.Clone e,
+            // items of an array that are not set yet are null
+            Var v ^&& Sequential [
+                for name, ft in nested ->
+                    FieldSet(Some (Var v), ct, name, copyStruct env ft (FieldGet(Some (Var v), ct, name)))
+                yield Var v
+            ]
+        )
+    | _ -> JSRuntime.Clone e
+
+let private arrayModules =
+    HashSet [
+        "Microsoft.FSharp.Collections.ArrayModule"
+        "Microsoft.FSharp.Collections.Array2DModule"
+        "Microsoft.FSharp.Core.LanguagePrimitives+IntrinsicFunctions"
+        "Microsoft.FSharp.Core.Operators+OperatorIntrinsics"
+    ]
+
+/// The array or list of mutable structs made by a library function shares its items with the source, or with each other
+/// (`Array.copy`, `Array.create`): copies the items, as they can be changed in place in an array
+let private copyStructItems (env: Environment) (td: TypeDefinition) (meth: FSharpMemberOrFunctionOrValue) (arguments: FSharpExpr list) (t: FSharpType) (call: Expression) =
+    let fromLibrary =
+        match td.Value.FullName, meth.CompiledName with
+        | _, "ZeroCreate" -> false
+        | "Microsoft.FSharp.Collections.SeqModule", ("ToArray" | "ToList")
+        | "Microsoft.FSharp.Collections.ListModule", ("ToArray" | "OfArray" | "OfSeq")
+        | "System.Collections.Generic.List`1", "ToArray" -> true
+        | n, _ -> arrayModules.Contains n
+    if not fromLibrary then call else
+    let t = getOrigType t
+    if not t.HasTypeDefinition || t.GenericArguments.Count <> 1 || not (isMutableStruct t.GenericArguments[0]) then call else
+    let rec givesNewValue f =
+        match f with
+        | P.Lambda (_, (P.Lambda _ as body)) -> givesNewValue body
+        | P.Lambda (_, body) -> isMutableStruct body.Type && isUnsharedBody body
+        | _ -> false
+    let a, b = TypeParameter 0, TypeParameter 1
+    let moduleName, coll =
+        if t.TypeDefinition.IsArrayType then
+            if t.TypeDefinition.ArrayRank = 1 then Some "ArrayModule", fun t -> ArrayType(t, 1)
+            elif t.TypeDefinition.ArrayRank = 2 then Some "Array2DModule", fun t -> ArrayType(t, 2)
+            else None, id
+        elif t.TypeDefinition.CompiledName = "FSharpList`1" then Some "ListModule", fun t -> GenericType Definitions.List [ t ]
+        else None, id
+    match moduleName with
+    // the items come from the function: `Array.init 3 (fun i -> { V = i })`
+    | Some _ when arguments |> List.exists givesNewValue -> call
+    | Some m ->
+        let itemType = t.GenericArguments[0]
+        let trItemType = env.SymbolReader.ReadType env.TParams itemType
+        let map =
+            Method {
+                MethodName = "Map"
+                Parameters = [ FSharpFuncType (a, b); coll a ]
+                ReturnType = coll b
+                Generics = 2
+            }
+        let x = newId()
+        Call(None, NonGeneric (TypeDefinition { Assembly = "FSharp.Core"; FullName = "Microsoft.FSharp.Collections." + m }),
+            Generic map [ trItemType; trItemType ],
+            [ Lambda([ x ], Some trItemType, copyStruct env itemType (Var x)); call ])
+    | None -> call
+
+/// Equality, comparison and conversion operators only read their arguments
+let private onlyReadsArguments (td: TypeDefinition) (meth: FSharpMemberOrFunctionOrValue) =
+    td.Value.FullName = "Microsoft.FSharp.Core.Operators" &&
+        match meth.CompiledName with
+        | "op_Equality" | "op_Inequality" | "op_LessThan" | "op_LessThanOrEqual" | "op_GreaterThan" | "op_GreaterThanOrEqual"
+        | "Compare" | "Hash" | "ToString" | "Ignore" -> true
+        | _ -> false
+
+/// Translates an expression. A mutable struct read from where it can be changed in place is copied.
 let rec transformExpression (env: Environment) (expr: FSharpExpr) =
+    let res = transformWithoutCopy env expr
+    if readsStoredValue env expr && isMutableStruct expr.Type then copyStruct env expr.Type res else res
+
+/// Translates a value that is stored where it can be changed in place: a mutable struct must not be shared
+and transformStored (env: Environment) (expr: FSharpExpr) =
+    let res = transformExpression env expr
+    if isMutableStruct expr.Type && not (isUnsharedValue env expr) then copyStruct env expr.Type res else res
+
+/// Translates an expression whose value is only used for a member access, or to get its address
+and transformWithoutCopy (env: Environment) (expr: FSharpExpr) =
     let inline tr x = transformExpression env x
+    let inline trStored x = transformStored env x
+    let inline trObj x = transformWithoutCopy env x
     let sr = env.SymbolReader
     try
         match expr with
@@ -806,7 +949,7 @@ let rec transformExpression (env: Environment) (expr: FSharpExpr) =
         | P.Let((id, P.AddressOf value, _), body) when id.IsCompilerGenerated &&
                 (id.LogicalName = "inputRecord" || id.LogicalName = "spreadSrc") ->
             let i = namedId (Some env) false id
-            let trValue = tr value
+            let trValue = trObj value
             let env = env.WithVar(i, id, LocalVar)
             let inline tr x = transformExpression env x
             Let (i, trValue, tr body)
@@ -816,7 +959,7 @@ let rec transformExpression (env: Environment) (expr: FSharpExpr) =
                 let env = env.WithVar(i, id, InlineVar (id, value))                
                 transformExpression env body
             else    
-                let trValue = tr value
+                let trValue = if id.IsMutable then trStored value else tr value
                 let env = env.WithVar(i, id, if isByRef id.FullType then ByRefArg else LocalVar)
                 let inline tr x = transformExpression env x
                 if id.IsMutable then
@@ -887,6 +1030,10 @@ let rec transformExpression (env: Environment) (expr: FSharpExpr) =
                         let typ = sr.ReadType env.TParams a.Type
                         Coerce(tr a, typ, typ)
                     | _ -> tr a
+                let trArg =
+                    if onlyReadsArguments td meth then transformWithoutCopy env
+                    elif arrayModules.Contains td.Value.FullName then transformStored env
+                    else transformExpression env
                 let args = 
                     arguments |> List.map (fun a ->
                         let ta =
@@ -894,7 +1041,7 @@ let rec transformExpression (env: Environment) (expr: FSharpExpr) =
                                 match a with
                                 | P.NewArray (_, items) -> NewArray (List.map preserveStringFill items)
                                 | _ -> preserveStringFill a
-                            else tr a
+                            else trArg a
                         if isByRef a.Type then
                             match IgnoreExprSourcePos ta with
                             | Application(ItemGet (r, Value (String "get"), _), [], _) -> r
@@ -955,21 +1102,22 @@ let rec transformExpression (env: Environment) (expr: FSharpExpr) =
                         else
                             let mt = Generic m (methodGenerics |> List.map (sr.ReadType env.TParams) |> useInlineTypeArgs)
                             if isInstance then
-                                Call (Option.map tr this, t, mt, args)
+                                Call (Option.map trObj this, t, mt, args)
                             else 
                                 if meth.IsInstanceMember && not meth.IsExtensionMember then
-                                    CallNeedingMoreArgs (None, t, mt, Option.toList (Option.map tr this) @ args)
+                                    CallNeedingMoreArgs (None, t, mt, Option.toList (Option.map trObj this) @ args)
                                 else 
-                                    Call (None, t, mt, Option.toList (Option.map tr this) @ args)
+                                    Call (None, t, mt, Option.toList (Option.map trObj this) @ args)
                     | Member.Implementation (i, m) ->
                         let t = Generic i (typeGenerics |> List.map (sr.ReadType env.TParams) |> useInlineTypeArgs)
                         let mt = Generic m (methodGenerics |> List.map (sr.ReadType env.TParams) |> useInlineTypeArgs)
-                        Call (Option.map tr this, t, mt, args)
+                        Call (Option.map trObj this, t, mt, args)
                     | Member.Override (_, m) ->
                         let mt = Generic m (methodGenerics |> List.map (sr.ReadType env.TParams) |> useInlineTypeArgs)
-                        Call (Option.map tr this, t, mt, args)
+                        Call (Option.map trObj this, t, mt, args)
                     | Member.Constructor c -> Ctor (t, c, args)
                     | Member.StaticConstructor -> parsefailf "Invalid: direct call to static constructor" 
+                let call = copyStructItems env td meth arguments expr.Type call
                 match before with
                 | None -> call
                 | Some a -> Sequential [a; call]
@@ -1023,7 +1171,7 @@ let rec transformExpression (env: Environment) (expr: FSharpExpr) =
                     (VarSetStatement(res, transformExpression (env.WithException(err, e)) catch)))
                 , Some res)
         | P.NewArray (_, items) ->
-            NewArray (items |> List.map tr)              
+            NewArray (items |> List.map trStored)              
         | P.NewTuple (typ, items) ->
             match sr.ReadType env.TParams typ with
             | TupleType (ts, _) ->
@@ -1044,14 +1192,14 @@ let rec transformExpression (env: Environment) (expr: FSharpExpr) =
                             ReturnType = VoidType
                             Generics = 0
                         }
-                    Call (None, NonGeneric td, setm, [tr value])
+                    Call (None, NonGeneric td, setm, [trStored value])
                 | _ -> parsefailf "Module member is not a method"
             else
                 let v, k = env.LookupVar var
                 match k with
-                | LocalVar -> Void(VarSet(v, tr value)) 
+                | LocalVar -> Void(VarSet(v, trStored value)) 
                 | FuncArg -> failwith "function argument cannot be set"
-                | ByRefArg -> SetRef (Var v) (tr value)
+                | ByRefArg -> SetRef (Var v) (trStored value)
                 | ThisArg -> failwith "'this' parameter cannot be set"
                 | InlineVar _ -> failwith "inline let cannot be set"
         | P.TupleGet (_, i, tuple) ->
@@ -1123,7 +1271,7 @@ let rec transformExpression (env: Environment) (expr: FSharpExpr) =
                 | ConcreteType ct -> ct
                 | _ -> parsefailf "Expected a named type"
             if td.IsFSharpRecord || td.IsFSharpExceptionDeclaration then
-                NewRecord (t, List.map tr items)
+                NewRecord (t, Seq.map2 (fun x (f: FSharpField) -> if f.IsMutable then trStored x else tr x) items td.FSharpFields |> List.ofSeq)
             else
                 let fields = td.FSharpFields
                 if items.Length <> fields.Count then
@@ -1131,7 +1279,7 @@ let rec transformExpression (env: Environment) (expr: FSharpExpr) =
                 else                            
                     Sequential [
                         for a, f in Seq.zip items fields ->
-                            FieldSet(Some env.ThisVar, t, f.Name, tr a)
+                            FieldSet(Some env.ThisVar, t, f.Name, if f.IsMutable then trStored a else tr a)
                     ]
         | P.NewAnonRecord (typ, items) ->
             let t =
@@ -1236,13 +1384,13 @@ let rec transformExpression (env: Environment) (expr: FSharpExpr) =
                 match sr.ReadType env.TParams typ with
                 | ConcreteType ct -> ct
                 | _ -> parsefailf "Expected a named type in FSharpFieldGet"
-            FieldGet(thisOpt |> Option.map tr, t, field.Name)
+            FieldGet(thisOpt |> Option.map trObj, t, field.Name)
         | P.FSharpFieldSet (thisOpt, typ, field, value) ->
             let t = 
                 match sr.ReadType env.TParams typ with
                 | ConcreteType ct -> ct
                 | _ -> parsefailf "Expected a named type in FSharpFieldSet"
-            FieldSet(thisOpt |> Option.map tr, t, field.Name, tr value)
+            FieldSet(thisOpt |> Option.map trObj, t, field.Name, if field.IsMutable then trStored value else tr value)
         | P.ILFieldGet (thisOpt, typ, field) -> 
             let t = 
                 match sr.ReadType env.TParams typ with
@@ -1275,7 +1423,7 @@ let rec transformExpression (env: Environment) (expr: FSharpExpr) =
             if isStructUnionOrTupleGet then
                 tr expr     
             else
-            let e = IgnoreExprSourcePos (tr expr)
+            let e = IgnoreExprSourcePos (trObj expr)
             match e with
             | Var v ->
                 MakeRef e (fun value -> VarSet(v, value)) v.VarType
@@ -1307,7 +1455,7 @@ let rec transformExpression (env: Environment) (expr: FSharpExpr) =
             match addr with
             | P.Value(var) ->
                 let v, _ = env.LookupVar var
-                SetRef (Var v) (tr value)
+                SetRef (Var v) (trStored value)
             | _ -> failwith "AddressSet not on a Value"
         | P.ObjectExpr (typ, expr, overrides, interfaces) ->
             let typ' = sr.ReadType env.TParams typ

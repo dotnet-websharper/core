@@ -1511,7 +1511,8 @@ module JSRuntime =
     let private runtimeFunc f p args = Appl(GlobalAccess (Address.Runtime f), args, p, Some (List.length args))
     let private runtimeFuncI f p i args = Appl(GlobalAccess (Address.Runtime f), args, p, Some i)
     let Create obj props = runtimeFunc "Create" Pure [obj; props]
-    let Clone obj = runtimeFunc "Clone" Pure [obj]
+    // reads the fields of the object: must not move past an assignment
+    let Clone obj = runtimeFunc "Clone" NoSideEffect [obj]
     let Force obj = runtimeFunc "Force" NonPure [obj]
     let Lazy (factory: (Expression -> Expression) -> Expression) =  
         let i = Id.New("_i")

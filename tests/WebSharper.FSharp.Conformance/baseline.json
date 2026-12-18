@@ -1982,6 +1982,141 @@
   "order.sorteddictionary": {
     "status": "pass"
   },
+  "mutable.struct.bound": {
+    "status": "pass"
+  },
+  "mutable.struct.bound.immutable": {
+    "status": "pass"
+  },
+  "mutable.struct.from.immutable": {
+    "status": "pass"
+  },
+  "mutable.struct.assigned": {
+    "status": "pass"
+  },
+  "mutable.struct.assigned.immutable": {
+    "status": "pass"
+  },
+  "mutable.struct.conditional": {
+    "status": "pass"
+  },
+  "mutable.struct.match": {
+    "status": "pass"
+  },
+  "mutable.struct.nested.let": {
+    "status": "pass"
+  },
+  "mutable.struct.array.literal": {
+    "status": "pass"
+  },
+  "mutable.struct.array.literal.immutable": {
+    "status": "pass"
+  },
+  "mutable.struct.from.array": {
+    "status": "pass"
+  },
+  "mutable.struct.from.array.immutable": {
+    "status": "pass"
+  },
+  "mutable.struct.to.array": {
+    "status": "pass"
+  },
+  "mutable.struct.to.array.immutable": {
+    "status": "pass"
+  },
+  "mutable.struct.array.swap": {
+    "status": "pass"
+  },
+  "mutable.struct.array.item.to.item": {
+    "status": "pass"
+  },
+  "mutable.struct.array.create": {
+    "status": "pass"
+  },
+  "mutable.struct.array.copy": {
+    "status": "pass"
+  },
+  "mutable.struct.array.functions": {
+    "status": "pass"
+  },
+  "mutable.struct.array.init": {
+    "status": "pass"
+  },
+  "mutable.struct.array.map": {
+    "status": "pass"
+  },
+  "mutable.struct.array.to.list": {
+    "status": "pass"
+  },
+  "mutable.struct.list.to.array": {
+    "status": "pass"
+  },
+  "mutable.struct.array.for": {
+    "status": "pass"
+  },
+  "mutable.struct.array.2d": {
+    "status": "pass"
+  },
+  "mutable.struct.resizearray": {
+    "status": "pass"
+  },
+  "mutable.struct.argument": {
+    "status": "pass"
+  },
+  "mutable.struct.generic.function": {
+    "status": "pass"
+  },
+  "mutable.struct.returned": {
+    "status": "pass"
+  },
+  "mutable.struct.nested.struct": {
+    "status": "pass"
+  },
+  "mutable.struct.nested.array": {
+    "status": "pass"
+  },
+  "mutable.struct.generic": {
+    "status": "pass"
+  },
+  "mutable.struct.record.field": {
+    "status": "pass"
+  },
+  "mutable.struct.record.field.set": {
+    "status": "pass"
+  },
+  "mutable.struct.with": {
+    "status": "pass"
+  },
+  "mutable.struct.class.field": {
+    "status": "pass"
+  },
+  "mutable.struct.module.value": {
+    "status": "pass"
+  },
+  "mutable.struct.ref": {
+    "status": "pass"
+  },
+  "mutable.struct.byref": {
+    "status": "pass"
+  },
+  "mutable.struct.byref.array": {
+    "status": "pass"
+  },
+  "mutable.struct.tuple.option": {
+    "status": "pass"
+  },
+  "mutable.struct.members": {
+    "status": "pass"
+  },
+  "mutable.struct.equality": {
+    "status": "pass"
+  },
+  "mutable.struct.loop": {
+    "status": "pass"
+  },
+  "mutable.struct.dictionary": {
+    "status": "pass"
+  },
   "datetime.parts": {
     "status": "pass"
   },
