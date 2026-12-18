@@ -1737,6 +1737,7 @@ let transformAssemblyWith (logger: LoggerBase) (comp : Compilation) assemblyName
 
     comp.CustomTypesReflector <- tryReflectCustomType
     comp.LookupTypeAttributes <- lookupTypeAttributes
+    comp.LookupIsValueType <- fun typ -> lookupTypeDefinition typ |> Option.exists (fun e -> e.IsValueType)
     comp.LookupFieldAttributes <- lookupFieldAttributes 
     comp.LookupMethodAttributes <- lookupMethodAttributes
     comp.LookupConstructorAttributes <- lookupConstructorAttributes

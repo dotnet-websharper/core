@@ -2042,6 +2042,12 @@ type DefaultOf() =
     override __.TranslateCall(c) =
         let t = c.Method.Generics.[0]
         if t.IsParameter then MacroNeedsResolvedTypeArg t else
+        let withDefaultItems (ts: Type list) create =
+            match ts |> List.tryFind (fun t -> t.IsParameter) with
+            | Some t when c.IsInline -> MacroNeedsResolvedTypeArg t
+            | _ ->
+                // an item of a type parameter type has no known default
+                ts |> List.map (fun t -> if t.IsParameter then Value Null else DefaultValueOf t) |> create |> MacroOk
         match t with
         | VoidType -> MacroOk Undefined
         | ConcreteType td when td.Entity = Definitions.Unit || td.Entity = Definitions.Void ->
@@ -2081,14 +2087,11 @@ type DefaultOf() =
         | ConcreteType { Entity = td } when td = charTy ->
             MacroOk (Value (Literal.String "\000"))
         | TupleType (ts, true) ->
-            // an element of a type parameter type has no known default
-            let items = ts |> List.map (fun t -> if t.IsParameter then Value Null else DefaultValueOf t)
-            MacroOk (NewTuple(items, ts))
+            withDefaultItems ts (fun items -> NewTuple(items, ts))
         | ConcreteType { Entity = td } when td = guidTy ->
             MacroOk (Value (Literal.String "00000000-0000-0000-0000-000000000000"))
         | ConcreteType { Entity = td; Generics = [ k; v ] as g } when td = keyValuePairTy ->
-            let items = g |> List.map (fun t -> if t.IsParameter then Value Null else DefaultValueOf t)
-            MacroOk (Ctor({ Entity = td; Generics = g }, keyValuePairCtor, items))
+            withDefaultItems g (fun items -> Ctor({ Entity = td; Generics = g }, keyValuePairCtor, items))
         | ConcreteType td -> 
             match c.Compilation.GetCustomTypeInfo td.Entity with
             | M.StructInfo ->
@@ -2105,6 +2108,19 @@ type DefaultOf() =
                     MacroOk (Call(None, td, NonGeneric structDefault, []))
                 | _ ->
                     MacroOk (Ctor(td, ConstructorInfo.Default(), []))
+            | M.FSharpRecordInfo fields when c.Compilation.IsValueType td.Entity ->
+                let gs = Array.ofList td.Generics
+                withDefaultItems (fields |> List.map (fun f -> f.RecordFieldType.SubstituteGenerics gs)) (fun items ->
+                    NewRecord(td, items)
+                )
+            | M.FSharpUnionInfo { Cases = case :: _ } when c.Compilation.IsValueType td.Entity ->
+                // the first case, as it has tag 0
+                let gs = Array.ofList td.Generics
+                let fields =
+                    match case.Kind with
+                    | M.NormalFSharpUnionCase fields -> fields |> List.map (fun f -> f.UnionFieldType.SubstituteGenerics gs)
+                    | _ -> []
+                withDefaultItems fields (fun items -> NewUnionCase(td, case.Name, items))
             | _ ->
                 MacroOk (Value (Null))
         | _ ->

@@ -47,6 +47,22 @@ type MClass(start: MStruct) =
     member _.Set v = s <- v
     member _.Change v = s.V <- v
 
+[<JavaScript; Struct>]
+type DRecord = { X: int; Text: string; Big: int64; Flag: bool; In: MStruct }
+
+[<JavaScript; Struct>]
+type DUnion =
+    | DA of a: int
+    | DB of b: string
+
+[<JavaScript; Struct>]
+type DEmptyFirst =
+    | SNone
+    | SSome of x: int
+
+[<Struct>]
+type DPlain = { P: int; Q: bool }
+
 [<JavaScript>]
 module MutableStructState =
     let origin = { V = 1 }
@@ -65,6 +81,10 @@ module MutableStructState =
     let replaceThenSet (r: byref<MStruct>) (v: MStruct) = r <- v; r.V <- r.V + 1
     let setClassField (r: byref<MHolder>) = r.S.V <- 6; r <- { S = { V = 3 }; Name = r.Name + "x" }
     let intToString (r: byref<int>) = r.ToString()
+    [<Inline>]
+    let inlineDefault<'T> () = Unchecked.defaultof<MGeneric<'T>>
+    [<Inline>]
+    let inlineTupleDefault<'T> () = Unchecked.defaultof<struct ('T * int)>
     let replaceByRef (r: byref<MStruct>) (v: MStruct) = r <- v
     let readByRef (r: byref<MStruct>) = let s = r in r <- { V = 8 }; s.V
 
@@ -123,6 +143,19 @@ module MutableStructs =
         C "byref.record.field" (fun () -> let h = { S = { V = 1 }; Name = "n" } in setField &h.S; string h.S.V)
         C "byref.replaced" (fun () -> let mutable a = { V = 1 } in let c = { V = 5 } in replaceThenSet &a c; Ji [ a.V; c.V ])
         C "byref.reference.type" (fun () -> let h = { S = { V = 1 }; Name = "n" } in let mutable k = h in setClassField &k; string h.S.V + string k.S.V + k.Name)
+        C "struct.default.record" (fun () -> let r = Unchecked.defaultof<DRecord> in string r.X + B (isNull r.Text) + string (r.Big + 1L) + B r.Flag + string r.In.V)
+        C "struct.default.record.equality" (fun () -> B (Unchecked.defaultof<MStruct> = { V = 0 }) + B (Unchecked.defaultof<DRecord> = { X = 0; Text = null; Big = 0L; Flag = false; In = { V = 0 } }))
+        C "struct.default.record.plain" (fun () -> let r = Unchecked.defaultof<DPlain> in string r.P + B r.Q)
+        C "struct.default.record.generic" (fun () -> string Unchecked.defaultof<MGeneric<int>>.Item + B Unchecked.defaultof<MGeneric<bool>>.Item + string Unchecked.defaultof<MGeneric<MStruct>>.Item.V)
+        C "struct.default.inline" (fun () -> let struct (a, b) = inlineTupleDefault<bool> () in string (inlineDefault<int> ()).Item + B (inlineDefault<bool> ()).Item + B a + string b)
+        C "struct.default.union" (fun () -> (match Unchecked.defaultof<DUnion> with DA a -> "A" + string a | DB b -> "B" + b) + (match Unchecked.defaultof<DEmptyFirst> with SNone -> "N" | SSome x -> string x))
+        C "struct.default.union.equality" (fun () -> B (Unchecked.defaultof<DUnion> = DA 0) + B (Unchecked.defaultof<DEmptyFirst> = SNone) + B (Unchecked.defaultof<DEmptyFirst> = SSome 0))
+        C "struct.default.voption.result" (fun () -> B Unchecked.defaultof<int voption>.IsNone + (match Unchecked.defaultof<Result<int, string>> with Ok a -> "ok" + string a | Error _ -> "error"))
+        C "struct.default.tuple" (fun () -> let struct (a, b) = Unchecked.defaultof<struct (MStruct * int)> in Ji [ a.V; b ])
+        C "struct.default.array" (fun () -> let xs = Array.zeroCreate<MStruct> 3 in xs.[0].V <- 2; let mutable a = xs.[1] in a.V <- 3; Ji [ xs.[0].V; xs.[1].V; xs.[2].V; a.V ])
+        C "struct.default.array.2d" (fun () -> let m = Array2D.zeroCreate<MStruct> 2 2 in m.[0, 1].V <- 2; Ji [ m.[0, 0].V; m.[0, 1].V; m.[1, 1].V ])
+        C "struct.default.array.nested" (fun () -> let xs = Array.zeroCreate<MOuter> 2 in xs.[0].Inner.V <- 2; Ji [ xs.[0].Inner.V; xs.[1].Inner.V; xs.[1].W ])
+        C "struct.default.dictionary" (fun () -> let d = Dictionary<int, MStruct>() in let ok, v = d.TryGetValue 1 in B ok + string v.V)
         C "mutable.struct.tuple.option" (fun () -> let mutable a = { V = 1 } in let t, o = (a, 1), Some a in a.V <- 2; Ji [ (fst t).V; o.Value.V; a.V ])
         C "mutable.struct.members" (fun () -> let mutable a = { V = 1 } in let s = a.Self in a.V <- 2; Ji [ s.V; a.Plus 3; s.Plus 3 ])
         C "mutable.struct.equality" (fun () -> let mutable a = { V = 1 } in let b = a in let e = (a = b) in a.V <- 2; B e + B (a = b) + string (compare a b) + string a.V)

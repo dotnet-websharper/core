@@ -650,6 +650,8 @@ type ICompilation =
     abstract GetQuotation : SourcePos -> option<TypeDefinition * Method * list<string>>
     /// Get the list of attributes on a type.
     abstract GetTypeAttributes : TypeDefinition -> option<list<TypeDefinition * ParameterObject[]>>
+    /// Returns true for structs and other value types, false also if the type is not found.
+    abstract IsValueType : TypeDefinition -> bool
     /// Get the list of attributes on a field.
     abstract GetFieldAttributes : TypeDefinition * string -> option<list<TypeDefinition * ParameterObject[]>>
     /// Get the list of attributes on a method.

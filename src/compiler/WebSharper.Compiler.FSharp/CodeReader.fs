@@ -769,7 +769,7 @@ let rec private copyStruct (env: Environment) (t: FSharpType) (e: Expression) =
     | _ :: _, ConcreteType ct ->
         let v = newId()
         Let (v, JSRuntime.Clone e,
-            // items of an array that are not set yet are null
+            // a default value made in generic code is null
             Var v ^&& Sequential [
                 for name, ft in nested ->
                     FieldSet(Some (Var v), ct, name, copyStruct env ft (FieldGet(Some (Var v), ct, name)))
@@ -791,7 +791,6 @@ let private arrayModules =
 let private copyStructItems (env: Environment) (td: TypeDefinition) (meth: FSharpMemberOrFunctionOrValue) (arguments: FSharpExpr list) (t: FSharpType) (call: Expression) =
     let fromLibrary =
         match td.Value.FullName, meth.CompiledName with
-        | _, "ZeroCreate" -> false
         | "Microsoft.FSharp.Collections.SeqModule", ("ToArray" | "ToList")
         | "Microsoft.FSharp.Collections.ListModule", ("ToArray" | "OfArray" | "OfSeq")
         | "System.Collections.Generic.List`1", "ToArray" -> true

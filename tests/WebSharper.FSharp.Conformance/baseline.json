@@ -2129,6 +2129,45 @@
   "byref.reference.type": {
     "status": "pass"
   },
+  "struct.default.record": {
+    "status": "pass"
+  },
+  "struct.default.record.equality": {
+    "status": "pass"
+  },
+  "struct.default.record.plain": {
+    "status": "pass"
+  },
+  "struct.default.record.generic": {
+    "status": "pass"
+  },
+  "struct.default.inline": {
+    "status": "pass"
+  },
+  "struct.default.union": {
+    "status": "pass"
+  },
+  "struct.default.union.equality": {
+    "status": "pass"
+  },
+  "struct.default.voption.result": {
+    "status": "pass"
+  },
+  "struct.default.tuple": {
+    "status": "pass"
+  },
+  "struct.default.array": {
+    "status": "pass"
+  },
+  "struct.default.array.2d": {
+    "status": "pass"
+  },
+  "struct.default.array.nested": {
+    "status": "pass"
+  },
+  "struct.default.dictionary": {
+    "status": "pass"
+  },
   "mutable.struct.tuple.option": {
     "status": "pass"
   },

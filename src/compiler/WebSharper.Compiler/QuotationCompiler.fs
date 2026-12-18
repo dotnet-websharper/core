@@ -35,7 +35,11 @@ type private FST = FSharp.Reflection.FSharpType
 type private N = NotResolvedMemberKind
 
 type QuotationCompiler (meta : M.Info) =
-    let comp = Compilation(meta, CustomTypesReflector = A.reflectCustomType)
+    let comp =
+        Compilation(meta,
+            CustomTypesReflector = A.reflectCustomType,
+            LookupIsValueType = (fun t -> try (Reflection.LoadTypeDefinition t).IsValueType with _ -> false)
+        )
 
     let nrInline = N.Inline false
 
