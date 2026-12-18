@@ -947,6 +947,27 @@
   "local.function.iterator.enumerator": {
     "status": "pass"
   },
+  "foreach.string": {
+    "status": "pass"
+  },
+  "foreach.string.break.continue": {
+    "status": "pass"
+  },
+  "foreach.string.labeled.jump": {
+    "status": "pass"
+  },
+  "foreach.string.surrogates": {
+    "status": "pass"
+  },
+  "foreach.string.iterator": {
+    "status": "pass"
+  },
+  "foreach.string.empty": {
+    "status": "pass"
+  },
+  "string.get.enumerator": {
+    "status": "pass"
+  },
   "optional.named.args": {
     "status": "pass"
   },
