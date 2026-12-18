@@ -1921,7 +1921,11 @@ type RoslynTransformer(env: Environment) =
         let b = this.FunctionBody(symbol, b)
  
         // TODO : generics?
-        funcFromLambda(id, None, true, parameterList |> List.map (fun p -> p.ParameterId), b, [])
+        // the type parameters of a generic local function, numbered after the enclosing ones
+        let generics =
+            let outer = outerTypeParameterCount symbol
+            symbol.TypeParameters |> Seq.map (fun t -> TSType.Param (outer + t.Ordinal)) |> List.ofSeq
+        funcFromLambda(id, None, true, parameterList |> List.map (fun p -> p.ParameterId), b, generics)
         |> withStatementSourcePos x.Node
 
     member this.TransformLocalDeclarationStatement (x: LocalDeclarationStatementData) : Statement =
