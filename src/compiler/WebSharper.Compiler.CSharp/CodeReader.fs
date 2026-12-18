@@ -266,6 +266,14 @@ let tryGetUnionValueProperty (typ: ITypeSymbol) =
         nt.GetMembers("Value").OfType<IPropertySymbol>() |> Seq.tryHead |> Option.map (fun p -> p, nullable)
     | _ -> None
 
+/// The number of type parameters in scope outside the ones of a method: those of the containing type,
+/// and for a local function or lambda, those of the methods and local functions containing it
+let rec outerTypeParameterCount (m: IMethodSymbol) =
+    match m.ContainingSymbol with
+    | :? IMethodSymbol as c when m.MethodKind = MethodKind.LocalFunction || m.MethodKind = MethodKind.AnonymousFunction ->
+        outerTypeParameterCount c + c.TypeParameters.Length
+    | _ -> m.ContainingType.TypeParameters.Length
+
 type SymbolReader(comp : WebSharper.Compiler.Compilation) as self =
     let getTypeFullName (t: ITypeSymbol) =
         let rec getNamespaceOrTypeAddress acc (symbol: INamespaceOrTypeSymbol) =
@@ -435,7 +443,7 @@ type SymbolReader(comp : WebSharper.Compiler.Compilation) as self =
             let t = match t.ReducedFrom with null -> t | t -> t
             match t.TypeParameterKind with
             | TypeParameterKind.Method ->
-                TypeParameter (t.Ordinal + t.DeclaringMethod.ContainingType.TypeParameters.Length)
+                TypeParameter (t.Ordinal + outerTypeParameterCount t.DeclaringMethod)
             | TypeParameterKind.Type ->
                 TypeParameter t.Ordinal
             | _ -> errf x "Unexpected TypeParameterKind"
