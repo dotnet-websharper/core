@@ -173,6 +173,7 @@ type Compilation(meta: Info, ?hasGraph) =
     
     member val CustomTypesReflector = fun _ -> NotCustomType with get, set 
     member val LookupTypeAttributes = fun _ -> None with get, set
+    member val LookupIsValueType : TypeDefinition -> bool = fun _ -> false with get, set
     member val LookupFieldAttributes = fun _ _ -> None with get, set
     member val LookupMethodAttributes = fun _ _ -> None with get, set
     member val LookupConstructorAttributes = fun _ _ -> None with get, set
@@ -337,6 +338,7 @@ type Compilation(meta: Info, ?hasGraph) =
 
         member this.GetJavaScriptClasses() = classes.Keys |> List.ofSeq
         member this.GetTypeAttributes(typ) = this.LookupTypeAttributes typ
+        member this.IsValueType(typ) = this.LookupIsValueType typ
         member this.GetFieldAttributes(typ, field) = this.LookupFieldAttributes typ field
         member this.GetMethodAttributes(typ, meth) = this.LookupMethodAttributes typ meth
         member this.GetConstructorAttributes(typ, ctor) = this.LookupConstructorAttributes typ ctor

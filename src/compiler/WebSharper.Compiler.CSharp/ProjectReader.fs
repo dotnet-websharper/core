@@ -1819,6 +1819,7 @@ let transformAssembly (logger: LoggerBase) (comp : Compilation) (config: WsConfi
         )
 
     comp.LookupTypeAttributes <- lookupTypeAttributes
+    comp.LookupIsValueType <- fun typ -> lookupTypeDefinition typ |> Option.exists (fun s -> s.IsValueType)
     comp.LookupFieldAttributes <- lookupFieldAttributes 
     comp.LookupMethodAttributes <- lookupMethodAttributes
     comp.LookupConstructorAttributes <- lookupConstructorAttributes
