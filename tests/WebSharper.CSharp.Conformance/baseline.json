@@ -902,6 +902,24 @@
   "local.function.generic.iterator": {
     "status": "pass"
   },
+  "iterator.reenumerate.changed.param": {
+    "status": "pass"
+  },
+  "iterator.reenumerate.changed.param.goto": {
+    "status": "pass"
+  },
+  "iterator.reenumerate.changed.default.param": {
+    "status": "pass"
+  },
+  "iterator.reenumerate.changed.param.captured": {
+    "status": "pass"
+  },
+  "iterator.reenumerate.changed.param.enumerators": {
+    "status": "pass"
+  },
+  "local.function.iterator.reenumerate.changed.param": {
+    "status": "pass"
+  },
   "optional.named.args": {
     "status": "pass"
   },

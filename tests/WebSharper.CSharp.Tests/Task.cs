@@ -286,6 +286,27 @@ namespace WebSharper.CSharp.Tests
             Equal(res.ToArray(), new[] { 1, 2, 5, 6, 7 });
         }
 
+        static async IAsyncEnumerable<int> CountDown(int n)
+        {
+            while (n > 0)
+            {
+                await Task.Delay(0);
+                yield return n--;
+            }
+        }
+
+        [Test("Await Foreach twice on an async iterator changing its parameter")]
+        public async Task AwaitForeachTwice()
+        {
+            var res = new List<int>();
+            var items = CountDown(2);
+            await foreach (var a in items)
+                res.Add(a);
+            await foreach (var a in items)
+                res.Add(a);
+            Equal(res.ToArray(), new[] { 2, 1, 2, 1 });
+        }
+
         public async Task WebWorker()
         {
             if (Remoting.ShouldRun)

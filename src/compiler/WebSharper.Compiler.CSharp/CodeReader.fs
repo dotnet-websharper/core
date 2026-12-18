@@ -1496,7 +1496,13 @@ type RoslynTransformer(env: Environment) =
     /// async bodies become native async functions or state machines,
     /// backward gotos are eliminated like in methods (forward ones become labeled breaks)
     member this.FunctionBody (symbol: IMethodSymbol, body: Statement) =
-        match Continuation.iteratorBody (sr.ReadType symbol.ReturnType) body with
+        let parameters =
+            symbol.Parameters |> Seq.choose (fun p ->
+                match env.Parameters.TryGetValue(p) with
+                | true, (id, _) -> Some id
+                | _ -> None
+            ) |> List.ofSeq
+        match Continuation.iteratorBody (sr.ReadType symbol.ReturnType) parameters body with
         | Some b -> b
         | None ->
         if symbol.IsAsync then this.AsyncBody(symbol, body) else

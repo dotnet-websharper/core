@@ -751,17 +751,56 @@ type private HasYield() =
         vis.VisitStatement s
         vis.Found
 
+/// Finds the variables of a set that are changed, not counting setting the default value of a parameter
+type private ChangedVars(vars: System.Collections.Generic.HashSet<Id>) =
+    inherit Visitor()
+    let changed = System.Collections.Generic.HashSet<Id>()
+
+    let add e =
+        match IgnoreExprSourcePos e with
+        | Var v when vars.Contains v -> changed.Add v |> ignore
+        | _ -> ()
+
+    member this.Changed = changed
+
+    override this.VisitVarSet(v, value) =
+        match IgnoreExprSourcePos value with
+        | Conditional (c, _, Var x) when x = v && (match IgnoreExprSourcePos c with Binary (Var y, BinaryOperator.``===``, Undefined) -> y = v | _ -> false) -> ()
+        | _ -> add (Var v)
+        base.VisitVarSet(v, value)
+
+    override this.VisitMutatingBinary(a, op, b) =
+        add a
+        base.VisitMutatingBinary(a, op, b)
+
+    override this.VisitMutatingUnary(op, a) =
+        add a
+        base.VisitMutatingUnary(op, a)
+
+/// Each enumeration of an iterator starts from the values of the parameters at the call:
+/// copies the parameters the body changes
+let private copyChangedParameters (parameters: Id list) (s: Statement) =
+    let v = ChangedVars(System.Collections.Generic.HashSet parameters)
+    v.VisitStatement s
+    if v.Changed.Count = 0 then s else
+    let copies = parameters |> List.filter v.Changed.Contains |> List.map (fun p -> p, Id.New(?name = p.Name, ?typ = p.VarType))
+    CombineStatements [
+        for p, c in copies -> VarDeclaration(c, Var p)
+        yield ReplaceIds(dict copies).TransformStatement s
+    ]
+
 /// Translates the body of a C# method or local function that has `yield` and returns
 /// `IEnumerable<T>` or `IAsyncEnumerable<T>`. Returns None for any other body.
-let iteratorBody (returnType: Type) (s: Statement) =
+let iteratorBody (returnType: Type) (parameters: Id list) (s: Statement) =
     let isNamedType name =
         match returnType with
         | ConcreteType ct ->
             let t = ct.Entity.Value
             t.Assembly = "netstandard" && t.FullName.StartsWith name
         | _ -> false
-    if not (HasYield.Check s) then None
-    elif isNamedType "System.Collections.Generic.IAsyncEnumerable" then
+    if not (HasYield.Check s) then None else
+    let s = copyChangedParameters parameters s
+    if isNamedType "System.Collections.Generic.IAsyncEnumerable" then
         let b =
             s |> addLastReturnIfNeeded (Value (Bool false))
             |> AwaitTransformer().TransformStatement
