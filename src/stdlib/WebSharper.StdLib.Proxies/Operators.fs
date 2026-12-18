@@ -290,6 +290,8 @@ let InvalidOp (msg: string) : 'T = raise (System.InvalidOperationException(msg))
 
 let InvalidArg (arg: string) (msg: string) : 'T = raise (System.ArgumentException(msg, arg))
 
+let NullArg (arg: string) : 'T = raise (System.ArgumentNullException(arg))
+
 [<Inline>]
 let Lock (o: 'TLock) (act: unit -> 'T) = act()
 

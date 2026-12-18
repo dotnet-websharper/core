@@ -1544,6 +1544,15 @@
   "exception.invalidop": {
     "status": "pass"
   },
+  "exception.nullarg": {
+    "status": "pass"
+  },
+  "exception.nullarg.message": {
+    "status": "pass"
+  },
+  "exception.argumentnull.isargument": {
+    "status": "pass"
+  },
   "exception.custom": {
     "status": "pass"
   },
