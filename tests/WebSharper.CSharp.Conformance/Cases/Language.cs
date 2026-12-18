@@ -82,6 +82,7 @@ namespace Conformance
             System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
         }
         static string OuterGeneric<U>(U u, List<U> log) { string Inner<T>(T t) { log.Add(u); return $"{u}{t}"; } Func<U, string> f = x => { V Id<V>(V v) => v; return Id(x) + Inner(Id(2)); }; return Inner(1) + Inner("x") + f(u); }
+        static IEnumerable<string> Upper(string s) { foreach (var c in s) { if (c == ' ') continue; yield return char.ToUpper(c).ToString(); } }
         // the argument is read twice, around a call that may assign the variable passed in
         [Inline] static string ReadAround(int x, Action f) { var before = x; f(); return $"{before},{x}"; }
         [Inline] static int ReadTwice(int x, Func<int> f) => x + f() + x;
@@ -135,6 +136,13 @@ namespace Conformance
             C("iterator.enumerable.nongeneric.linq", () => J(Mixed().Cast<object>().Select(x => x.ToString()))),
             C("iterator.get.enumerator.class", () => { var b = new Bag(1, 2, 3); var r = ""; foreach (var x in b) r += x + ";"; return r + J(b.Where(x => x > 10)) + b.Sum() + Drain(((System.Collections.IEnumerable)b).GetEnumerator()); }),
             C("local.function.iterator.enumerator", () => { IEnumerator<string> F(string s) { foreach (var c in s.ToCharArray()) yield return c + "!"; } return Drain(F("ab")); }),
+            C("foreach.string", () => { var r = ""; foreach (var c in "abc") r += c + ";"; return r; }),
+            C("foreach.string.break.continue", () => { var r = ""; foreach (var c in "ab-cd.ef") { if (c == '-') continue; if (c == '.') break; r += c; } return r; }),
+            C("foreach.string.labeled.jump", () => { var r = ""; foreach (var w in new[] { "ab", "cd" }) { foreach (var c in w) { if (c == 'b') goto next; r += c; } next: r += "|"; } return r; }),
+            C("foreach.string.surrogates", () => { var n = 0; foreach (var c in "a\U0001F600b") if (c >= 0xD800 && c <= 0xDFFF) n++; return $"{n}"; }),
+            C("foreach.string.iterator", () => J(Upper("a b c"))),
+            C("foreach.string.empty", () => { var n = 0; foreach (var c in "") n++; return $"{n}"; }),
+            C("string.get.enumerator", () => { var e = "xy".GetEnumerator(); var r = ""; while (e.MoveNext()) r += e.Current; e.Dispose(); return r; }),
             C("optional.named.args", () => Opt(1) + "|" + Opt(1, c: "z") + "|" + Names(last: "L")),
             C("params", () => $"{Sum()},{Sum(1, 2, 3)},{Sum(new[] { 4, 5 })}"),
             C("out.ref", () => { int b = 3; Out(out var a, ref b); return $"{a},{b}"; }),

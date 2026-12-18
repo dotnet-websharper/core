@@ -225,6 +225,14 @@ let SFormat (format: string) (args: obj[]) =
             else r
     ))
 
+// string.GetEnumerator gives the string enumerator of the runtime, cast to this type
+[<Proxy(typeof<System.CharEnumerator>)>]
+[<Stub>]
+type private CharEnumeratorProxy [<JavaScript(false)>] () =
+    member this.Current with get() = X<char>
+    member this.MoveNext() = X<bool>
+    member this.Dispose() = ()
+
 [<Proxy(typeof<string>)>]
 [<Type "string">]
 type private StringProxy =
