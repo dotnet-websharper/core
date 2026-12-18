@@ -582,6 +582,19 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
 
     let mutable selfCtorFields = []
 
+    /// Sets the fields with the DefaultValue attribute that have a default value other than null
+    let defaultValueFields isStatic target =
+        if not cls.IsClass then [] else
+        let fBaseAnnot = { annot with IsJavaScript = not annot.IsForcedNotJavaScript }
+        [
+            for f in cls.FSharpFields do
+                if f.IsStatic = isStatic && f.IsDefaultValue && not f.IsCompilerGenerated && CodeReader.hasNonNullDefault f.FieldType then
+                    match (sr.AttributeReader.GetMemberAnnot(fBaseAnnot, Seq.append f.FieldAttributes f.PropertyAttributes)).Kind with
+                    | Some A.MemberKind.JavaScript ->
+                        yield FieldSet(target, thisType, f.Name, DefaultValueOf (sr.ReadType clsTparams f.FieldType))
+                    | _ -> ()
+        ]
+
     for i = 0 to members.Count - 1 do
         let m = members.[i]
         match m with
@@ -805,7 +818,8 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                                 match memdef with
                                 | Member.Constructor c when meth.CompiledName <> "CtorProxy" -> 
                                     try 
-                                        let b, cgenFieldNames = CodeReader.fixCtor def baseCls env.This c b
+                                        let fieldInits = defaultValueFields false (Some env.ThisVar)
+                                        let b, cgenFieldNames = CodeReader.fixCtor def baseCls env.This c fieldInits b
                                         selfCtorFields <- cgenFieldNames
                                         b
                                     with e ->
@@ -1483,6 +1497,18 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                 }
             addAccess (Metadata.FieldId f.Name) f.Accessibility
             clsMembers.Add (NotResolvedMember.Field (f.Name, nr))
+
+    match defaultValueFields true None with
+    | [] -> ()
+    | inits ->
+        let inits = ExprStatement (Sequential inits)
+        match clsMembers |> Seq.tryFindIndex (function NotResolvedMember.StaticConstructor _ -> true | _ -> false) with
+        | Some i ->
+            match clsMembers[i] with
+            | NotResolvedMember.StaticConstructor body ->
+                clsMembers[i] <- NotResolvedMember.StaticConstructor (CombineStatements [ inits; body ])
+            | _ -> ()
+        | None -> clsMembers.Add (NotResolvedMember.StaticConstructor inits)
 
     let strongName =
         annot.Name |> Option.map (fun n ->

@@ -2111,6 +2111,8 @@ type DefaultOf() =
                     MacroOk (Call(None, td, NonGeneric structDefault, []))
                 | _ ->
                     MacroOk (Ctor(td, ConstructorInfo.Default(), []))
+            | M.EnumInfo underlying ->
+                MacroOk (DefaultValueOf (NonGenericType underlying))
             | M.FSharpRecordInfo fields when c.Compilation.IsValueType td.Entity ->
                 let gs = Array.ofList td.Generics
                 withDefaultItems (fields |> List.map (fun f -> f.RecordFieldType.SubstituteGenerics gs)) (fun items ->
