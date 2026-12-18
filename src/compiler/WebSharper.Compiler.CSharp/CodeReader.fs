@@ -605,7 +605,9 @@ type Environment =
             this.Labels.Add(symbol, id)
             id
 
-    member this.GetLocalFunctionId(symbol) =
+    member this.GetLocalFunctionId(symbol: IMethodSymbol) =
+        // a call to a generic local function refers to the constructed function
+        let symbol = symbol.OriginalDefinition
         match this.LocalFunctions.TryGetValue(symbol) with
         | true, id -> id
         | _ ->

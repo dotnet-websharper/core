@@ -887,6 +887,21 @@
   "local.function.iterator.this": {
     "status": "pass"
   },
+  "local.function.generic": {
+    "status": "pass"
+  },
+  "local.function.generic.constraint": {
+    "status": "pass"
+  },
+  "local.function.generic.recursive": {
+    "status": "pass"
+  },
+  "local.function.generic.capture": {
+    "status": "pass"
+  },
+  "local.function.generic.iterator": {
+    "status": "pass"
+  },
   "optional.named.args": {
     "status": "pass"
   },
