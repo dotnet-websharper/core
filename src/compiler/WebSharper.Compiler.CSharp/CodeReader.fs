@@ -271,6 +271,14 @@ let rec allTypeParameters (x: INamedTypeSymbol) : seq<ITypeParameterSymbol> =
     if isNull x then Seq.empty else
     Seq.append (allTypeParameters x.ContainingType) x.TypeParameters
 
+/// The number of type parameters in scope outside the ones of a method: those of the containing types,
+/// and for a local function or lambda, those of the methods and local functions containing it
+let rec outerTypeParameterCount (m: IMethodSymbol) =
+    match m.ContainingSymbol with
+    | :? IMethodSymbol as c when m.MethodKind = MethodKind.LocalFunction || m.MethodKind = MethodKind.AnonymousFunction ->
+        outerTypeParameterCount c + c.TypeParameters.Length
+    | _ -> Seq.length (allTypeParameters m.ContainingType)
+
 type SymbolReader(comp : WebSharper.Compiler.Compilation) as self =
     let getTypeFullName (t: ITypeSymbol) =
         let rec getNamespaceOrTypeAddress acc (symbol: INamespaceOrTypeSymbol) =
@@ -441,7 +449,7 @@ type SymbolReader(comp : WebSharper.Compiler.Compilation) as self =
             let t = match t.ReducedFrom with null -> t | t -> t
             match t.TypeParameterKind with
             | TypeParameterKind.Method ->
-                TypeParameter (t.Ordinal + Seq.length (allTypeParameters t.DeclaringMethod.ContainingType))
+                TypeParameter (t.Ordinal + outerTypeParameterCount t.DeclaringMethod)
             | TypeParameterKind.Type ->
                 TypeParameter (t.Ordinal + Seq.length (allTypeParameters t.DeclaringType.ContainingType))
             | _ -> errf x "Unexpected TypeParameterKind"

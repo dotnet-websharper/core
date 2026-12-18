@@ -81,6 +81,7 @@ namespace Conformance
             public IEnumerator<int> GetEnumerator() { foreach (var x in items) yield return x * 10; }
             System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
         }
+        static string OuterGeneric<U>(U u, List<U> log) { string Inner<T>(T t) { log.Add(u); return $"{u}{t}"; } Func<U, string> f = x => { V Id<V>(V v) => v; return Id(x) + Inner(Id(2)); }; return Inner(1) + Inner("x") + f(u); }
         // the argument is read twice, around a call that may assign the variable passed in
         [Inline] static string ReadAround(int x, Action f) { var before = x; f(); return $"{before},{x}"; }
         [Inline] static int ReadTwice(int x, Func<int> f) => x + f() + x;
@@ -118,6 +119,7 @@ namespace Conformance
             C("local.function.generic.constraint", () => { static T Max<T>(T a, T b) where T : IComparable<T> => a.CompareTo(b) >= 0 ? a : b; return $"{Max(3, 7)},{Max("b", "a")}"; }),
             C("local.function.generic.recursive", () => { static List<T> Rev<T>(List<T> xs) => xs.Count == 0 ? new List<T>() : Rev(xs.Skip(1).ToList()).Concat(new[] { xs[0] }).ToList(); return J(Rev(new List<int> { 1, 2, 3 })) + J(Rev(new List<string> { "a", "b" })); }),
             C("local.function.generic.capture", () => { var log = new List<string>(); void Add<T>(T x) => log.Add($"{x}"); Add(1); Add("b"); Add(2.5); return J(log); }),
+            C("local.function.generic.in.generic", () => { var log = new List<string>(); return OuterGeneric("u", log) + J(log); }),
             C("local.function.generic.iterator", () => { static IEnumerable<T> Twice<T>(IEnumerable<T> xs) { foreach (var x in xs) { yield return x; yield return x; } } return J(Twice(new[] { 1, 2 })) + J(Twice(new List<string> { "a" })); }),
             C("iterator.reenumerate.changed.param", () => { var d = Down(3); return J(d) + J(d); }),
             C("iterator.reenumerate.changed.param.goto", () => { var d = DownGoto(2); return J(d) + J(d); }),

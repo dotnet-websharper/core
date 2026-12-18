@@ -899,6 +899,9 @@
   "local.function.generic.capture": {
     "status": "pass"
   },
+  "local.function.generic.in.generic": {
+    "status": "pass"
+  },
   "local.function.generic.iterator": {
     "status": "pass"
   },
