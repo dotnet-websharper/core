@@ -49,6 +49,13 @@ let isByRefDef (td: FSharpEntity) =
     // workaround for FCS bug 
     td.IsByRef || td.CompiledName = "byref`2"
 
+/// The default value of the type is not null. False for type parameters, as it is not known.
+let hasNonNullDefault (t: FSharpType) =
+    let t = getOrigType t
+    not t.IsGenericParameter && (
+        t.IsStructTupleType || (t.HasTypeDefinition && not (isByRefDef t.TypeDefinition) && t.TypeDefinition.IsValueType)
+    )
+
 let isUnit (t: FSharpType) =
     let t = getOrigType t
     if not t.HasTypeDefinition then false else
@@ -178,7 +185,8 @@ let (|NestedLambda|_|) x =
     | P.Lambda(arg, body) -> nestedLambda [ arg ] body |> Some
     | _ -> None
 
-type FixCtorTransformer(typ, btyp, thisVar, thisCtor) =
+/// `fieldInits` run after the base constructor, and not if another constructor of the type is called
+type FixCtorTransformer(typ, btyp, thisVar, thisCtor, fieldInits: Expression list) =
     inherit Transformer()
 
     let mutable addedChainedCtor = false
@@ -212,6 +220,7 @@ type FixCtorTransformer(typ, btyp, thisVar, thisCtor) =
         if addedChainedCtor then Ctor (t, c, a) else
         addedChainedCtor <- true
         let isBase = t.Entity <> typ
+        let withFieldInits e = if isBase && not (List.isEmpty fieldInits) then Sequential (e :: fieldInits) else e
         let tn = typ.Value.FullName
         if (not isBase || Option.isSome btyp) && not (tn = "System.Object" || tn = "System.Exception") then
             if t.Entity.Value.FullName = "System.Exception" then 
@@ -227,24 +236,27 @@ type FixCtorTransformer(typ, btyp, thisVar, thisCtor) =
                     | Some i ->
                         yield ItemSet(JSThis, Value (String "inner"), i)
                     | None -> ()
+                    yield! fieldInits
                 ]
             else
                 if not isBase && thisCtor = c then
                     failwith <| sprintf "Self referencing constructor in %s" t.Entity.Value.FullName
                 else
-                    ChainedCtor(isBase, t, c, a) 
-        else JSThis
+                    ChainedCtor(isBase, t, c, a) |> withFieldInits
+        else withFieldInits JSThis
 
     member this.Fix(expr) = 
         let res = this.TransformExpression(expr)
         match btyp with
         | Some b when not addedChainedCtor -> 
-            Sequential [ ChainedCtor(true, b, ConstructorInfo.Default(), []); res ]
+            Sequential [ yield ChainedCtor(true, b, ConstructorInfo.Default(), []); yield! fieldInits; yield res ]
+        | None when not addedChainedCtor && not (List.isEmpty fieldInits) ->
+            Sequential (fieldInits @ [ res ])
         | _ -> res
         , cgenFieldNames
 
-let fixCtor thisTyp baseTyp thisVar c expr =
-    FixCtorTransformer(thisTyp, baseTyp, thisVar, c).Fix(expr)
+let fixCtor thisTyp baseTyp thisVar c fieldInits expr =
+    FixCtorTransformer(thisTyp, baseTyp, thisVar, c, fieldInits).Fix(expr)
 
 module Definitions =
     let List =
@@ -1280,8 +1292,11 @@ and transformWithoutCopy (env: Environment) (expr: FSharpExpr) =
             if td.IsFSharpRecord || td.IsFSharpExceptionDeclaration then
                 NewRecord (t, Seq.map2 (fun x (f: FSharpField) -> if f.IsMutable then trStored x else tr x) items td.FSharpFields |> List.ofSeq)
             else
-                let fields = td.FSharpFields
-                if items.Length <> fields.Count then
+                // not set here: static fields, fields with the DefaultValue attribute, and `init@`, added for `as this`
+                let fields =
+                    td.FSharpFields
+                    |> Seq.filter (fun f -> not (f.IsStatic || f.IsDefaultValue || f.IsCompilerGenerated)) |> List.ofSeq
+                if items.Length <> fields.Length then
                     parsefailf "Number of val fields and explicit constructor arguments do not match"    
                 else                            
                     Sequential [

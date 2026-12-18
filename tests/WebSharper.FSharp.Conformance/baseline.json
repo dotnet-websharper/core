@@ -2183,6 +2183,51 @@
   "mutable.struct.dictionary": {
     "status": "pass"
   },
+  "default.field.numbers": {
+    "status": "pass"
+  },
+  "default.field.others": {
+    "status": "pass"
+  },
+  "default.field.structs": {
+    "status": "pass"
+  },
+  "default.field.enum": {
+    "status": "pass"
+  },
+  "default.field.set": {
+    "status": "pass"
+  },
+  "default.field.self": {
+    "status": "pass"
+  },
+  "default.field.explicit": {
+    "status": "pass"
+  },
+  "default.field.derived": {
+    "status": "pass"
+  },
+  "default.field.explicit.derived": {
+    "status": "pass"
+  },
+  "default.field.generic": {
+    "status": "pass"
+  },
+  "default.field.static": {
+    "status": "pass"
+  },
+  "default.field.static.let": {
+    "status": "pass"
+  },
+  "default.field.exception": {
+    "status": "pass"
+  },
+  "default.enum": {
+    "status": "pass"
+  },
+  "default.enum.array": {
+    "status": "pass"
+  },
   "datetime.parts": {
     "status": "pass"
   },

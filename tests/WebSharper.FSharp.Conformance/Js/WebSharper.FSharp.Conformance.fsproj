@@ -22,6 +22,7 @@
     <Compile Include="..\Cases\Language.fs" />
     <Compile Include="..\Cases\Ordering.fs" />
     <Compile Include="..\Cases\MutableStructs.fs" />
+    <Compile Include="..\Cases\DefaultFields.fs" />
     <Compile Include="..\Cases\Dates.fs" />
     <Compile Include="..\Cases\Runner.fs" />
     <None Include="paket.references" />
