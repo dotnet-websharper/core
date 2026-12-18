@@ -31,8 +31,8 @@ type private D<'K,'V> = Dictionary<'K,'V>
 [<JavaScript>]
 module internal DictionaryUtil =
 
-    let notPresent () =
-        raise (KeyNotFoundException())
+    let notPresent (key: obj) =
+        raise (KeyNotFoundException("The given key '" + string key + "' was not present in the dictionary."))
 
     let alreadyAdded () =
         raise (System.ArgumentException("An item with the same key has already been added."))
@@ -216,11 +216,13 @@ type internal Dictionary<'K,'V when 'K : equality>
             let h = hash k
             let d : Array<KVP<'K,'V>> = getBucket data h
             if d ==. null then
-                notPresent()
+                notPresent (box k)
             else
-                d.Self |> Array.pick (fun (KeyValue(dk, v)) -> 
-                    if equals.Call(dk, k) then Some v else None
-                ) 
+                match d.Self |> Array.tryPick (fun (KeyValue(dk, v)) -> 
+                        if equals.Call(dk, k) then Some v else None
+                    ) with
+                | Some v -> v
+                | None -> notPresent (box k)
 
         let set k v =
             let h = hash k

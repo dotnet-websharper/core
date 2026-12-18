@@ -135,7 +135,7 @@ type private ArgumentOutOfRangeExceptionProxy =
         new ArgumentOutOfRangeExceptionProxy(argumentName, "Specified argument was out of the range of valid values.")
 
     new (argumentName: string, message: string) =
-        { inherit exn(message + "\nParameter name: " + argumentName) }
+        { inherit exn(if isNull argumentName then message else message + " (Parameter '" + argumentName + "')") }
 
 [<Proxy(typeof<System.ArgumentNullException>)>]
 [<Name "ArgumentNullException">]
@@ -149,7 +149,7 @@ type private ArgumentNullExceptionProxy =
         new ArgumentNullExceptionProxy(argumentName, "Value cannot be null.")
 
     new (argumentName: string, message: string) =
-        { inherit exn(message + "\nParameter name: " + argumentName) }
+        { inherit exn(if isNull argumentName then message else message + " (Parameter '" + argumentName + "')") }
 
 [<Proxy(typeof<System.InvalidOperationException>)>]
 [<Name "InvalidOperationException">]

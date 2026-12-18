@@ -30,7 +30,7 @@ type internal N =
     static member Parse<'T>(s: string, min: 'T, max: 'T, overflowMsg) =
         let x : float = JS.Plus s
         if x !==. (x -. (x %. 1)) then
-            raise (System.FormatException "Input string was not in a correct format.")
+            raise (System.FormatException ("The input string '" + s + "' was not in a correct format."))
         elif (x <. min) || (x >. max) then
             raise (System.OverflowException overflowMsg)
         else As<'T> x
@@ -45,7 +45,7 @@ type internal N =
     static member ParseBigInt<'T>(s: string, min: 'T, max: 'T, overflowMsg) =
         let x = bigint.Parse s
         if x !==. (x -. (x %. 1L)) then
-            raise (System.FormatException "Input string was not in a correct format.")
+            raise (System.FormatException ("The input string '" + s + "' was not in a correct format."))
         elif (x <. min) || (x >. max) then
             raise (System.OverflowException overflowMsg)
         else As<'T> x
