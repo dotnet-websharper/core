@@ -41,14 +41,11 @@ let Set (array: 'T[,]) (n:int) (m:int) (x:'T) = F.SetArray2D array n m x
 let ZeroCreate (n:int) (m:int) = F.Array2DZeroCreate n m
     
 [<Inline>]
-let Create n m (x:'T) =
-    let arr = As<'T[,]>(Array.init n (fun _ -> Array.create m x))
-    arr?dims <- 2
-    arr
+let Create n m (x:'T) = F.Array2DCreate n m x
      
 [<Name "init">]
 let Initialize n m f = 
-    let array = ZeroCreate n m : 'T[,]  
+    let array = F.Array2DCreate n m (As<'T> null)
     for i = 0 to n - 1 do 
         for j = 0 to m - 1 do 
             array.[i, j] <- f i j

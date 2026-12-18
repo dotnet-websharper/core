@@ -57,6 +57,7 @@ module Runner =
                 Patterns.Cases ()
                 Language.Cases ()
                 Ordering.Cases ()
+                MutableStructs.Cases ()
                 Dates.Cases ()
             ]
         [|
