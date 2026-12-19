@@ -150,7 +150,8 @@ type PackageTypeResults =
 
 /// `factories`: static factory methods for the constructors that take a tag (classes with several constructors), the
 /// API of such constructors for TypeScript. In the JavaScript output only when TypeScript declarations are written too.
-let packageTypeWith (factories: bool) (output: O) (refMeta: M.Info) (current: M.Info) asmName flattened (content: PackageContent) =
+/// `untrimmed`: has the default implementations of all interface methods, also those that nothing calls in a bundle.
+let packageTypeWith (factories: bool) (output: O) (untrimmed: M.Info) (refMeta: M.Info) (current: M.Info) asmName flattened (content: PackageContent) =
     let imports = Dictionary<AST.CodeResource, Dictionary<string, Id>>()
     // modules generated for .NET types: they sit next to the importing module, not among the resources under Content/
     let generatedModules = HashSet<AST.CodeResource>()
@@ -1875,7 +1876,7 @@ let packageTypeWith (factories: bool) (output: O) (refMeta: M.Info) (current: M.
         let gen = getGenerics 0 i.Generics
         let gsArr = Array.ofList i.Generics
         let inlineMethods =
-            match current.Classes.TryFind(typ) with
+            match untrimmed.Classes.TryFind(typ) with
             | Some (_, _, Some c) -> 
                 c.Methods.Keys |> Array.ofSeq
             | _ ->
@@ -2164,7 +2165,7 @@ let jsInteropClasses =
 
 /// `factories`: see packageTypeWith
 let packageAssemblyWith factories output (refMeta: M.Info) (current: M.Info) asmName flattened entryPoint entryPointStyle =
-    let packageType = packageTypeWith factories
+    let packageType output = packageTypeWith factories output current
     let pkgs = ResizeArray()
     let classes = HashSet(current.Classes.Keys)
     let pkgTyp (typ: TypeDefinition) =
@@ -2195,15 +2196,16 @@ let packageAssembly output refMeta current asmName flattened entryPoint entryPoi
     packageAssemblyWith (output <> O.JavaScript) output refMeta current asmName flattened entryPoint entryPointStyle
 
 let packageType output refMeta current asmName flattened content =
-    packageTypeWith (output <> O.JavaScript) output refMeta current asmName flattened content
+    packageTypeWith (output <> O.JavaScript) output current refMeta current asmName flattened content
 
-let bundleAssembly output (refMeta: M.Info) (current: M.Info) asmName entryPoint entryPointStyle =
+/// `current` is the part of `untrimmed` that is in the bundle
+let bundleAssembly output (untrimmed: M.Info) (current: M.Info) asmName entryPoint entryPointStyle =
     let types =
         Seq.append current.Interfaces.Keys current.Classes.Keys
         |> Seq.distinct
         |> Array.ofSeq
 
-    let pkg = packageType output refMeta current asmName false (Bundle (types, entryPointStyle, entryPoint))
+    let pkg = packageTypeWith (output <> O.JavaScript) output untrimmed current current asmName false (Bundle (types, entryPointStyle, entryPoint))
     pkg.Statements
 
 let getImportedModules (pkg: Statement list) =
@@ -2542,7 +2544,7 @@ let entryPointBundles (runtimeMeta: M.Info) (graph: DependencyGraph.Graph) asmNa
                     s.Add(m) |> ignore
                     exportedTypes.Add(td, s)
 
-        let pkg = packageType output trimmed trimmed asmName false (Bundle (types, SiteletBundle exportedTypes, None))
+        let pkg = packageTypeWith (output <> O.JavaScript) output runtimeMeta trimmed trimmed asmName false (Bundle (types, SiteletBundle exportedTypes, None))
         pkg.Statements, pkg.BundleExports
 
     [| for b in bundles -> b.Key, package b |]

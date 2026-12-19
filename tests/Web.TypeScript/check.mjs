@@ -28,6 +28,7 @@
 //   library   ../Web.TypeScript.Library/tsconfig.json: the .ts output of a javascriptExport library (build/), with
 //             TypeScript using it through index.ts
 //   bundle    ../WebSharper.SPA.Tests/tsconfig.json: the .ts output of a bundle (SPA) project (build/)
+//   smallbundle  ../Web.TypeScript.Bundle/tsconfig.json: the same for a bundle with a small part of the standard library
 //   fsconformance, csconformance  ../WebSharper.FSharp.Conformance/Js/tsconfig.json and
 //             ../WebSharper.CSharp.Conformance/Ts/tsconfig.json: the .ts output of the conformance cases
 //   librarydts ../WebSharper.Library.Tests/tsconfig.json: the .d.ts output of a javascriptExport library, `strict`
@@ -35,8 +36,8 @@
 //   node check.mjs            print the number of errors per file, fail when there are any
 //   node check.mjs --list     also print every error
 //
-// Build Web.TypeScript, Web.TypeScript.Declarations, Web.TypeScript.Library, WebSharper.SPA.Tests, WebSharper.Library.Tests and the
-// two conformance projects first (Release, part of WebSharper.sln), and run
+// Build Web.TypeScript, Web.TypeScript.Declarations, Web.TypeScript.Library, Web.TypeScript.Bundle, WebSharper.SPA.Tests,
+// WebSharper.Library.Tests and the two conformance projects first (Release, part of WebSharper.sln), and run
 // `npm install` in the repository root for `typescript`. See README.md.
 
 import { existsSync } from "node:fs";
@@ -56,6 +57,7 @@ const corpora = {
   consumer: { config: join(decls, "consumer", "tsconfig.json"), root: join(decls, "consumer"), ownOnly: true },
   library: { config: join(here, "..", "Web.TypeScript.Library", "tsconfig.json"), root: join(here, "..", "Web.TypeScript.Library", "build") },
   bundle: { config: join(here, "..", "WebSharper.SPA.Tests", "tsconfig.json"), root: join(here, "..", "WebSharper.SPA.Tests", "build") },
+  smallbundle: { config: join(here, "..", "Web.TypeScript.Bundle", "tsconfig.json"), root: join(here, "..", "Web.TypeScript.Bundle", "build") },
   fsconformance: { config: join(here, "..", "WebSharper.FSharp.Conformance", "Js", "tsconfig.json"), root: join(here, "..", "WebSharper.FSharp.Conformance", "Js", "build") },
   csconformance: { config: join(here, "..", "WebSharper.CSharp.Conformance", "Ts", "tsconfig.json"), root: join(here, "..", "WebSharper.CSharp.Conformance", "Ts", "build") },
   librarydts: { config: join(here, "..", "WebSharper.Library.Tests", "tsconfig.json"), root: join(here, "..", "WebSharper.Library.Tests", "build") },

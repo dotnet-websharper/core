@@ -36,6 +36,7 @@ websharper.log
 /tests/WebSharper.CSharp.StaticHtml.Tests/build
 /tests/WebSharper.Library.Tests/build
 /tests/Web.TypeScript.Library/build
+/tests/Web.TypeScript.Bundle/build
 /tests/WebSharper.SPA.Tests/build
 /tests/WebSharper.SPA.Tests/wwwroot/Scripts
 /tests/Web/build

@@ -152,7 +152,7 @@ module Bundling =
                     if dce <> Some false then trimMetadata meta nodes 
                     else meta
                 let asmName = Path.GetFileNameWithoutExtension o.Config.AssemblyFile
-                JavaScriptPackager.bundleAssembly output current current asmName o.EntryPoint o.EntryPointStyle
+                JavaScriptPackager.bundleAssembly output meta current asmName o.EntryPoint o.EntryPointStyle
             with e -> 
                 CommandTools.argError ("Error during bundling: " + e.Message + " at " + e.StackTrace)
         let pkg = package O.JavaScript

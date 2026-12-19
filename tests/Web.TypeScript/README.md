@@ -15,6 +15,7 @@ any error:
   `../Web.TypeScript.Library/consumer.ts` importing from `index.ts`, not `strict` as `ts`.
 - `bundle`: the `.ts` of the bundle (SPA) project `../WebSharper.SPA.Tests`, which runs most of the test assemblies,
   not `strict` as `ts`.
+- `smallbundle`: the `.ts` of `../Web.TypeScript.Bundle`, a bundle with only a small part of the standard library.
 - `fsconformance`, `csconformance`: the `.ts` modules of the cases of `../WebSharper.FSharp.Conformance` and
   `../WebSharper.CSharp.Conformance`, not `strict`.
 - `librarydts`: the `.d.ts` files and `index.d.ts` of the npm package built by `../WebSharper.Library.Tests`, with
@@ -22,7 +23,8 @@ any error:
 
 The settings and files of each check are in a `tsconfig.json`: `tsconfig.json` here,
 `../Web.TypeScript.Declarations/tsconfig.json`, `../Web.TypeScript.Declarations/consumer/tsconfig.json`,
-`../Web.TypeScript.Library/tsconfig.json`, `../WebSharper.SPA.Tests/tsconfig.json` and `../WebSharper.Library.Tests/tsconfig.json`, which
+`../Web.TypeScript.Library/tsconfig.json`, `../Web.TypeScript.Bundle/tsconfig.json`,
+`../WebSharper.SPA.Tests/tsconfig.json` and `../WebSharper.Library.Tests/tsconfig.json`, which
 extend the first one: ES2022, bundler module resolution, no `skipLibCheck`. Editors use them for the generated files
 too, and `npx tsc -p <tsconfig.json>` from the repository root gives the same errors.
 
@@ -34,6 +36,7 @@ All of them use TypeScript from the repository root (`npm install` there).
 dotnet build tests/Web.TypeScript -c Release
 dotnet build tests/Web.TypeScript.Declarations -c Release
 dotnet build tests/Web.TypeScript.Library -c Release
+dotnet build tests/Web.TypeScript.Bundle -c Release
 dotnet build tests/WebSharper.Library.Tests -c Release
 dotnet build tests/WebSharper.SPA.Tests -c Release
 dotnet build tests/WebSharper.FSharp.Conformance/Js -c Release
