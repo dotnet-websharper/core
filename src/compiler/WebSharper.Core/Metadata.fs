@@ -174,6 +174,12 @@ type CompiledFieldInfo =
          Order : int
     }
 
+/// A member of a class by its .NET identity
+type ClassMemberId =
+    | ConstructorId of Constructor
+    | MethodId of Method
+    | FieldId of string
+
 type ClassInfo =
     {
         BaseClass : option<Concrete<TypeDefinition>>
@@ -189,6 +195,9 @@ type ClassInfo =
         IsStub : bool // is the class just a declaration
         Macros : list<TypeDefinition * option<ParameterObject>>
         Type : option<TSType>
+        /// The members that are not public in .NET, with their TypeScript accessibility (`Private` for private and
+        /// internal, `Protected` for protected), for TypeScript declarations. Public members are not listed.
+        NonPublic : IDictionary<ClassMemberId, Modifiers>
     }
 
     static member None =
@@ -206,6 +215,7 @@ type ClassInfo =
             IsStub = true
             Macros = []
             Type = None
+            NonPublic = dict []
         }
         
 type IClassInfo =
@@ -462,6 +472,7 @@ type Info =
                         IsStub = a.IsStub && b.IsStub
                         StaticConstructor = combine a.StaticConstructor b.StaticConstructor
                         Type = combine a.Type b.Type
+                        NonPublic = Dict.union [a.NonPublic; b.NonPublic]
                     },
                     mergedAddr
                 )

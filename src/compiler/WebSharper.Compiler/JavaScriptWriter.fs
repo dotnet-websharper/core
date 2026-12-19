@@ -77,8 +77,27 @@ type Environment =
     /// Declaration kind for a variable declared with a value
     member this.DeclKind(id: Id) =
         if id.IsMutable && this.Reassigned.Contains id then J.LetDecl else J.ConstDecl
+
+    /// Declaration kind for a variable declared without a value: assigned later in code,
+    /// but a `.d.ts` only declares the exported value (for example a nullary union case)
+    member this.UndefinedDeclKind =
+        if this.Output = O.TypeScriptDeclaration then J.ConstDecl else J.LetDecl
         
 let undef = J.Unary(J.UnaryOperator.``void``, J.Constant (J.Literal.Number "0"))
+
+/// In a function returning void, `return x` is written as `x; return;`: the value of a statement in tail
+/// position, for example an assignment, would be checked against void by TypeScript. Nested functions are left as is.
+let voidReturns (body: Statement) =
+    { new Transformer() with
+        override this.TransformFunction (a, t, r, b) = Function (a, t, r, b)
+        override this.TransformFuncDeclaration (a, b, c, d, e) = FuncDeclaration (a, b, c, d, e)
+        override this.TransformClass (a, b, c, d, e, f) = Class (a, b, c, d, e, f)
+        override this.TransformReturn e =
+            match e with
+            | IgnoreSourcePos.Undefined
+            | IgnoreSourcePos.Unary (UnaryOperator.``void``, _) -> Return e
+            | _ -> Return (Unary (UnaryOperator.``void``, e))
+    }.TransformStatement body
 
 let globalThis = J.Var (J.Id.New "globalThis")
 
@@ -163,8 +182,10 @@ let defineId (env: Environment) (id: Id) =
         match id.TSType with
         | Some tt -> registerTSType env tt
         | _ -> ()
-    let opt = env.Output <> O.JavaScript && id.IsOptional 
-    J.Id.New(name, opt = opt, rest = id.IsRest)
+    let opt = env.Output <> O.JavaScript && id.IsOptional
+    // a TypeScript `this` parameter, written as is (not escaped as a keyword)
+    let isThisParam = id.HasStrongName && name = "this"
+    J.Id.New(name, opt = opt, rest = id.IsRest, typn = isThisParam)
 
 let defineImportedId (env: Environment) (id: Id) =
     let iname = id.Name.Value
@@ -259,7 +280,7 @@ type RegisterTSTypes(env: Environment) =
     override this.VisitClassMethod (_, _, _, _, _, t) = 
         registerTSType env t    
 
-    override this.VisitClassConstructor (_, _, _, t) =
+    override this.VisitClassConstructor (_, _, _, t, _) =
         registerTSType env t    
 
     override this.VisitClassProperty (_, _, t, _) =
@@ -392,6 +413,55 @@ let transformMemberKind k =
     | MemberKind.Setter -> J.Set
     | MemberKind.Simple -> J.Simple
 
+/// An operand of an equality check that TypeScript compares by its literal value or identity, and rejects the check if it
+/// always has the same result (`-1 == 0`, `NaN === x`, `[1] === [1]`). It needs a cast to `any`.
+let private isLiteralOperand (e: J.Expression) =
+    match J.IgnoreExprPos e with
+    | J.Constant J.Null -> false
+    | J.Constant _
+    | J.Unary ((J.UnaryOperator.``-`` | J.UnaryOperator.``+``), J.IgnoreEPos (J.Constant _))
+    | J.NewArray _ | J.NewObject _ | J.NewRegex _ | J.Lambda _ | J.ClassExpr _ -> true
+    | J.Var id -> id.Name = "NaN"
+    | _ -> false
+
+let private isNaN (e: J.Expression) =
+    match J.IgnoreExprPos e with
+    | J.Constant (J.Number "NaN") -> true
+    | J.Var id -> id.Name = "NaN"
+    | _ -> false
+
+/// Arithmetic, bitwise and comparison operators: their result is never null or undefined
+let private (|ValueOperator|_|) op =
+    match op with
+    | J.BinaryOperator.``+`` | J.BinaryOperator.``-`` | J.BinaryOperator.``*`` | J.BinaryOperator.``/`` | J.BinaryOperator.``%``
+    | J.BinaryOperator.``|`` | J.BinaryOperator.``&`` | J.BinaryOperator.``^`` 
+    | J.BinaryOperator.``<<`` | J.BinaryOperator.``>>`` | J.BinaryOperator.``>>>``
+    | J.BinaryOperator.``==`` | J.BinaryOperator.``!=`` | J.BinaryOperator.``===`` | J.BinaryOperator.``!==``
+    | J.BinaryOperator.``<`` | J.BinaryOperator.``<=`` | J.BinaryOperator.``>`` | J.BinaryOperator.``>=``
+    | J.BinaryOperator.``in`` | J.BinaryOperator.``instanceof`` -> Some ()
+    | _ -> None
+
+/// Whether an expression is always (Some true) or never (Some false) null or undefined by its form alone, also under
+/// casts. TypeScript rejects `??` after such an expression.
+let rec private alwaysNullish (e: J.Expression) =
+    match J.IgnoreExprPos e with
+    | J.Cast (_, x) -> alwaysNullish x
+    | J.Constant J.Null
+    | J.Unary (J.UnaryOperator.``void``, J.IgnoreEPos (J.Constant _)) -> Some true
+    | J.Constant _ 
+    | J.NewArray _ | J.NewObject _ | J.NewRegex _ | J.Lambda _ | J.ClassExpr _ | J.New _ | J.TemplateLiteral (None, _, _) 
+    | J.Unary ((J.UnaryOperator.``-`` | J.UnaryOperator.``+`` | J.UnaryOperator.``!`` | J.UnaryOperator.``~`` | J.UnaryOperator.``typeof``), _) 
+    | J.Binary (_, ValueOperator, _) -> Some false
+    | J.Conditional (_, a, b) ->
+        match alwaysNullish a, alwaysNullish b with
+        | Some a, Some b when a = b -> Some a
+        | _ -> None
+    | _ -> None
+
+/// Accessibility and readonly modifiers of class members, TypeScript only
+let tsModifiers (env: Environment) (m: Modifiers) =
+    if env.Output = O.JavaScript then Modifiers.None else m
+
 let rec transformExpr (env: Environment) (expr: Expression) : J.Expression =
     let inline trE x = transformExpr env x
     let inline trI x = transformId env x
@@ -421,6 +491,10 @@ let rec transformExpr (env: Environment) (expr: Expression) : J.Expression =
         | UInt16Array v -> J.NewArray [ for b in v -> Some (J.Constant (J.Number (string b))) ]
         | JSNumber s -> J.Number s |> J.Constant
         | Decimal _ -> failwith "Cannot write Decimal directly to JavaScript output"
+    | Application (ItemGet (IgnoreSourcePos.NewArray (_ :: _) as arr, Value (String "concat"), _), [ rest ], _) when env.Output = O.TypeScript ->
+        // the arguments before those of a ParamArray can have other types than the rest
+        let arr = J.Cast(transformType env TSType.Any, trE arr)
+        J.Application (J.Binary(arr, J.BinaryOperator.``.``, J.Constant (J.String "concat")), [], [ trE rest ])
     | Application (e, ps, i) -> J.Application (trE e, transformGenerics env i.Params, ps |> List.map trE)
     | VarSet (id, e) -> J.Binary(J.Var (trI id), J.BinaryOperator.``=``, trE e)   
     | ExprSourcePos (pos, e) -> 
@@ -439,6 +513,12 @@ let rec transformExpr (env: Environment) (expr: Expression) : J.Expression =
         let args = getUsedArgs ids b innerEnv |> withDefaults innerEnv ids defaults
         CollectVariables(innerEnv).VisitStatement(b)
         let body = b |> transformStatement innerEnv |> flattenFuncBody
+        let body =
+            match body, IgnoreStatementSourcePos b with
+            | [], Return IgnoreSourcePos.Undefined when env.Output = O.TypeScript ->
+                // `() => { }` would be typed as returning void, where a value is expected
+                [ J.Return (Some undef) ]
+            | _ -> body
         //let useStrict =
         //    if env.OuterScope then
         //        [ J.Ignore (J.Constant (J.String "use strict")) ]
@@ -467,7 +547,7 @@ let rec transformExpr (env: Environment) (expr: Expression) : J.Expression =
     | TemplateString (tag, parts, holes) ->
         J.TemplateLiteral (Option.map trE tag, parts, List.map trE holes)
     | OptionalChain (o, v, chain) ->
-        let trO = trE o
+        let trO = transformAccessTarget env o
         let vId = defineId env v
         let trChain = trE chain
         let isRoot x =
@@ -492,7 +572,28 @@ let rec transformExpr (env: Environment) (expr: Expression) : J.Expression =
             let body = J.Conditional(J.Binary(J.Var vId, J.BinaryOperator.``==``, J.Constant J.Null), undef, trChain)
             J.Application(J.Lambda(None, [ vId ], [ J.Return (Some body) ], true, J.Normal), [], [ trO ])
     | ItemGet (x, y, _) 
-        -> (trE x).[trE y]
+        -> (transformAccessTarget env x).[trE y]
+    | Binary (x, (BinaryOperator.``===`` | BinaryOperator.``!==`` | BinaryOperator.``==`` | BinaryOperator.``!=`` as y), z)
+        when env.Output = O.TypeScript ->
+        let a = trE x
+        let b = trE z
+        let asAny e = J.Cast(transformType env TSType.Any, e)
+        let isObject e = match J.IgnoreExprPos e with J.Constant _ | J.Unary _ | J.Var _ -> false | _ -> isLiteralOperand e
+        let castA = isNaN a || isObject a || (isLiteralOperand a && isLiteralOperand b)
+        let castB = isNaN b || isObject b
+        let op =
+            match y with
+            | BinaryOperator.``===`` -> J.BinaryOperator.``===``
+            | BinaryOperator.``!==`` -> J.BinaryOperator.``!==``
+            | BinaryOperator.``==`` -> J.BinaryOperator.``==``
+            | _ -> J.BinaryOperator.``!=``
+        J.Binary((if castA then asAny a else a), op, (if castB then asAny b else b))
+    | Binary (x, BinaryOperator.``??``, z) when env.Output = O.TypeScript ->
+        let a = trE x
+        match alwaysNullish a with
+        | Some true -> trE z
+        | Some false -> a
+        | None -> J.Binary(a, J.BinaryOperator.``??``, trE z)
     | Binary (x, y, z) ->
         match y with
         | BinaryOperator.``!==``        -> J.Binary(trE x, J.BinaryOperator.``!==``       , trE z)
@@ -553,6 +654,9 @@ let rec transformExpr (env: Environment) (expr: Expression) : J.Expression =
                     | (MemberKind.Getter | MemberKind.Setter), J.IgnoreEPos (J.Lambda (n, args, b, true, kind)) ->
                         // accessors are written as methods
                         J.Lambda (n, args, b, false, kind)
+                    // a `null` field would get the type `null`: reading a member of it is an error in TypeScript
+                    | MemberKind.Simple, trV when env.Output = O.TypeScript && (match v with IgnoreSourcePos.Value Null -> true | _ -> false) ->
+                        J.Cast(transformType env TSType.Any, trV)
                     | _, trV -> trV
                 k, transformMemberKind mk, trV
             )
@@ -590,7 +694,7 @@ let rec transformExpr (env: Environment) (expr: Expression) : J.Expression =
         J.Cast(transformType env t, trE e)
     | ClassExpr (n, b, m, g, bg) ->
         let innerEnv = env.NewInner()
-        let jn = n |> Option.map (fun n -> (defineId innerEnv n).WithGenerics(transformGenerics env g))
+        let jn = n |> Option.map (fun n -> (defineId innerEnv n).WithGenerics(transformGenericParams env g))
         let trB =
             match b with
             | Some b -> 
@@ -671,9 +775,9 @@ and transformStatement (env: Environment) (statement: Statement) : J.Statement =
                 match undefined with
                 | [] -> ()
                 | xs ->
-                    yield J.Vars(xs |> List.map (fun (id, _) -> transformIdTyped env id, None), J.LetDecl)
+                    yield J.Vars(xs |> List.map (fun (id, _) -> transformIdTyped env id, None), env.UndefinedDeclKind)
                 for id, e in withValues do
-                    yield J.Vars([transformIdTyped env id, Some (trE e)], env.DeclKind id)
+                    yield J.Vars([transformIdDecl env id e, Some (trE e)], env.DeclKind id)
             ]
         let rec addBlock s =
             let decls, rest = varDeclarationPrefix s
@@ -761,7 +865,7 @@ and transformStatement (env: Environment) (statement: Statement) : J.Statement =
     | VarDeclaration (id, e) ->
         match e with
         | IgnoreSourcePos.Undefined -> 
-            J.Vars([transformIdTyped env id, None], J.LetDecl)
+            J.Vars([transformIdTyped env id, None], env.UndefinedDeclKind)
             //J.Empty 
         //| IgnoreSourcePos.Application(Var importId, args, { Purity = NonPure; KnownLength = Some 0 }) when importId = Id.Import() ->
         //    match args with
@@ -771,15 +875,26 @@ and transformStatement (env: Environment) (statement: Statement) : J.Statement =
         //        J.Import(Some export, defineId env false id, from)  
         //    | _ -> failwith "unrecognized args for import"
         | _ -> 
-            J.Vars([transformIdTyped env id, Some (trE e)], env.DeclKind id)
+            J.Vars([transformIdDecl env id e, Some (trE e)], env.DeclKind id)
             //J.Ignore(J.Binary(J.Var (transformId env id), J.BinaryOperator.``=``, trE e))
     | FuncDeclaration (x, ids, t, b, g) ->
-        let jsgen = g |> transformGenerics env
+        let x =
+            match x.TSType, ids with
+            | Some (TSType.TypeGuard (_, gt)), [ p ] ->
+                // the guard names the parameter, which a bundle declares with a new id
+                x.WithType(Some (TSType (TSType.TypeGuard (p, gt))))
+            | _ -> x
+        let jsgen = g |> transformGenericParams env
         let defaults, b = extractParamDefaults ids b
         let innerEnv = env.NewInner()
         let args = getUsedArgs ids b innerEnv |> withDefaults innerEnv ids defaults
         let id = transformIdTyped innerEnv x
         let id = id.WithGenerics(jsgen)
+        let b =
+            // the type of the function's id is its return type
+            match x.TSType with
+            | Some TSType.Void when env.Output = O.TypeScript -> voidReturns b
+            | _ -> b
         CollectVariables(innerEnv).VisitStatement(b)
         let body =
             match b |> transformStatement innerEnv with
@@ -792,7 +907,7 @@ and transformStatement (env: Environment) (statement: Statement) : J.Statement =
             | b -> [ b ]
         J.Function(id, args, (if env.Output = O.TypeScriptDeclaration then None else Some (flattenJS body)), J.Normal)
     | FuncSignature (x, ids, t, g) ->
-        let jsgen = g |> transformGenerics env
+        let jsgen = g |> transformGenericParams env
         let innerEnv = env.NewInner()
         let args = ids |> List.map (defineIdTyped innerEnv)
         let id = transformIdTyped innerEnv x
@@ -875,7 +990,7 @@ and transformStatement (env: Environment) (statement: Statement) : J.Statement =
     | XmlComment a ->
         J.StatementComment (J.Empty, a)
     | Class (n, b, i, m, g, bg) ->
-        let jn = (transformId env n).WithGenerics(transformGenerics env g)
+        let jn = (transformId env n).WithGenerics(transformGenericParams env g)
         let innerEnv = env.NewInner()
         let isAbstract =
             env.Output <> O.JavaScript &&
@@ -890,21 +1005,35 @@ and transformStatement (env: Environment) (statement: Statement) : J.Statement =
             | None -> None
         J.Class(jn, isAbstract, trB, List.map (transformType env) i, List.map (transformMember innerEnv) m)
     | Interface (n, e, m, g) ->
-        let jn = (transformId env n).WithGenerics(transformGenerics env g)
+        let jn = (transformId env n).WithGenerics(transformGenericParams env g)
         J.Interface(jn, List.map trT e, List.map (transformMember env) m)
     | Alias (a, g, t) ->
-        let trA = (transformId env a).WithGenerics(transformGenerics env g)  
+        let trA = (transformId env a).WithGenerics(transformGenericParams env g)  
         J.TypeAlias(trA, trT t)
     | XmlComment a ->
         J.StatementComment (J.Empty, a)
     | _ -> 
         invalidForm (GetUnionCaseName statement)
 
+/// The object of a member access: a `null` literal there is an error in TypeScript, unless typed `any`
+and transformAccessTarget (env: Environment) (x: Expression) =
+    match env.Output, x with
+    | O.TypeScript, IgnoreSourcePos.Value Null ->
+        J.Cast(transformType env TSType.Any, transformExpr env x)
+    | _ -> transformExpr env x
+
 and transformGenerics (env: Environment) (g: TSType list) =
     if env.Output = O.JavaScript then
         []
     else
         g |> List.map (transformTypeName env false)    
+
+/// Generic parameters of a declaration, with their constraints
+and transformGenericParams (env: Environment) (g: TSType list) =
+    if env.Output = O.JavaScript then
+        []
+    else
+        g |> List.map (transformTypeName env true)
 
 and transformTypeName (env: Environment) (isDeclaringParameter: bool) (typ: TSType) : J.Id =
     let inline trN x = (transformTypeName env false x).Name
@@ -918,6 +1047,8 @@ and transformTypeName (env: Environment) (isDeclaringParameter: bool) (typ: TSTy
         trN n + "[]"
     | TSType.Generic (TSType.Named ["Array"], [ t ]) ->
         "(" + trN t + ")[]"
+    // a type that is not available, such as one left out by dead code elimination
+    | TSType.Generic (TSType.Any, _) -> "any"
     | TSType.Generic (t, g) -> (trN t) + "<" + (g |> Seq.map (trN) |> String.concat ", ")  + ">"
     | TSType.Imported (i, n) -> (transformId env i).Name :: n |> String.concat "."
     | TSType.Importing _ -> "TODO_TYPE" //failwith "TypeScript type from an unresolved module"
@@ -958,6 +1089,9 @@ and transformType (env: Environment) (typ: TSType) =
 and defineIdTyped env id =
     let i = defineId env id
     match id.TSType with
+    | None when env.Output = O.TypeScriptDeclaration ->
+        // a declaration file states `any` explicitly: `strict` consumers reject an implicit any (TS7006)
+        i |> withType env (if i.Rest then TSType.ArrayOf TSType.Any else TSType.Any)
     | None -> i
     | Some t -> i |> withType env t
 
@@ -967,12 +1101,36 @@ and transformIdTyped env x =
     | None -> i
     | Some t -> i |> withType env t
 
+/// A declared variable with its initial value. In TypeScript, `const x = 3` has the literal type `3`, so comparing
+/// it to another literal constant is an error: an untyped constant with a literal value gets the type of the literal.
+and transformIdDecl env (x: Id) (value: Expression) =
+    match env.Output, value with
+    | O.TypeScript, IgnoreSourcePos.Value v when Option.isNone x.TSType ->
+        let t =
+            match v with
+            | Bool _ -> Some "boolean"
+            | String _ | Char _ -> Some "string"
+            | Int64 _ | UInt64 _ -> Some "bigint"
+            | Byte _ | SByte _ | Int16 _ | UInt16 _ | Int _ | UInt32 _ | Double _ | Single _ | JSNumber _ -> Some "number"
+            | Null | Decimal _ | ByteArray _ | UInt16Array _ -> None
+        match t with
+        | Some t -> transformIdTyped env (x.WithType(Some (TSType (TSType.Named [ t ]))))
+        | None -> transformIdTyped env x
+    // `any` is not written on parameters, but on a variable with a value it keeps TypeScript from inferring a
+    // narrower type from the value (C# `dynamic`)
+    | O.TypeScript, _ when x.TSType = Some TSType.Any ->
+        transformId env x |> withTypeAny env TSType.Any
+    | _ -> transformIdTyped env x
+
 and withDefaults env (ids: Id list) (defaults: Dictionary<Id, Expression>) (args: J.Id list) =
     if defaults.Count = 0 then args else
     List.zip (List.take args.Length ids) args
     |> List.map (fun (i, a) ->
         match defaults.TryGetValue i with
-        | true, d when a.Name = (transformId env i).Name -> a.WithDefault(transformExpr env d)
+        | true, d when a.Name = (transformId env i).Name ->
+            // an unused parameter is optional in TypeScript, a default value makes it optional already
+            let a = if env.Output = O.TypeScript then { a with Optional = false } else a
+            a.WithDefault(transformExpr env d)
         | _ -> a
     )
 
@@ -982,6 +1140,15 @@ and getUsedArgs (args: Id list) b env =
     let unusedArgs = CollectUnusedVars(args).GetSt(b)
     let argNum =
         args |> Seq.mapi (fun i a -> if unusedArgs.Contains a then 0 else i + 1) |> Seq.max
+    if env.Output = O.TypeScript then
+        // TypeScript checks argument counts against the declared parameters: keep the unused ones,
+        // the trailing ones optional and untyped (callers may leave them out, their type may not be in scope)
+        args |> List.mapi (fun i a ->
+            if i < argNum then defineIdTyped env a else
+            let j = defineId env a
+            if j.Rest then j else { j with Optional = true }
+        )
+    else
     args |> List.take argNum |> List.map (fun a -> 
         if unusedArgs.Contains a then 
             defineIdTyped env (Id.New())
@@ -1038,12 +1205,22 @@ and transformMember (env: Environment) (mem: Statement) : J.Member =
                 p |> List.map (defineId innerEnv)
                 , t
         let args = args |> withDefaults innerEnv p defaults
+        let args =
+            match t with
+            | TSType.Function (Some thisT, _, _, _) when env.Output = O.TypeScriptDeclaration ->
+                // a member reading `this` that is called on a value of another type
+                (J.Id.New("this", typn = true) |> withType env thisT) :: args
+            | _ -> args
         let tr =
             match s.Kind with
             | MemberKind.Setter -> TSType.Any
             | _ -> tr
         let body = 
             b |> Option.map (fun b -> 
+                let b =
+                    match tr with
+                    | TSType.Void when env.Output = O.TypeScript -> voidReturns b
+                    | _ -> b
                 CollectVariables(innerEnv).VisitStatement(b)
                 flattenJS [ b |> transformStatement innerEnv ]
             )
@@ -1054,8 +1231,8 @@ and transformMember (env: Environment) (mem: Statement) : J.Member =
         let acc = transformMemberKind s.Kind
         let isAbstract =
             env.Output <> O.JavaScript && s.IsAbstract
-        J.Method(s.IsStatic, isAbstract, acc, id, args, body, transformFuncKind s.FuncKind)   
-    | ClassConstructor (p, _, b, t) ->
+        J.Method(s.IsStatic, isAbstract, tsModifiers env s.Modifiers, acc, id, args, body, transformFuncKind s.FuncKind)   
+    | ClassConstructor (p, _, b, t, m) ->
         let innerEnv = env.NewInner()
         let args =
             match t with 
@@ -1074,10 +1251,15 @@ and transformMember (env: Environment) (mem: Statement) : J.Member =
                 CollectVariables(innerEnv).VisitStatement(b)
                 flattenJS [ b |> transformStatement innerEnv ]
             )
-        J.Constructor(args, body)   
+        J.Constructor(tsModifiers env m, args, body)   
     | ClassProperty (s, n, t, v) ->
         let opt = env.Output <> O.JavaScript && s.IsOptional
-        J.Property (s.IsStatic, J.Id.New(n, opt = opt) |> withType env t, v |> Option.map (transformExpr env))
+        let m = tsModifiers env s.Modifiers
+        let id =
+            // the type of a private field is an implementation detail, a declaration can leave it out
+            if env.Output = O.TypeScriptDeclaration && m.HasFlag Modifiers.Private then J.Id.New(n)
+            else J.Id.New(n, opt = opt) |> withType env t
+        J.Property (s.IsStatic, m, id, v |> Option.map (transformExpr env))
     | ClassStatic (b) ->
         let innerEnv = env.NewInner()
         let body = 

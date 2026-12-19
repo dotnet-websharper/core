@@ -355,7 +355,8 @@ let CreateResources (args: CreateResourcesArgs) (resFor: CreateResourcesFor) =
             [||]
         | _ ->
             let pkg =
-                JavaScriptPackager.packageAssembly O.JavaScript refMeta current assemblyName dce (comp |> Option.bind (fun c -> c.EntryPoint)) epStyle
+                // with TypeScript declarations, the JavaScript has the constructor factories they declare
+                JavaScriptPackager.packageAssemblyWith (dts || ts) O.JavaScript refMeta current assemblyName dce (comp |> Option.bind (fun c -> c.EntryPoint)) epStyle
             logger.TimedStage "Packaging assembly"
             pkg
     
@@ -420,41 +421,49 @@ let CreateResources (args: CreateResourcesArgs) (resFor: CreateResourcesFor) =
             let bundles =
                 match args.Mode with
                 | CreateResourcesMode.ProdSitelet (_, _, refAssemblies) ->
-                    let output = if ts then O.TypeScript else O.JavaScript 
-                    let ext = if ts then ".ts" else ".js"
                     let sourcesUsed = HashSet()
-                    let writeBundle (bname, package) =
-                        let sw = System.Diagnostics.Stopwatch.StartNew()
-                        let bundleCode, addrMap = package ()
-                        let packaged = sw.Elapsed
-                        let bundleCode =
-                            match closures with
-                            | Some moveToTop ->
-                                bundleCode |> List.map (Closures.ExamineClosures(logger, comp, moveToTop).TransformStatement)
-                            | _ -> bundleCode
-                        let program, _, trAddrMap = bundleCode |> WebSharper.Compiler.JavaScriptWriter.transformProgramAndAddrMap output WebSharper.Core.JavaScript.Readable addrMap
-                        let converted = sw.Elapsed
-                        let codeWriter =
-                            WebSharper.Core.JavaScript.Writer.CodeWriter(sourceMap)
-                        let js, map, isJsx = WebSharper.Compiler.JavaScriptPackager.programToString WebSharper.Core.JavaScript.Readable (fun () -> codeWriter) program false
-                        let sources = if sourceMap then codeWriter.GetSourceFiles() else [||]
-                        bname, js, map, isJsx, trAddrMap, sources, (packaged, converted - packaged, sw.Elapsed - converted)
+                    // the JavaScript prebundles, which esbuild and the runtime use, and with TypeScript output
+                    // the .ts next to them; the metadata keeps the address map of the JavaScript
+                    let writeBundles (output, ext) =
+                        let writeBundle (bname, package) =
+                            let sw = System.Diagnostics.Stopwatch.StartNew()
+                            let bundleCode, addrMap = package ()
+                            let packaged = sw.Elapsed
+                            let bundleCode =
+                                match closures with
+                                | Some moveToTop ->
+                                    bundleCode |> List.map (Closures.ExamineClosures(logger, comp, moveToTop).TransformStatement)
+                                | _ -> bundleCode
+                            let program, _, trAddrMap = bundleCode |> WebSharper.Compiler.JavaScriptWriter.transformProgramAndAddrMap output WebSharper.Core.JavaScript.Readable addrMap
+                            let converted = sw.Elapsed
+                            let codeWriter =
+                                WebSharper.Core.JavaScript.Writer.CodeWriter(sourceMap)
+                            let js, map, isJsx = WebSharper.Compiler.JavaScriptPackager.programToString WebSharper.Core.JavaScript.Readable (fun () -> codeWriter) program false
+                            let sources = if sourceMap then codeWriter.GetSourceFiles() else [||]
+                            bname, js, map, isJsx, trAddrMap, sources, (packaged, converted - packaged, sw.Elapsed - converted)
+                        let bundles =
+                            let entryPointBundles = JavaScriptPackager.entryPointBundles meta graph comp.AssemblyName output
+                            // closure analysis reports through the logger and the compilation, so it stays serial
+                            if closures.IsSome then
+                                entryPointBundles |> Array.map writeBundle
+                            else
+                                entryPointBundles |> Array.Parallel.map writeBundle
+                        let bundles =
+                            bundles |> Array.map (fun (bname, js, map, isJsx, trAddrMap, sources, (packaging, conversion, writing)) ->
+                                let x = if isJsx then "x" else ""
+                                if sourceMap then
+                                    sources |> Array.iter (sourcesUsed.Add >> ignore)
+                                    addRes (bname + ext + x + ".map") map.Value
+                                logger.TimedStageElapsed (sprintf "Prebundle %s%s%s (packaging %.2f s, JS conversion %.2f s, writing)" bname ext x packaging.TotalSeconds conversion.TotalSeconds, writing)
+                                // an empty name keeps the .ts out of the metadata
+                                (if output = O.JavaScript then bname else ""), bname + ext + x, js, trAddrMap
+                            )
+                        bundles
                     let bundles =
-                        let entryPointBundles = JavaScriptPackager.entryPointBundles meta graph comp.AssemblyName output
-                        // closure analysis reports through the logger and the compilation, so it stays serial
-                        if closures.IsSome then
-                            entryPointBundles |> Array.map writeBundle
-                        else
-                            entryPointBundles |> Array.Parallel.map writeBundle
-                    let bundles =
-                        bundles |> Array.map (fun (bname, js, map, isJsx, trAddrMap, sources, (packaging, conversion, writing)) ->
-                            let x = if isJsx then "x" else ""
-                            if sourceMap then
-                                sources |> Array.iter (sourcesUsed.Add >> ignore)
-                                addRes (bname + ext + x + ".map") map.Value
-                            logger.TimedStageElapsed (sprintf "Prebundle %s.js%s (packaging %.2f s, JS conversion %.2f s, writing)" bname x packaging.TotalSeconds conversion.TotalSeconds, writing)
-                            bname, bname + ext + x, js, trAddrMap
-                        )
+                        [|
+                            yield! writeBundles (O.JavaScript, ".js")
+                            if ts then yield! writeBundles (O.TypeScript, ".ts")
+                        |]
                     logger.TimedStage (sprintf "Writing %d prebundles" bundles.Length)
                     if sourceMap then
                         let allSources = 
@@ -711,20 +720,29 @@ let UnpackLibraryCode (logger: LoggerBase) (comp: Compilation option) (refMeta: 
             FileSystem.OutputFiles.Add path
 
         let jspkg = 
-            JavaScriptPackager.packageAssembly O.JavaScript refMeta currentL "" true (comp |> Option.bind (fun c -> c.EntryPoint)) JavaScriptPackager.EntryPointStyle.LibraryBundle
+            JavaScriptPackager.packageAssemblyWith (dts || ts) O.JavaScript refMeta currentL "" true (comp |> Option.bind (fun c -> c.EntryPoint)) JavaScriptPackager.EntryPointStyle.LibraryBundle
         for name, p in jspkg do
             let program, isJsx = p |> WebSharper.Compiler.JavaScriptWriter.transformProgram O.JavaScript WebSharper.Core.JavaScript.Readable
             let js, _, _ = WebSharper.Compiler.JavaScriptPackager.programToString WebSharper.Core.JavaScript.Readable WebSharper.Core.JavaScript.Writer.CodeWriter program false
             let x = if isJsx then "x" else ""
             makeFile (name + ".js" + x) js
 
-        if dts then
-            let dtspkg = 
-                JavaScriptPackager.packageAssembly O.TypeScriptDeclaration refMeta currentL "" true (comp |> Option.bind (fun c -> c.EntryPoint)) JavaScriptPackager.EntryPointStyle.LibraryBundle
-            for name, p in dtspkg do
-                let program, _ = p |> WebSharper.Compiler.JavaScriptWriter.transformProgram O.TypeScriptDeclaration WebSharper.Core.JavaScript.Readable
-                let js, _, _ = WebSharper.Compiler.JavaScriptPackager.programToString WebSharper.Core.JavaScript.Readable WebSharper.Core.JavaScript.Writer.CodeWriter program false
-                makeFile (name + ".d.ts") js
+        // with TypeScript output, the .ts modules next to the .js have the types, TypeScript resolves them before a
+        // .d.ts
+        let typeOutputs =
+            [
+                if ts then O.TypeScript, ".ts"
+                elif dts then O.TypeScriptDeclaration, ".d.ts"
+            ]
+
+        for output, ext in typeOutputs do
+            let pkg = 
+                JavaScriptPackager.packageAssembly output refMeta currentL "" true (comp |> Option.bind (fun c -> c.EntryPoint)) JavaScriptPackager.EntryPointStyle.LibraryBundle
+            for name, p in pkg do
+                let program, isJsx = p |> WebSharper.Compiler.JavaScriptWriter.transformProgram output WebSharper.Core.JavaScript.Readable
+                let code, _, _ = WebSharper.Compiler.JavaScriptPackager.programToString WebSharper.Core.JavaScript.Readable WebSharper.Core.JavaScript.Writer.CodeWriter program false
+                let x = if isJsx && output = O.TypeScript then "x" else ""
+                makeFile (name + ext + x) code
 
         logger.TimedStage (sprintf "Writing code files for library")
 
@@ -733,13 +751,13 @@ let UnpackLibraryCode (logger: LoggerBase) (comp: Compilation option) (refMeta: 
         let js, _, _ = WebSharper.Compiler.JavaScriptPackager.programToString WebSharper.Core.JavaScript.Readable WebSharper.Core.JavaScript.Writer.CodeWriter program false
         makeFile "index.js" js
 
-        if dts then
-            let rootJS = JavaScriptPackager.packageLibraryBundle current c.JavaScriptExports O.TypeScriptDeclaration 
-            let program, _ = rootJS |> WebSharper.Compiler.JavaScriptWriter.transformProgram O.TypeScriptDeclaration WebSharper.Core.JavaScript.Readable
-            let dts, _, _ = WebSharper.Compiler.JavaScriptPackager.programToString WebSharper.Core.JavaScript.Readable WebSharper.Core.JavaScript.Writer.CodeWriter program false
-            makeFile "index.d.ts" dts
+        for output, ext in typeOutputs do
+            let root = JavaScriptPackager.packageLibraryBundle current c.JavaScriptExports output
+            let program, _ = root |> WebSharper.Compiler.JavaScriptWriter.transformProgram output WebSharper.Core.JavaScript.Readable
+            let code, _, _ = WebSharper.Compiler.JavaScriptPackager.programToString WebSharper.Core.JavaScript.Readable WebSharper.Core.JavaScript.Writer.CodeWriter program false
+            makeFile ("index" + ext) code
 
-        logger.TimedStage (sprintf "Writing index.js for library")
+        logger.TimedStage (sprintf "Writing index files for library")
 
     | _ -> ()
 

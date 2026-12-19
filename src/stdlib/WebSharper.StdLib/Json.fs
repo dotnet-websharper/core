@@ -28,7 +28,7 @@ let ( ? ) (obj: obj) (field: string) = X<'T>
 [<Inline "void ($obj[$key] = $value)">]
 let ( ?<- ) (obj: obj) (key: string) (value: obj) = X<unit>
 
-[<Inline "$x">]
+[<Inline "$x as any as T">]
 let As<'T> (x: obj) = X<'T>
 
 [<Inline "JSON.parse($json)">]

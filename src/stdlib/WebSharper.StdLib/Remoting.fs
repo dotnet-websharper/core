@@ -69,7 +69,7 @@ type IAjaxProvider =
             $err(new Error(msg + xhr.status));
         }
     }
-    if ('onload' in xhr) {
+    if ('onload' in (xhr as any)) {
         xhr.onload = xhr.onerror = xhr.onabort = k;
     } else {
         xhr.onreadystatechange = function () {

@@ -63,6 +63,8 @@ module private Enumerations =
         |> Seq.map (fun x ->
             (Prepare suffix x, prefix + x))
         |> P.EnumInlines name
+        // the constants are numbers, the DOM type definitions have no type of this name
+        |> WithTSType "number"
 
     let DOMExceptionType =
         Enum "ExceptionType" "DOMException." "_ERR" "\
@@ -1457,28 +1459,28 @@ module Interfaces =
                 "documentElement" =? Element
                 "documentURI" =? T<string>
                 "domain" =@ T<string> |> Obsolete
-                "embeds" =? NodeList
+                "embeds" =? HTMLCollection
                 "fonts" =? T<obj> // TODO
                 "fullscreenElement" =? !?Element
-                "forms" =? NodeList
+                "forms" =? HTMLCollection
                 "head" =? Element
                 "hidden" =? T<bool>
-                "images" =? NodeList
+                "images" =? HTMLCollection
                 "implementation" =@ DOMImplementation
                 "inputEncoding" =? T<string> |> Obsolete
                 "lastModified" =? T<string>
-                "links" =? NodeList
+                "links" =? HTMLCollection
                 "location" =@ Location
                 "lastStyleSheetSet" =? T<string>
                 "pictureInPictureElement" =? !?Element
                 "pictureInPictureEnabled" =? T<bool>
                 "pointerLockElement" =? !?Element
                 "scrollingElement" =? !?Element
-                "plugins" =? NodeList
+                "plugins" =? HTMLCollection
                 "preferredStyleSheetSet" =? T<string>
                 "readyState" =? T<string>
                 "referrer" =? T<string>
-                "scripts" =? NodeList
+                "scripts" =? HTMLCollection
                 "selectedStyleSheetSet" =@ T<string>
                 "strictErrorChecking" =@ T<bool>
                 "styleSheets" =? T<obj> // StyleSheetList

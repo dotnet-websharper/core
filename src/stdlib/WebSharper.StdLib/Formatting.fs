@@ -254,7 +254,7 @@ let private customNumber (x: float) (format: string) =
     let sign = if x < 0.0 && sections.Length = 1 && (len number > 0 && JS.Inline("/[1-9]/.test($0)", number)) then "-" else ""
     sign + prefix + number + suffix
 
-let private isStandardFormat (f: string) =
+let private isStandardFormat (f: string) : bool =
     JS.Inline("/^[A-Za-z]\\d{0,9}$/.test($0)", f)
 
 /// Formats a number with a .NET numeric format string.

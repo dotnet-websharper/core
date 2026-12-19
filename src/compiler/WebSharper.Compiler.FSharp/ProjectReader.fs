@@ -317,6 +317,15 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
         comp.AddJavaScriptExport (ExportNode (TypeNode def))
 
     let clsMembers = ResizeArray()
+
+    let nonPublic = Dictionary<Metadata.ClassMemberId, Modifiers>()
+    /// records a member that is not public, see ClassInfo.NonPublic
+    /// FCS gives a member at most the accessibility of its type, so a member as accessible as its type is public
+    /// (the members of an internal proxy for example)
+    let addAccess key (a: FSharpAccessibility) =
+        let t = cls.Accessibility
+        if a.IsProtected then nonPublic[key] <- Modifiers.Protected
+        elif (a.IsPrivate && not t.IsPrivate) || (a.IsInternal && t.IsPublic) then nonPublic[key] <- Modifiers.Private
     
     let clsTparams =
         cls.GenericParameters |> Seq.mapi (fun i p -> p.Name, i) |> Map.ofSeq
@@ -408,6 +417,10 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
         | _ -> ()
         if mAnnot.IsJavaScriptExport then
             comp.AddJavaScriptExport (ExportNode (MethodNode (def, mdef)))
+        match mem, kind with
+        | _, N.Implementation _ -> () // an interface implementation is keyed by the interface method
+        | Some (m, _), _ -> addAccess (Metadata.MethodId mdef) m.Accessibility
+        | _ -> ()
         clsMembers.Add (NotResolvedMember.Method (mdef, (getUnresolved mem mAnnot kind compiled curriedArgs expr)))
         
     let addConstructor (mem: option<FSMFV * Member>) (mAnnot: A.MemberAnnotation) (cdef: Constructor) kind compiled curriedArgs expr =
@@ -423,6 +436,7 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
         | _ -> ()
         if mAnnot.IsJavaScriptExport then
             comp.AddJavaScriptExport (ExportNode (ConstructorNode (def, cdef)))
+        mem |> Option.iter (fun (m, _) -> addAccess (Metadata.ConstructorId cdef) m.Accessibility)
         clsMembers.Add (NotResolvedMember.Constructor (cdef, (getUnresolved mem mAnnot kind compiled curriedArgs expr)))
 
     let annotations = Dictionary ()        
@@ -484,7 +498,7 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
             let thisVar = Id.NewThis()
             try 
                 let nr = N.Inline ta
-                let parsed = WebSharper.Compiler.Recognize.createInline comp.MutableExternals (Some thisVar) vars mAnnot.Pure (mAnnot.Import |> Option.map comp.JSImport) dollarVars comp.AssemblyName js
+                let parsed = WebSharper.Compiler.Recognize.createInline comp.MutableExternals (Some thisVar) vars mAnnot.Pure (mAnnot.Import |> Option.map comp.JSImport) dollarVars comp.AssemblyName (meth.GenericParameters |> Seq.map (fun p -> p.Name) |> List.ofSeq) js
                 let warn m = comp.AddWarning(Some (CodeReader.getRange meth.DeclarationLocation), SourceWarning m)
                 List.iter warn parsed.Warnings
                 let memdef = sr.ReadMember(meth, cls)
@@ -622,22 +636,65 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                 with _ ->
                     failwithf "different arguments as params: %s.%s" def.Value.FullName meth.FullName
 
-            let getParamIsOpt (a: list<FSMFV * _>) =
-                // if there is only a single parameter and it's generic, make it optional
-                match a with
-                | [ p, _ ] -> p.FullType.IsGenericParameter
-                | _ -> false
-            
             let getVarsAndThis() =
                 let a, t = getArgsAndThis()
-                let isOpt = getParamIsOpt a
                 a |> List.map (fun (x, p) -> 
-                    CodeReader.namedId None (isOpt || Option.exists isOptionalParam p) x
+                    CodeReader.namedId None (Option.exists isOptionalParam p) x
                 ),
                 t |> Option.map (fun p -> CodeReader.namedId None false p)
                
             let error m = comp.AddError(Some (CodeReader.getRange meth.DeclarationLocation), SourceError m)
             let warn m = comp.AddWarning(Some (CodeReader.getRange meth.DeclarationLocation), SourceWarning m)
+
+            /// TypeScript type from a WebSharper.Type attribute on a parameter, the return value or the member
+            let tsTypeAttribute (attrs: seq<FSharpAttribute>) =
+                attrs |> Seq.tryPick (fun a ->
+                    if a.AttributeType.TryFullName = Some "WebSharper.TypeAttribute" then
+                        match Seq.tryHead a.ConstructorArguments with
+                        | Some (_, (:? string as t)) ->
+                            let gs = meth.GenericParameters |> Seq.map (fun p -> p.Name) |> List.ofSeq
+                            try Some (TSType.ParseWith (fun n -> List.tryFindIndex ((=) n) gs) t)
+                            with e ->
+                                error ("Error parsing TypeScript type of Type attribute: " + e.Message)
+                                None
+                        | _ -> None
+                    else None
+                )
+
+            let withParamTSType (p: option<FSharpParameter>) (i: Id) =
+                match p |> Option.bind (fun p -> tsTypeAttribute p.Attributes) with
+                | Some t -> i.WithType(Some (TSType t))
+                | None -> i
+
+            let returnTSType () =
+                match tsTypeAttribute meth.ReturnParameter.Attributes with
+                | Some t -> Some t
+                | None -> tsTypeAttribute meth.Attributes
+
+            /// TypeScript type from a WebSharper.Type attribute on a parameter, the return value or the member
+            let tsTypeAttribute (attrs: seq<FSharpAttribute>) =
+                attrs |> Seq.tryPick (fun a ->
+                    if a.AttributeType.TryFullName = Some "WebSharper.TypeAttribute" then
+                        match Seq.tryHead a.ConstructorArguments with
+                        | Some (_, (:? string as t)) ->
+                            let gs = meth.GenericParameters |> Seq.map (fun p -> p.Name) |> List.ofSeq
+                            try Some (TSType.ParseWith (fun n -> List.tryFindIndex ((=) n) gs) t)
+                            with e ->
+                                error ("Error parsing TypeScript type of Type attribute: " + e.Message)
+                                None
+                        | _ -> None
+                    else None
+                )
+
+            let withParamTSType (p: option<FSharpParameter>) (i: Id) =
+                match p |> Option.bind (fun p -> tsTypeAttribute p.Attributes) with
+                | Some t -> i.WithType(Some (TSType t))
+                | None -> i
+
+            let returnTSType () =
+                match tsTypeAttribute meth.ReturnParameter.Attributes with
+                | Some t -> Some t
+                | None -> tsTypeAttribute meth.Attributes
 
             match mAnnot.Kind with
             | Some A.MemberKind.Stub
@@ -685,7 +742,6 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                             None, rd
                         | _ ->
                         let a, t = getArgsAndThis()
-                        let isOpt = getParamIsOpt a
                         let argsAndVars = 
                             [
                                 match t with
@@ -694,7 +750,7 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                                 | _ -> ()
                                 for x, p in a ->   
                                     x, 
-                                    (CodeReader.namedId None (isOpt || Option.exists isOptionalParam p) x, 
+                                    (CodeReader.namedId None (Option.exists isOptionalParam p) x |> withParamTSType p, 
                                         if CodeReader.isByRef x.FullType 
                                         then CodeReader.ByRefArg 
                                         else
@@ -734,7 +790,7 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                                     |> if Option.isSome t then List.skip 1 else id    
                                 Some (mem, ca, args, Option.isSome t)
 
-                        let tparams = meth.GenericParameters |> Seq.map (fun p -> p.Name) |> List.ofSeq 
+                        let tparams = List.ofSeq meth.GenericParameters
                         
                         let isCtor =
                             match memdef with
@@ -850,6 +906,10 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                                     if returnType = VoidType then
                                         Function(vars, thisVar, None, ExprStatement b)
                                     else
+                                        let returnType =
+                                            match returnTSType () with
+                                            | Some t -> TSType t
+                                            | None -> returnType
                                         Function(vars, thisVar, Some returnType, Return b)
                         let currentMethod =
                             match memdef with
@@ -898,9 +958,9 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                                     }
                                 let setb =
                                     match body with
-                                    | Function([], arr, ret, Return (FieldGet(None, {Entity = scDef; Generics = []}, name))) ->
+                                    | Function([], arr, _, Return (FieldGet(None, {Entity = scDef; Generics = []}, name))) ->
                                         let value = CodeReader.newId()                          
-                                        Function ([value], arr, ret, (ExprStatement <| FieldSet(None, NonGeneric scDef, name, Var value)))
+                                        Function ([value], arr, Some VoidType, (ExprStatement <| FieldSet(None, NonGeneric scDef, name, Var value)))
                                     | _ -> 
                                         error "unexpected form in module let body"
                                         Undefined
@@ -939,7 +999,7 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                         let vars, thisVar = getVarsAndThis()
                         try 
                             let nr = N.Inline ta
-                            let parsed = WebSharper.Compiler.Recognize.createInline comp.MutableExternals thisVar vars mAnnot.Pure (getImport()) dollarVars comp.AssemblyName js
+                            let parsed = WebSharper.Compiler.Recognize.createInline comp.MutableExternals thisVar vars mAnnot.Pure (getImport()) dollarVars comp.AssemblyName (meth.GenericParameters |> Seq.map (fun p -> p.Name) |> List.ofSeq) js
                             List.iter warn parsed.Warnings
                             if addModuleValueProp nr parsed.Expr then
                                 addMethod None mAnnot mdef nr true None parsed.Expr   
@@ -952,7 +1012,7 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                     | A.MemberKind.Direct (js, dollarVars) ->
                         let vars, thisVar = getVarsAndThis()
                         try
-                            let parsed = WebSharper.Compiler.Recognize.parseDirect comp.MutableExternals thisVar vars dollarVars comp.AssemblyName js
+                            let parsed = WebSharper.Compiler.Recognize.parseDirect comp.MutableExternals thisVar vars dollarVars comp.AssemblyName (meth.GenericParameters |> Seq.map (fun p -> p.Name) |> List.ofSeq) js
                             List.iter warn parsed.Warnings
                             addM (getKind()) true None parsed.Expr
                         with e ->
@@ -996,7 +1056,7 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                     | A.MemberKind.Inline (js, ta, dollarVars) ->
                         let vars, thisVar = getVarsAndThis()
                         try
-                            let parsed = WebSharper.Compiler.Recognize.createInline comp.MutableExternals thisVar vars mAnnot.Pure (getImport()) dollarVars comp.AssemblyName js
+                            let parsed = WebSharper.Compiler.Recognize.createInline comp.MutableExternals thisVar vars mAnnot.Pure (getImport()) dollarVars comp.AssemblyName (meth.GenericParameters |> Seq.map (fun p -> p.Name) |> List.ofSeq) js
                             List.iter warn parsed.Warnings
                             addC (N.Inline ta) true None parsed.Expr 
                         with e ->
@@ -1004,7 +1064,7 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                     | A.MemberKind.Direct (js, dollarVars) ->
                         let vars, thisVar = getVarsAndThis()
                         try
-                            let parsed = WebSharper.Compiler.Recognize.parseDirect comp.MutableExternals thisVar vars dollarVars comp.AssemblyName js
+                            let parsed = WebSharper.Compiler.Recognize.parseDirect comp.MutableExternals thisVar vars dollarVars comp.AssemblyName (meth.GenericParameters |> Seq.map (fun p -> p.Name) |> List.ofSeq) js
                             List.iter warn parsed.Warnings
                             addC N.Static true None parsed.Expr 
                         with e ->
@@ -1032,7 +1092,7 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                         addMethod (Some (meth, memdef)) mAnnot mdef (N.MissingImplementation t) true None Undefined
                     | _ -> ()
             if Option.isNone mAnnot.Kind || mAnnot.JavaScriptOptions.HasFlag WebSharper.JavaScriptOptions.SharedEventHandlers then
-                let tparams = meth.GenericParameters |> Seq.map (fun p -> p.Name) |> List.ofSeq 
+                let tparams = List.ofSeq meth.GenericParameters
                 let env = CodeReader.Environment.New ([], false, tparams, comp, sr, recMembers)
                 let quotations = CodeReader.scanExpression env meth.LogicalName expr
                 quotations
@@ -1435,6 +1495,7 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                     FieldType = sr.ReadType clsTparams f.FieldType
                     Order = i
                 }
+            addAccess (Metadata.FieldId f.Name) f.Accessibility
             clsMembers.Add (NotResolvedMember.Field (f.Name, nr))
 
     match defaultValueFields true None with
@@ -1473,6 +1534,7 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
             ForceAddress = hasSingletonCase
             Type = annot.Type
             SourcePos = CodeReader.getRange cls.DeclarationLocation
+            NonPublic = nonPublic
         }
     )
 
@@ -1923,6 +1985,7 @@ let transformAssemblyWith (logger: LoggerBase) (comp : Compilation) assemblyName
                             Start = 0, 0
                             End = 0, 0
                         }
+                    NonPublic = Dictionary()
                 }
             
             if sc.IsValueCreated then

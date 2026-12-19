@@ -109,6 +109,9 @@ let private throwNew (td: TypeDefinition) =
 let private zeroChecked (zero: Expression) (b: Expression) (a: Expression) (mk: Expression -> Expression -> Expression) =
     match IgnoreExprSourcePos b with
     | Value (Int n) when n <> 0 -> mk a b
+    | Value (Int64 n) when n <> 0L -> mk a b
+    | Value (UInt64 n) when n <> 0UL -> mk a b
+    | Value (UInt32 n) when n <> 0u -> mk a b
     | Value (JSNumber n) when n <> "0n" && n <> "0" -> mk a b
     | _ ->
         let av = Id.New(mut = false)

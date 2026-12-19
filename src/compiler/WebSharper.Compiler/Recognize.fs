@@ -112,9 +112,11 @@ type private Environment =
         ExpectedDollarVars : string[]
         UnknownArgs : HashSet<string>
         AssemblyName : string
+        /// Names of the generic parameters of the member, class generics first
+        GenericNames : list<string>
     }
 
-    static member New(thisArg, isDirect, isPure, args, ext, import, dollarVars, asm) =
+    static member New(thisArg, isDirect, isPure, args, ext, import, dollarVars, asm, genericNames) =
         // TODO : add  `arguments` to scope
         let mainScope =
             Option.toList thisArg @ args
@@ -142,6 +144,7 @@ type private Environment =
             ExpectedDollarVars = dollarVars
             UnknownArgs = HashSet()
             AssemblyName = asm
+            GenericNames = genericNames
         }
 
     static member Empty =
@@ -156,6 +159,7 @@ type private Environment =
             ExpectedDollarVars = [||]
             UnknownArgs = HashSet()
             AssemblyName = ""
+            GenericNames = []
         }
 
     member this.WithNewScope (vars, isArrow) =
@@ -165,9 +169,22 @@ type private Environment =
             This = if isArrow then this.This else ref None
         }
 
+    /// Parses a TypeScript type annotation of inline JavaScript
+    member this.ParseType(t: S.Expression) =
+        match S.IgnoreExprPos t with
+        | S.Var tid when tid.IsTypeName ->
+            let generic n = this.GenericNames |> List.tryFindIndex ((=) n)
+            try TSType.ParseWith generic tid.Name
+            with TSType.TypeParseError (_, msg, _) as e -> failwith e.Message
+        | _ -> failwithf "Unexpected TypeScript type: %A" t
+
+    /// Type of an Id from a TypeScript annotation
+    member this.IdType(id: S.Id) =
+        id.Type |> Option.map (fun t -> TSType (this.ParseType t))
+
     member this.NewVar(id: S.Id, ?mut) =
         let n = id.Name
-        let v = Id.New(n, mut = defaultArg mut true)
+        let v = Id.New(n, mut = defaultArg mut true, ?typ = this.IdType id)
         match this.Vars with
         | [] -> failwith "no scope"
         | h :: t ->
@@ -309,7 +326,8 @@ let (|JSGlobalAccess|_|) e =
         | _ -> None
     | _ -> None
 
-let inline private trI (jsId: S.Id) = Id.New(jsId.Name, opt = jsId.Optional, rest = jsId.Rest)
+let private trI (env: Environment) (jsId: S.Id) =
+    Id.New(jsId.Name, opt = jsId.Optional, rest = jsId.Rest, ?typ = env.IdType jsId)
 
 let private trFuncKind (k: S.FuncKind) =
     match k with
@@ -540,7 +558,7 @@ let rec private transformExpression (env: Environment) (expr: S.Expression) =
         | S.True -> Bool true
         |> Value
     | S.Lambda (a, b, c, d, kind) ->
-        let vars = b |> List.map trI
+        let vars = b |> List.map (trI env)
         let innerEnv = env.WithNewScope(Seq.zip b (vars |> Seq.map Var), d)
         // a non-arrow function has its own `this`, and stays a non-arrow function
         if not d then innerEnv.This.Value <- Some (Id.NewThis())
@@ -577,7 +595,8 @@ let rec private transformExpression (env: Environment) (expr: S.Expression) =
         let isSpecial (_, _, v) = match S.IgnoreExprPos v with S.Spread _ | S.ComputedMember _ -> true | _ -> false
         let first = a |> List.takeWhile (isSpecial >> not)
         let rest = a |> List.skipWhile (isSpecial >> not)
-        let o = Id.New("o", mut = false)
+        // typed `any`: the members added later are not on the type of the first part
+        let o = Id.New("o", mut = false, typ = TSType TSType.Any)
         let ops =
             rest |> List.map (fun (n, k, v) ->
                 match S.IgnoreExprPos v, k with
@@ -648,6 +667,8 @@ let rec private transformExpression (env: Environment) (expr: S.Expression) =
             if a.Name.StartsWith("$") && a.Name <> "$" && not (env.ExpectedDollarVars |> Array.contains a.Name) then
                 env.UnknownArgs.Add a.Name |> ignore
             Global [ n ]
+    | S.Cast (t, e) ->
+        Cast (env.ParseType t, trE e)
     | e ->     
         failwithf "Failed to recognize: %A" e
 //    | S.Postfix (a, b) ->
@@ -755,7 +776,7 @@ and private transformStatement (env: Environment) (statement: S.Statement) =
         ForIn (v, trB, trS c)
     | S.Function (a, b, c, kind) ->
         let f = env.NewVar a
-        let vars = b |> List.map trI
+        let vars = b |> List.map (trI env)
         let innerEnv = env.WithNewScope(Seq.zip b (vars |> Seq.map Var), false)
         innerEnv.This.Value <- Some (Id.NewThis())
         let trBody =
@@ -799,11 +820,11 @@ type ParseResult =
         Warnings: string list
     }
 
-let createInline ext thisArg args isPure import dollarVars assemblyName inlineString =        
+let createInline ext thisArg args isPure import dollarVars assemblyName genericNames inlineString =        
     let parsed = 
         try inlineString |> P.Source.FromString |> P.ParseExpression |> Choice1Of2
         with _ -> inlineString |> P.Source.FromString |> P.ParseProgram |> Choice2Of2 
-    let env = Environment.New(thisArg, false, isPure, args, ext, import, dollarVars, assemblyName)
+    let env = Environment.New(thisArg, false, isPure, args, ext, import, dollarVars, assemblyName, genericNames)
     let b =
         match parsed with
         | Choice1Of2 e ->
@@ -823,11 +844,11 @@ let createInline ext thisArg args isPure import dollarVars assemblyName inlineSt
             ]
     }
 
-let parseDirect ext thisArg args dollarVars assemblyName jsString =
+let parseDirect ext thisArg args dollarVars assemblyName genericNames jsString =
     let parsed = 
         try jsString |> P.Source.FromString |> P.ParseExpression |> Choice1Of2
         with _ -> jsString |> P.Source.FromString |> P.ParseProgram |> Choice2Of2 
-    let env = Environment.New(thisArg, true, false, args, ext, None, dollarVars, assemblyName)
+    let env = Environment.New(thisArg, true, false, args, ext, None, dollarVars, assemblyName, genericNames)
     let body =
         match parsed with
         | Choice1Of2 e ->

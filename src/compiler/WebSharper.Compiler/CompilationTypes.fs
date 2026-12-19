@@ -111,6 +111,8 @@ module NotResolved =
             ForceAddress : bool
             Type : option<TSType>
             SourcePos : SourcePos
+            /// members that are not public in .NET, see ClassInfo.NonPublic
+            NonPublic : IDictionary<ClassMemberId, Modifiers>
         }
 
     type NotResolvedInterface =

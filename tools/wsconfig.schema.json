@@ -547,7 +547,7 @@
     },
     "ts": {
       "type": "boolean",
-      "description": "If true, WebSharper creates full TypeScript output (experimental).",
+      "description": "If true, WebSharper also writes TypeScript modules (.ts) next to the JavaScript output, in place of the generated .d.ts files.",
       "default": false
     },
     "stubinterfaces": {

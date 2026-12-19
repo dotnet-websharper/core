@@ -638,7 +638,8 @@ type AsyncGeneratorTransformer(labels) =
             "GetAsyncEnumerator", MemberKind.Simple,
                 Function ([], None, None,
                     Block [
-                        yield VarDeclaration(en, Object [
+                        // MoveNextAsync is added below: `any` for TypeScript
+                        yield VarDeclaration(en, Cast(TSType.Any, Object [
                             "Current", MemberKind.Simple, Undefined
                             "DisposeAsync", MemberKind.Simple,
                                 Function ([], None, None,
@@ -647,7 +648,7 @@ type AsyncGeneratorTransformer(labels) =
                                         "continuations", MemberKind.Simple, NewArray []
                                     ])
                                 )
-                        ])
+                        ]))
                         yield VarDeclaration(task, Undefined)
                         yield VarDeclaration(run, Undefined)
                         yield VarDeclaration(this.StateVar, Value (Int 0))

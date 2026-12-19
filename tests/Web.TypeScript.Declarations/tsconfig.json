@@ -1,0 +1,9 @@
+// Type-checks the .d.ts output of the test assemblies (wwwroot/Scripts/WebSharper) as a TypeScript consumer of a
+// WebSharper library would use them, see ../Web.TypeScript/README.md.
+{
+  "extends": "../Web.TypeScript/tsconfig.json",
+  "compilerOptions": {
+    "strict": true
+  },
+  "include": [ "wwwroot/Scripts/WebSharper/**/*.d.ts", "../Web.TypeScript/external.d.ts" ]
+}

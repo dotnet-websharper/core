@@ -234,7 +234,7 @@ type FixCtorTransformer(typ, btyp, thisVar, thisCtor, fieldInits: Expression lis
                     yield Appl(Base, args, NonPure, None)
                     match inner with
                     | Some i ->
-                        yield ItemSet(JSThis, Value (String "inner"), i)
+                        yield ItemSet(Cast(TSType.Any, JSThis), Value (String "inner"), i)
                     | None -> ()
                     yield! fieldInits
                 ]
@@ -366,6 +366,33 @@ let getQualifiedName (typ: FSharpEntity) =
     |> Option.map (fun n -> n.Split([|','|]).[0])
     |> Option.defaultValue ""
 
+/// Indexes of type parameters by name. Names can repeat: in a signature file, `seq<#seq<'a>> -> 'a` gives a function two
+/// type parameters called `a`. These are found by the parameter itself.
+module TypeParameters =
+    /// marks a name that belongs to more than one parameter
+    [<Literal>]
+    let private Repeated = -1
+
+    let private key (p: FSharpGenericParameter) = p.Name + "#" + string (p.GetHashCode())
+
+    let ofSeq (tparams: seq<FSharpGenericParameter>) : Map<string, int> =
+        let tparams = Array.ofSeq tparams
+        let byName = tparams |> Seq.mapi (fun i p -> p.Name, i) |> Map.ofSeq
+        if byName.Count = tparams.Length then byName else
+        let repeated = tparams |> Array.countBy (fun p -> p.Name) |> Array.filter (fun (_, c) -> c > 1) |> Array.map fst
+        let byKey = tparams |> Array.mapi (fun i p -> key p, i)
+        (byName, repeated)
+        ||> Array.fold (fun m n -> m |> Map.add (n + "#") byName[n] |> Map.add n Repeated)
+        |> fun m -> (m, byKey) ||> Array.fold (fun m (k, i) -> m |> Map.add k i)
+
+    let tryFind (p: FSharpGenericParameter) (tparams: Map<string, int>) =
+        match tparams.TryFind p.Name with
+        | Some Repeated ->
+            match tparams.TryFind (key p) with
+            | None -> tparams.TryFind (p.Name + "#")
+            | i -> i
+        | i -> i
+
 type SymbolReader(comp : WebSharper.Compiler.Compilation) as self =
 
     let readSimpleName (a: FSharpAssembly) typeFullName =
@@ -444,7 +471,7 @@ type SymbolReader(comp : WebSharper.Compiler.Compilation) as self =
     member this.ReadTypeSt markStaticTP (tparams: Map<string, int>) (t: FSharpType) =
         let t = getOrigType t
         if t.IsGenericParameter then
-                match tparams.TryFind t.GenericParameter.Name with
+                match tparams |> TypeParameters.tryFind t.GenericParameter with
                 | Some i -> 
                     if markStaticTP && t.GenericParameter.IsSolveAtCompileTime then StaticTypeParameter i else TypeParameter i
                 | _ ->
@@ -536,10 +563,12 @@ type SymbolReader(comp : WebSharper.Compiler.Compilation) as self =
 
         let declEnt = cls |> Option.defaultWith (fun () -> getDeclaringEntity x)
 
-        let tparams = 
-            Seq.append declEnt.GenericParameters x.GenericParameters
-            |> Seq.distinctBy (fun p -> p.Name)
-            |> Seq.mapi (fun i p -> p.Name, i) |> Map.ofSeq
+        // the type parameters of the declaring type can be repeated on the member
+        let ownTParams =
+            let declNames = declEnt.GenericParameters |> Seq.map (fun p -> p.Name) |> Set.ofSeq
+            x.GenericParameters |> Seq.filter (fun p -> not (declNames.Contains p.Name)) |> Array.ofSeq
+
+        let tparams = Seq.append declEnt.GenericParameters ownTParams |> TypeParameters.ofSeq
 
         let getPars() =
             let ps =  
@@ -586,7 +615,7 @@ type SymbolReader(comp : WebSharper.Compiler.Compilation) as self =
                         MethodName = name
                         Parameters = getPars()
                         ReturnType = this.ReadType tparams x.ReturnParameter.Type
-                        Generics   = tparams.Count - declEnt.GenericParameters.Count
+                        Generics   = ownTParams.Length
                     } 
                 )
         |> comp.ResolveProxySignature
@@ -635,16 +664,13 @@ type Environment =
         InlineTypeArgs : list<string * FSharpType>
     }
     static member New(vars, isCtor, tparams, comp, sr, rm) = 
-//        let tparams = Array.ofSeq tparams
-//        if tparams |> Array.distinct |> Array.length <> tparams.Length then
-//            failwithf "Repeating type parameter names: %A" tparams
         { 
             ScopeIds = vars |> Seq.map (fun (i, (v, k)) -> i, v, k) |> List.ofSeq 
             This = 
                 vars 
                 |> Seq.tryPick (function (_, (i, ThisArg)) -> Some i | _ -> None) 
                 |> Option.orElseWith (fun () -> if isCtor then Some (Id.NewThis()) else None)
-            TParams = tparams |> Seq.mapi (fun i p -> p, i) |> Map.ofSeq
+            TParams = TypeParameters.ofSeq tparams
             FreeVars = ResizeArray()
             Exception = None
             Compilation = comp
@@ -915,14 +941,14 @@ and transformWithoutCopy (env: Environment) (expr: FSharpExpr) =
                     lam [] (Some (sr.ReadType env.TParams body.Type)) (tr body) (isUnit body.Type)
                 else 
                     let t = arg.FullType
-                    let v = namedId (Some env) (isUnit t || t.IsGenericParameter) arg
+                    let v = namedId (Some env) (isUnit t) arg
                     let env = env.WithVar(v, arg)
                     lam [v] (Some (sr.ReadType env.TParams body.Type)) (body |> transformExpression env) (isUnit body.Type)
             | args, body ->
                 let vars, env =
                     (env, args) ||> List.mapFold (fun env arg ->
                         let t = arg.FullType
-                        let v = namedId (Some env) (isUnit t || t.IsGenericParameter) arg
+                        let v = namedId (Some env) (isUnit t) arg
                         v, env.WithVar(v, arg)
                     ) 
                 let trBody = body |> transformExpression env
@@ -953,7 +979,15 @@ and transformWithoutCopy (env: Environment) (expr: FSharpExpr) =
             | _ ->
             match IgnoreExprSourcePos (tr func) with
             | CallNeedingMoreArgs(thisObj, td, m, ca) ->
-                Call(thisObj, td, m, ca @ (args |> List.map trArg))
+                let moreArgs =
+                    match args with
+                    | [a] when isUnit a.Type ->
+                        // the method has no unit parameter
+                        match IgnoreExprSourcePos (trArg a) with
+                        | Undefined | Value Null -> []
+                        | ta -> [ta]
+                    | _ -> args |> List.map trArg
+                Call(thisObj, td, m, ca @ moreArgs)
             | trFunc ->
                 match args with
                 | [a] when isUnit a.Type ->

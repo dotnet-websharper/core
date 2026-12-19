@@ -81,4 +81,12 @@ let Run () =
         ws (S.ForDeclOf (S.ConstDecl, S.Id.New "x", v "xs", S.Ignore (v "x"))) =? "for(const x of xs)x;"
     }
 
+    Test "Optional marker only on parameters without a default" {
+        let num = S.Var (S.Id.New("number", typn = true))
+        w (S.Lambda (None, [ S.Id.New("x", opt = true, typ = num) ], [ S.Return (Some (v "x")) ], true, S.Normal)) =? "(x?:number) => x"
+        w (S.Lambda (None, [ S.Id.New("x", opt = true, typ = num, def = n "1") ], [ S.Return (Some (v "x")) ], true, S.Normal)) =? "(x:number=1) => x"
+        ws (S.ForDeclOf (S.ConstDecl, S.Id.New("x", opt = true, typ = num), v "xs", S.Ignore (v "x"))) =? "for(const x of xs)x;"
+        ws (S.ForDeclIn (S.LetDecl, S.Id.New("k", opt = true), v "o", S.Ignore (v "k"))) =? "for(let k in o)k;"
+    }
+
     Report ()

@@ -59,6 +59,7 @@ module Runner =
                 Ordering.Cases ()
                 MutableStructs.Cases ()
                 DefaultFields.Cases ()
+                Signature.Cases ()
                 Dates.Cases ()
             ]
         [|

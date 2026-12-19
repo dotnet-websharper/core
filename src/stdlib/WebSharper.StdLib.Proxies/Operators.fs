@@ -381,7 +381,7 @@ let Not (x: bool) = X<bool>
 [<Inline "throw $e">]
 let Raise (e: exn) = X<'T>
 
-[<Inline "[$x]">]
+[<Inline "[$x] as [T]">]
 let Ref (x: 'T) = X<ref<'T>>
 
 /// `round` rounds halfway values to even, as in .NET (`round 2.5 = 2.0`); decimals use their own Round.
@@ -435,7 +435,7 @@ let Tanh (x: 'T) = X<'T>
 let inline Truncate<'T> (x: 'T) =
     if x <. 0 then Ceiling x else Floor x
 
-[<Inline "$x">]
+[<Inline "$x as any as T">]
 let Unbox (x: obj) = X<'T>
 
 [<Inline "$x == null">]

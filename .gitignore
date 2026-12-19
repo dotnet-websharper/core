@@ -35,10 +35,13 @@ websharper.log
 /tests/WebSharper.StaticHtml.Tests/build
 /tests/WebSharper.CSharp.StaticHtml.Tests/build
 /tests/WebSharper.Library.Tests/build
+/tests/Web.TypeScript.Library/build
+/tests/Web.TypeScript.Bundle/build
 /tests/WebSharper.SPA.Tests/build
 /tests/WebSharper.SPA.Tests/wwwroot/Scripts
 /tests/Web/build
 /tests/WebSharper.CSharp.Conformance/Js/build
+/tests/WebSharper.CSharp.Conformance/Ts/build
 /tests/WebSharper.FSharp.Conformance/Js/build
 /tests/Web.FSharp/.websharper
 /build-output.txt

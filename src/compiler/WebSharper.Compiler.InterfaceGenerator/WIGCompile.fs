@@ -1124,7 +1124,12 @@ type CompiledAssembly internal (def: AssemblyDef, doc: XmlDocGenerator, tB: Type
     /// WebSharper metadata of the assembly image: read from the image, with the hashes
     /// of its web resources.
     member a.GetWebSharperMetadata(image: WebSharper.Compiler.PEMetadata.PEAssembly) =
-        let meta = WebSharper.Compiler.Reflector.TransformAssembly prototypes image
+        // the bindings of WebSharper itself are of global types that TypeScript knows
+        let hasTypes =
+            def.Name = "WebSharper.JavaScript"
+            || Seq.append (def.Resources |> Seq.map fst) (webResources |> Seq.map (fun (n, _, _) -> n))
+                |> Seq.exists (fun n -> n.EndsWith(".d.ts", StringComparison.OrdinalIgnoreCase))
+        let meta = WebSharper.Compiler.Reflector.TransformAssembly prototypes hasTypes image
         let bytes = WebSharper.Compiler.FrontEnd.ModifyWIGAssembly meta image (webResources.ToArray())
         logger.TimedStage "Creating WebSharper metadata"
         bytes
@@ -1349,7 +1354,15 @@ type Compiler(logger: WebSharper.Compiler.LoggerBase) =
                     (match c.Generics with [] -> "" | g -> "`" + string (List.length g))
                 assemblyPrototypes.Add(sn, c.Name)
                 for nc in c.NestedClasses do addClass (sn + "+") nc
+                for ni in c.NestedInterfaces do addInterface (sn + "+") ni
+            and addInterface parentFullName (i: CodeModel.Interface) =
+                let sn =
+                    parentFullName +
+                    (iG.GetSourceName i) +
+                    (match i.Generics with [] -> "" | g -> "`" + string (List.length g))
+                assemblyPrototypes.Add(sn, i.Name)
             for c in ns.Classes do addClass (ns.Name + ".") c
+            for i in ns.Interfaces do addInterface (ns.Name + ".") i
 
         let doc = XmlDocGenerator(options.AssemblyName, def.AllTypes, comments)
         // WebSharper metadata is created from the written assembly

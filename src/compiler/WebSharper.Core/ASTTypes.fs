@@ -887,7 +887,11 @@ type Type =
         | TSType _ -> invalidOp "TypeScript type does not support MapTypeDefinitions"
 
     static member IsGenericCompatible(targetSig, usageSig) =
-        let d = System.Collections.Generic.Dictionary() 
+        Type.GenericBindings(targetSig, usageSig) |> Option.isSome
+
+    /// Matches a signature with type parameters to a usage, returns the types for the type parameters
+    static member GenericBindings(targetSig, usageSig) =
+        let d = System.Collections.Generic.Dictionary<int, Type>() 
         let rec isCompat t1 t2 =
             match t1, t2 with
             | (StaticTypeParameter i | TypeParameter i), t ->
@@ -903,7 +907,7 @@ type Type =
             | ByRefType t1, ByRefType t2 -> isCompat t1 t2
             | VoidType, VoidType -> true
             | _ -> false
-        isCompat targetSig usageSig
+        if isCompat targetSig usageSig then Some d else None
 
     member this.IsOptional =
         match this with

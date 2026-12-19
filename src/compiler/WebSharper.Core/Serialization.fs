@@ -27,7 +27,8 @@
 ///   entries it refers to, so the tables can be read in one pass before the body;
 /// - Ids are written in full on first use and by index afterwards, in a scope that
 ///   restarts for each length-prefixed block (member expressions), so a block can be
-///   read on its own;
+///   read on its own; an Id used with another type (the id of a function declaration has
+///   the return type, its uses the function type) is written in full again;
 /// - union cases are a byte tag followed by the fields.
 module WebSharper.Core.Serialization
 
@@ -157,10 +158,11 @@ type MetaWriter(tableKinds: int) =
     let hashedCounts : int[] = Array.zeroCreate tableKinds
     let freeBuffers = Stack<ByteBuffer>()
     let normalizedIds = Dictionary<int64, int64>()
-    let mutable ids = Dictionary<int64, int>()
+    // the index of the last full write of each Id, with its type
+    let mutable ids = Dictionary<int64, struct (int * obj)>()
     let mutable idCount = 0
     // saved output and Id scope while writing a table entry or a block
-    let scopes = Stack<struct (ByteBuffer * Dictionary<int64, int> * int)>()
+    let scopes = Stack<struct (ByteBuffer * Dictionary<int64, struct (int * obj)> * int)>()
     let sections : ByteBuffer[] = Array.init SectionKind.Count (fun k -> if k >= SectionKind.Inline then ByteBuffer(16 * 1024) else null)
 
     let pushScope (newOut: ByteBuffer) =
@@ -241,11 +243,11 @@ type MetaWriter(tableKinds: int) =
         this.HashedTable<'T>(kind).Add(x, i)
         out.VarUInt(uint32 i)
 
-    /// Writes a reference to an Id already written in the current scope and returns false.
+    /// Writes a reference to an Id already written in the current scope with the same type and returns false.
     /// Otherwise returns true: the caller writes the Id's fields, then calls EndId.
-    member this.BeginId(key: int64) =
+    member this.BeginId(key: int64, typ: obj) =
         match ids.TryGetValue key with
-        | true, i ->
+        | true, struct (i, t) when obj.ReferenceEquals(t, typ) || obj.Equals(t, typ) ->
             out.VarUInt(uint32 (i + 1))
             false
         | _ ->
@@ -269,8 +271,8 @@ type MetaWriter(tableKinds: int) =
             this.Int64 key
 
     /// Registers an Id after its fields, matching the reader.
-    member this.EndId(key: int64) =
-        ids.[key] <- idCount
+    member this.EndId(key: int64, typ: obj) =
+        ids.[key] <- struct (idCount, typ)
         idCount <- idCount + 1
 
     /// Starts a block: a value written into another section, with its own Id scope.

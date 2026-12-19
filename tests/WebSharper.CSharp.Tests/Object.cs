@@ -101,6 +101,41 @@ namespace WebSharper.CSharp.Tests
             Equal(new GenericClass<int>().GenericMethod<string>("test"), "test");
         }
 
+        // a nested class has the type parameters of the class containing it
+        class Shelf<T>
+        {
+            public class Slot
+            {
+                public T Item;
+                public Shelf<T> Owner { get; set; }
+                public Slot(T item) { Item = item; }
+                public (T, U) With<U>(U other) => (Item, other);
+            }
+
+            public class Labeled<L>
+            {
+                public T Item;
+                public L Label;
+                public Labeled(T item, L label) { Item = item; Label = label; }
+            }
+
+            public Slot Put(T item) => new Slot(item) { Owner = this };
+            public Labeled<L> PutLabeled<L>(T item, L label) => new Labeled<L>(item, label);
+        }
+
+        [Test]
+        public void NestedInGenericClass()
+        {
+            var shelf = new Shelf<int>();
+            var slot = shelf.Put(3);
+            Equal(slot.Item, 3);
+            Equal(slot.Owner, shelf);
+            Equal(slot.With("a").Item2, "a");
+            var labeled = shelf.PutLabeled(4, "four");
+            Equal(labeled.Item, 4);
+            Equal(labeled.Label, "four");
+        }
+
         class SubClass : BaseClass
         {
             public SubClass() : base(2) { }

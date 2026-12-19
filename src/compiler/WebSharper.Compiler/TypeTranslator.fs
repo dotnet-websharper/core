@@ -27,8 +27,21 @@ open WebSharper.Core.Metadata
 
 type LookupTypeResult =
     | Class of Address * CustomTypeInfo * option<ClassInfo>
-    | Interface of InterfaceInfo                
+    | Interface of InterfaceInfo
     | Unknown
+
+/// Name of the TypeScript type alias declared for an F# union: the union's own name, unless the declaration would
+/// shadow a standard library type in the module (a union named Node or Error).
+let UnionTypeName (unionName: string) =
+    if StandardLibNames.Set.Contains unionName then unionName + "_T" else unionName
+
+/// Name of the TypeScript interface declared for an F# union case. A case named like the union, or like a standard
+/// library type that the declaration would shadow in the module, gets the union name as a prefix.
+let UnionCaseTypeName (unionName: string) (caseName: string) =
+    if caseName = unionName || StandardLibNames.Set.Contains caseName then
+        unionName + "_" + caseName
+    else
+        caseName
 
 let CustomTranslations: IDictionary<TypeDefinition, list<TSType> -> TSType> =
     let (|Last|_|) l =
@@ -123,9 +136,34 @@ let CustomTranslations: IDictionary<TypeDefinition, list<TSType> -> TSType> =
                 | _ -> inv()
     ]
 
-let ByRefAddress = Address.TypeDefaultExport { Assembly = "WebSharper.StdLib"; TypeName = "WebSharper.ByRef`1" }
+/// A field of an F# anonymous record, or of a record with `[<OptionalField>]`, as a type literal member:
+/// a field of option type holds the value itself, and is left out of the object when it is None.
+/// The `?` marking an optional member is part of the name, which the writer prints as is.
+let OptionalFieldMember (name: string) (t: Type) (tsTypeOf: Type -> TSType) =
+    match t with
+    | ConcreteType { Generics = [ v ] } when t.IsOptional ->
+        name + "?", MemberKind.Simple, tsTypeOf v
+    | _ ->
+        name, MemberKind.Simple, tsTypeOf t
+
+/// A class with no prototype and only inlined members has no declaration in its module: it is represented by
+/// other JavaScript values (as a proxy of a .NET type often is), its TypeScript type is unknown without a [<Type>].
+let HasNoDeclaration (a: Address) (ct: CustomTypeInfo) (c: ClassInfo) =
+    let isInline (f: CompiledMember) = match f with Inline _ | Macro _ -> true | _ -> false
+    match a.Module, ct with
+    | DotNetType _, NotCustomType ->
+        not c.HasWSPrototype && Option.isNone c.Type && Option.isNone c.StaticConstructor && c.Fields.Count = 0
+        && c.Methods.Values |> Seq.forall (fun m -> isInline m.CompiledForm)
+        && c.Constructors.Values |> Seq.forall (fun m -> isInline m.CompiledForm)
+    | _ -> false
+
+let ByRefAddress =Address.TypeDefaultExport { Assembly = "WebSharper.StdLib"; TypeName = "WebSharper.ByRef`1" }
 let InRefAddress = Address.TypeDefaultExport { Assembly = "WebSharper.StdLib"; TypeName = "WebSharper.InRef`1" }
 let OutRefAddress = Address.TypeDefaultExport { Assembly = "WebSharper.StdLib"; TypeName = "WebSharper.OutRef`1" }
+
+/// JavaScript values that are compared and equated without IComparable/IEquatable members
+let PrimitivesWithInterfaces =
+    [ TSType.Number; TSType.String; TSType.Boolean; TSType.Named [ "bigint" ]; TSType.Named [ "Date" ] ]
 
 type TypeTranslator(lookupType: TypeDefinition -> LookupTypeResult, ?tsTypeOfAddress) =
     let defaultTsTypeOfAddress (a: Address) =
@@ -148,42 +186,70 @@ type TypeTranslator(lookupType: TypeDefinition -> LookupTypeResult, ?tsTypeOfAdd
         match mappedTypes.TryGetValue t with
         | true, tt -> tt
         | _ ->
+            let lookup = lookupType t
             let res =
-                match lookupType t with
-                | Class (a, (FSharpUnionInfo _), Some cls) ->
+                match lookup with
+                | Class (_, (FSharpUnionInfo _), Some c) when Option.isSome c.Type ->
+                    // a [<Type>] on a union represented by other JavaScript values, e.g. an erased single case
+                    c.Type.Value.ResolveAddress(tsTypeOfAddress)
+                | Class (a, (FSharpUnionInfo _), _) ->
+                    // the union type alias, a named export; the class of a union with members is the default export.
+                    // A union without JavaScript annotation has no class info until it is first used, it is declared the same.
                     let className = (t.Value.FullName.Split([|'.';'+'|]) |> Array.last).Split('`') |> Array.head
-                    if cls.HasWSPrototype then
-                        tsTypeOfAddress { a with Address = [ className + "_T" ] } 
-                    else
-                        tsTypeOfAddress { a with Address = [ className ] } 
-                | Class (a, (FSharpUnionCaseInfo _), Some cls) ->
+                    tsTypeOfAddress { a with Address = [ UnionTypeName className ] }
+                | Class (a, (FSharpUnionCaseInfo _), _) ->
                     let unionCaseTypeName = (t.Value.FullName.Split([|'.';|]) |> Array.last).Split('`') |> Array.head
                     let unionName = unionCaseTypeName.Split('+') |> Array.head
                     let unionCaseName = unionCaseTypeName.Split('+') |> Array.last
-                    if cls.HasWSPrototype then
-                        TSType.Intersection [ tsTypeOfAddress { a with Address = [ unionName + "_T" ] }; tsTypeOfAddress { a with Address = [ unionCaseName ] } ]
-                    else
-                        TSType.Intersection [ tsTypeOfAddress { a with Address = [ unionName ] }; tsTypeOfAddress { a with Address = [ unionCaseName ] } ] 
+                    TSType.Intersection [
+                        tsTypeOfAddress { a with Address = [ UnionTypeName unionName ] }
+                        tsTypeOfAddress { a with Address = [ UnionCaseTypeName unionName unionCaseName ] }
+                    ]
+                | Class (_, EnumInfo t, _) ->
+                    // enums are their underlying number type in JavaScript, they have no module of their own
+                    this.TSTypeOfDef t
+                | Class (a, ct, Some c) when HasNoDeclaration a ct c ->
+                    TSType.Any
                 | Class (a, _, Some c) ->
                     match c.Type with
                     | Some t -> t.ResolveAddress(tsTypeOfAddress)
                     | _ -> tsTypeOfAddress a
                 | Class (_, DelegateInfo i, None) ->
                     TSType.LambdaWithOpt(i.DelegateArgs |> List.map (fun (t, d) -> this.TSTypeOf t, Option.isSome d), this.TSTypeOf i.ReturnType)
-                | Class (_, EnumInfo t, None) ->
-                    this.TSTypeOfDef t
                 | Class (_, (FSharpRecordInfo r), None) ->
-                    TSType.TypeLiteral (r |> List.map (fun f -> 
-                        f.JSName, MemberKind.Simple, this.TSTypeOf f.RecordFieldType
+                    TSType.TypeLiteral (r |> List.map (fun f ->
+                        if f.Optional then
+                            OptionalFieldMember f.JSName f.RecordFieldType this.TSTypeOf
+                        else
+                            f.JSName, MemberKind.Simple, this.TSTypeOf f.RecordFieldType
                     ))
-                | Class (a, (FSharpUnionInfo _ | FSharpUnionCaseInfo _), None) ->
-                    let className = (t.Value.FullName.Split([|'.';'+'|]) |> Array.last).Split('`') |> Array.head
-                    tsTypeOfAddress { a with Address = [ className ] } 
                 | Interface i ->
-                    tsTypeOfAddress i.Address
+                    // a [<Type>] (WithTSType in WIG) names the TypeScript type
+                    match i.Type with
+                    | Some t -> t.ResolveAddress(tsTypeOfAddress)
+                    | _ -> tsTypeOfAddress i.Address
                 | _ -> TSType.Any
-            mappedTypes.Add(t, res)
+            let res =
+                match t.Value.FullName, res with
+                | _, TSType.Any -> res
+                | ("System.IComparable" | "System.IComparable`1" | "System.IEquatable`1"), _ ->
+                    // numbers, strings, booleans and dates are compared without the interface members
+                    let it = if t.Value.FullName.EndsWith "`1" then TSType.Generic(res, [ TSType.Param 0 ]) else res
+                    TSType.Union (it :: PrimitivesWithInterfaces)
+                | _ -> res
+            // a type the compilation does not know yet (a record or union without JavaScript annotation
+            // is added when first used) can get its TypeScript type later
+            match lookup with
+            | Unknown -> ()
+            | _ -> mappedTypes.Add(t, res)
             res
+
+    /// The interface itself, without the primitive types that are also accepted for IComparable and IEquatable,
+    /// for `implements` and `extends`
+    member this.TSInterfaceTypeOfConcrete (t: Concrete<TypeDefinition>) =
+        match this.TSTypeOfConcrete t with
+        | TSType.Union (i :: rest) when rest = PrimitivesWithInterfaces -> i
+        | i -> i
 
     member this.TSTypeOfConcrete (t: Concrete<TypeDefinition>) =
         let e = t.Entity
@@ -193,6 +259,11 @@ type TypeTranslator(lookupType: TypeDefinition -> LookupTypeResult, ?tsTypeOfAdd
             try f gen
             with _ ->
                 failwithf "Incorrect usage of JavaScript interop type %O" (ConcreteType t)
+        | _ ->
+        match lookupType e with
+        | Class (_, FSharpAnonRecordInfo names, _) when names.Length = gen.Length ->
+            // an F# anonymous record is a plain object, its type arguments are the field types
+            TSType.TypeLiteral (List.map2 (fun n (g: Type) -> OptionalFieldMember n g this.TSTypeOf) names t.Generics)
         | _ ->
         let td = this.TSTypeOfDef e
         match gen with
@@ -216,11 +287,11 @@ type TypeTranslator(lookupType: TypeDefinition -> LookupTypeResult, ?tsTypeOfAdd
             | _ -> failwith "only 1 and 2-dim arrays are supported"
         | TupleType (ts, _) -> TSType.Tuple (ts |> List.map (this.TSTypeOf))
         | FSharpFuncType (a, r) -> 
-            let ta =
-                match a with
-                | VoidType -> []
-                | _ -> [this.TSTypeOf a]
-            TSType.Lambda(ta, this.TSTypeOf r)
+            match a with
+            | VoidType ->
+                // called with or without the unit argument
+                TSType.LambdaWithOpt([ TSType.Void, true ], this.TSTypeOf r)
+            | _ -> TSType.Lambda([ this.TSTypeOf a ], this.TSTypeOf r)
         | ByRefType t -> 
             TSType.Generic (tsTypeOfAddress ByRefAddress, [this.TSTypeOf t])
         | VoidType -> TSType.Void

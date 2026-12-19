@@ -446,9 +446,9 @@ type private ClosureMutated() =
         base.VisitClassMethod(i, n, a, t, b, s)
         leave ()
 
-    override this.VisitClassConstructor(a, t, b, s) =
+    override this.VisitClassConstructor(a, t, b, s, m) =
         enter (List.map fst a)
-        base.VisitClassConstructor(a, t, b, s)
+        base.VisitClassConstructor(a, t, b, s, m)
         leave ()
 
     override this.VisitClassProperty(i, n, t, v) =
@@ -919,7 +919,10 @@ type TransformBaseCall(f) =
 
 let funcFromLambda(funcId, thisVar, isRec, args, body, ts) =
     if Option.isNone thisVar && not isRec then
-        VarDeclaration(funcId, Function(args, None, None, body))
+        // the type of funcId is the return type, as for a function declaration:
+        // it goes on the arrow function, the variable gets the type of the function
+        let funcId: Id = funcId
+        VarDeclaration(funcId.WithType None, Function(args, None, funcId.VarType, body))
     else
         FuncDeclaration(funcId, args, thisVar, body, ts)
         
@@ -955,7 +958,8 @@ module AsyncTask =
     let ofBody (boxed: bool) (body: Statement) =
         let body = if boxed then BoxReturns().TransformStatement body else body
         let f = FuncWithKind (FuncKind.Async, Function ([], None, None, body))
-        Call (None, NonGeneric Definitions.Task, (if boxed then FromAsyncBoxed else FromAsync), [ f ])
+        // FromAsync returns a Task, the cast makes it a Task<T> too, the type is the caller's
+        Cast (TSType.Any, Call (None, NonGeneric Definitions.Task, (if boxed then FromAsyncBoxed else FromAsync), [ f ]))
 
     /// A task result of this type may be thenable at runtime
     let resultMayBeThenable (t: Type) =
@@ -1305,12 +1309,16 @@ type Refresher() =
     let refresh = System.Collections.Generic.Dictionary()
 
     override this.TransformId i =
-        match refresh.TryFind i with
-        | Some n -> n
-        | _ ->
-            let n = i.Clone()
-            refresh.Add(i, n)
-            n
+        let n =
+            match refresh.TryFind i with
+            | Some n -> n
+            | _ ->
+                let n = i.Clone()
+                refresh.Add(i, n)
+                n
+        // each occurrence keeps its own type: the id of a function declaration has the return type of the
+        // function, its uses (which can come first, in a recursive function) have the function type
+        if obj.ReferenceEquals(n.VarType, i.VarType) then n else n.WithType(i.VarType)
 
 let refreshAllIds (i: Info) =
     let r = Refresher()

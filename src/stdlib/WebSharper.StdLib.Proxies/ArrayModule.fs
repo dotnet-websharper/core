@@ -483,7 +483,7 @@ let inline private SumGeneric< ^T when ^T : (static member (+) : ^T * ^T -> ^T) 
 [<Name "sum">]
 [<Macro(typeof<M.SumOrAverageMacro>)>]
 [<JavaScript>]
-[<Direct "var sum = 0; for (var i = 0; i < $arr.length; i++) sum += $arr[i]; return sum">]
+[<Direct "var sum = 0 as any; for (var i = 0; i < $arr.length; i++) sum += $arr[i]; return sum">]
 let Sum (arr: 'T []) : 'T = X<'T>
 
 [<Inline>]
@@ -492,7 +492,7 @@ let inline private SumByGeneric< ^T, ^U when ^U : (static member (+) : ^U * ^U -
 
 [<Name "sumBy">]
 [<Macro(typeof<M.SumOrAverageMacro>)>]
-[<Direct "var sum = 0; for (var i = 0; i < $arr.length; i++) sum += $f($arr[i]); return sum">]
+[<Direct "var sum = 0 as any; for (var i = 0; i < $arr.length; i++) sum += $f($arr[i]); return sum">]
 let SumBy (f: 'T -> 'U) (arr: 'T []) : 'U =  X<'U>
 
 let avgGen add divByInt zero arr =
@@ -801,9 +801,7 @@ let InsertAt (index: int) (item: 'T) (arr: 'T []): 'T [] =
 [<Name "insertManyAt">]
 let InsertManyAt (index: int) (items: System.Collections.Generic.IEnumerable<'T>) (arr: 'T []): 'T [] =
     if index >= 0 && arr.Length >= index then
-        let res = Array.copy arr
-        res.JS.Splice(index, 0, Array.ofSeq items) |> ignore
-        res
+        Array.concat [ arr.JS.Slice(0, index); Array.ofSeq items; arr.JS.Slice(index) ]
     else
         OutOfBounds()
 
