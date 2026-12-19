@@ -790,7 +790,7 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                                     |> if Option.isSome t then List.skip 1 else id    
                                 Some (mem, ca, args, Option.isSome t)
 
-                        let tparams = meth.GenericParameters |> Seq.map (fun p -> p.Name) |> List.ofSeq 
+                        let tparams = List.ofSeq meth.GenericParameters
                         
                         let isCtor =
                             match memdef with
@@ -1092,7 +1092,7 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                         addMethod (Some (meth, memdef)) mAnnot mdef (N.MissingImplementation t) true None Undefined
                     | _ -> ()
             if Option.isNone mAnnot.Kind || mAnnot.JavaScriptOptions.HasFlag WebSharper.JavaScriptOptions.SharedEventHandlers then
-                let tparams = meth.GenericParameters |> Seq.map (fun p -> p.Name) |> List.ofSeq 
+                let tparams = List.ofSeq meth.GenericParameters
                 let env = CodeReader.Environment.New ([], false, tparams, comp, sr, recMembers)
                 let quotations = CodeReader.scanExpression env meth.LogicalName expr
                 quotations
