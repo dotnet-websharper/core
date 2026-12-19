@@ -1007,6 +1007,21 @@
   "exception.rethrow": {
     "status": "pass"
   },
+  "exception.unmatched": {
+    "status": "pass"
+  },
+  "exception.unmatched.filter": {
+    "status": "pass"
+  },
+  "exception.unmatched.finally": {
+    "status": "pass"
+  },
+  "exception.rethrow.bare": {
+    "status": "pass"
+  },
+  "exception.filter.general": {
+    "status": "pass"
+  },
   "exception.canceled": {
     "status": "pass"
   },

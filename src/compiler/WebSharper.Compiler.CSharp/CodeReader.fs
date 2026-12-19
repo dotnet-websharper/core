@@ -3197,15 +3197,17 @@ type RoslynTransformer(env: Environment) =
         let body =
             if List.isEmpty catches then None else
             if catches |> List.exists (fst >> Option.isSome) then
+                // an exception that no clause matches is thrown again
                 Some err,
-                Empty |> List.foldBack (fun catch else_ -> 
+                Throw (Var err) |> List.foldBack (fun catch else_ -> 
                     match catch with
                     | Some cond, cbody -> If (cond, cbody, else_)
                     | None, cBody -> cBody
                 ) catches
             else
-                None,
-                List.head catches |> snd
+                let cbody = List.head catches |> snd
+                // the variable is used by `catch (Exception e)` and `throw;`
+                (if CountVarOccurence(err).GetForStatement(cbody) > 0 then Some err else None), cbody
             |> Some
 
         let finally_ = x.Finally |> Option.map (this.TransformFinallyClause)
@@ -3226,13 +3228,19 @@ type RoslynTransformer(env: Environment) =
             let err = env.Caught.Value    
             symbolOpt |> Option.iter (fun symbol -> env.Vars.Add(symbol, err))
             let filter = x.Filter |> Option.map (this.TransformCatchFilterClause)
-            let typeCheck = TypeCheck(Var err, typ) 
+            let isAnyException =
+                match typ with
+                | ConcreteType { Entity = e } -> e.Value.FullName = "System.Exception"
+                | _ -> false
             let cond = 
+                // JavaScript code can throw values that are not an Error
+                if isAnyException then filter else
+                let typeCheck = TypeCheck(Var err, typ) 
                 match filter with
-                | Some f -> Conditional(typeCheck, f, Value (Bool false))
-                | None -> typeCheck
+                | Some f -> Some (Conditional(typeCheck, f, Value (Bool false)))
+                | None -> Some typeCheck
             let block = x.Block |> this.TransformBlock
-            Some cond, block
+            cond, block
         | None ->
             let filter = x.Filter |> Option.map (this.TransformCatchFilterClause)
             let block = x.Block |> this.TransformBlock

@@ -128,6 +128,23 @@ namespace WebSharper.CSharp.Tests
             public GenericBox(T v) { Value = v; }
         }
 
+        [Inline("(() => { throw 'text'; })()")]
+        static extern void ThrowText();
+
+        [Test("catch (Exception) for JavaScript values that are not an Error #1749")]
+        public void CatchNonError()
+        {
+            var res = "";
+            try { ThrowText(); } catch (System.Exception) { res += "exception "; }
+            try { ThrowText(); } catch { res += "general "; }
+            try
+            {
+                try { ThrowText(); } catch (System.ArgumentException) { res += "wrong "; }
+            }
+            catch (System.Exception) { res += "unmatched"; }
+            Equal(res, "exception general unmatched");
+        }
+
         [Test("Compiler errors and gaps from the C# conformance sweep (#1648)")]
         public void ConformanceCompilerErrors()
         {
