@@ -156,6 +156,8 @@ namespace Conformance
             C("exception.filter", () => { try { throw new CustomException("x", 2); } catch (CustomException e) when (e.Code == 1) { return "one"; } catch (CustomException e) when (e.Code == 2) { return "two"; } }),
             C("exception.finally.order", () => { var log = new List<string>(); try { try { log.Add("try"); throw new Exception("e"); } finally { log.Add("finally"); } } catch { log.Add("catch"); } return J(log); }),
             C("exception.rethrow", () => { try { try { throw new ArgumentException("inner"); } catch (Exception) { throw; } } catch (ArgumentException e) { return e.Message; } }),
+            C("exception.canceled", () => { try { throw new System.Threading.Tasks.TaskCanceledException(); } catch (OperationCanceledException e) { return e.Message; } }),
+            C("exception.arithmetic", () => { try { throw new DivideByZeroException(); } catch (ArithmeticException e) { return e.Message; } }),
             C("exception.inner", () => { var e = new Exception("outer", new Exception("inner")); return e.InnerException.Message; }),
             C("exception.null.deref", () => { string s = null; return $"{s.Length}"; }),
             C("exception.tostring.prefix", () => new InvalidOperationException("m").Message),
