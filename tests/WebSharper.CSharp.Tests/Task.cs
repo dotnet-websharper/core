@@ -185,6 +185,36 @@ namespace WebSharper.CSharp.Tests
             }
         }
 
+        static async Task<int> AwaitCanceled()
+        {
+            var tcs = new TaskCompletionSource<int>();
+            tcs.SetCanceled();
+            return await tcs.Task;
+        }
+
+        [Test("Canceled tasks")]
+        public async Task CanceledTasks()
+        {
+            var res = "";
+            try
+            {
+                await AwaitCanceled();
+            }
+            catch (OperationCanceledException)
+            {
+                res = "canceled";
+            }
+            catch (Exception)
+            {
+                res = "other";
+            }
+            Equal(res, "canceled");
+            var task = AwaitCanceled();
+            try { await task; } catch (Exception) { }
+            IsTrue(task.IsCanceled);
+            IsFalse(task.IsFaulted);
+        }
+
         [Test("try/finally around await")]
         public async Task AwaitInTryFinally()
         {

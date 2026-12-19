@@ -29,6 +29,17 @@ module Exception =
         e?inner <- inner
         e
 
+    let firstInner (inner: exn[]) =
+        if inner.Length = 0 then null else inner.[0]
+
+    /// The message followed by the messages of the inner exceptions, which can be any value thrown in JavaScript
+    let aggregateMessage (message: string, inner: exn[]) =
+        let mutable res = message
+        for e in inner do
+            if not (isNull e) && not (isNull e.Message) then
+                res <- res + " (" + e.Message + ")"
+        res
+
 [<Name "Error">]
 [<Proxy(typeof<System.Exception>)>]
 [<Type "Error">]
@@ -58,10 +69,17 @@ type private IndexOutOfRangeExceptionProxy(message: string) =
 
     new () = IndexOutOfRangeExceptionProxy "Index was outside the bounds of the array."
 
+[<Proxy(typeof<System.ArithmeticException>)>]
+[<Name "ArithmeticException">]
+type private ArithmeticExceptionProxy(message: string) =
+    inherit exn(message)
+
+    new () = ArithmeticExceptionProxy "Overflow or underflow in the arithmetic operation."
+
 [<Proxy(typeof<System.DivideByZeroException>)>]
 [<Name "DivideByZeroException">]
 type private DivideByZeroExceptionProxy(message: string) =
-    inherit exn(message)
+    inherit ArithmeticExceptionProxy(message)
 
     new () = DivideByZeroExceptionProxy "Attempted to divide by zero."
 
@@ -91,7 +109,7 @@ type private NotImplementedExceptionProxy(message: string) =
 type private InvalidCastExceptionProxy(message: string) =
     inherit exn(message)
 
-    new () = InvalidCastExceptionProxy "Invalid cast"
+    new () = InvalidCastExceptionProxy "Specified cast is not valid."
 
 [<Proxy(typeof<System.OperationCanceledException>)>]
 [<Name "OperationCanceledException">]
@@ -125,31 +143,21 @@ type private ArgumentExceptionProxy(message: string, paramName: string) =
 
 [<Proxy(typeof<System.ArgumentOutOfRangeException>)>]
 [<Name "ArgumentOutOfRangeException">]
-type private ArgumentOutOfRangeExceptionProxy =
-    inherit exn
+type private ArgumentOutOfRangeExceptionProxy(paramName: string, message: string) =
+    inherit ArgumentExceptionProxy(message, paramName)
 
-    new () =
-        { inherit exn("Specified argument was out of the range of valid values.") }
+    new () = ArgumentOutOfRangeExceptionProxy(null, "Specified argument was out of the range of valid values.")
 
-    new (argumentName: string) =
-        new ArgumentOutOfRangeExceptionProxy(argumentName, "Specified argument was out of the range of valid values.")
-
-    new (argumentName: string, message: string) =
-        { inherit exn(message + "\nParameter name: " + argumentName) }
+    new (paramName: string) = ArgumentOutOfRangeExceptionProxy(paramName, "Specified argument was out of the range of valid values.")
 
 [<Proxy(typeof<System.ArgumentNullException>)>]
 [<Name "ArgumentNullException">]
-type private ArgumentNullExceptionProxy =
-    inherit exn
+type private ArgumentNullExceptionProxy(paramName: string, message: string) =
+    inherit ArgumentExceptionProxy(message, paramName)
 
-    new () =
-        { inherit exn("Value cannot be null.") }
+    new () = ArgumentNullExceptionProxy(null, "Value cannot be null.")
 
-    new (argumentName: string) =
-        new ArgumentNullExceptionProxy(argumentName, "Value cannot be null.")
-
-    new (argumentName: string, message: string) =
-        { inherit exn(message + "\nParameter name: " + argumentName) }
+    new (paramName: string) = ArgumentNullExceptionProxy(paramName, "Value cannot be null.")
 
 [<Proxy(typeof<System.InvalidOperationException>)>]
 [<Name "InvalidOperationException">]
@@ -164,7 +172,7 @@ type private InvalidOperationExceptionProxy(message: string, innerExn: exn) =
 [<Proxy(typeof<System.AggregateException>)>]
 [<Name "AggregateException">]
 type private AggregateExceptionProxy(message: string, innerExceptions: exn[]) =
-    inherit exn(message)
+    inherit exn(Exception.aggregateMessage (message, innerExceptions), Exception.firstInner innerExceptions)
 
     new (innerExceptions: exn[]) = AggregateExceptionProxy("One or more errors occurred.", innerExceptions)
 
@@ -195,16 +203,18 @@ type private FormatException(message: string) =
 [<Proxy(typeof<System.OverflowException>)>]
 [<Name "OverflowException">]
 type private OverflowException(message: string) =
-    inherit exn(message)
+    inherit ArithmeticExceptionProxy(message)
 
     new () = OverflowException "Arithmetic operation resulted in an overflow."
 
 [<Proxy(typeof<System.Threading.Tasks.TaskCanceledException>)>]
 [<Name "TaskCanceledException">]
-type private TaskCanceledException(message: string) =
-    inherit exn(message)
+type private TaskCanceledException(message: string, inner: exn) =
+    inherit OperationCanceledExceptionProxy(message, inner, CT.None)
 
-    new () = TaskCanceledException "A task was canceled."
+    new () = TaskCanceledException("A task was canceled.", null)
+
+    new (message: string) = TaskCanceledException(message, null)
 
 [<Proxy(typeof<System.Collections.Generic.KeyNotFoundException>)>]
 [<Name "KeyNotFoundException">]

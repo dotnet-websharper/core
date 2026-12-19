@@ -1568,6 +1568,36 @@
   "exception.invalidop": {
     "status": "pass"
   },
+  "exception.nullarg": {
+    "status": "pass"
+  },
+  "exception.nullarg.message": {
+    "status": "pass"
+  },
+  "exception.argumentnull.isargument": {
+    "status": "pass"
+  },
+  "exception.outofrange": {
+    "status": "pass"
+  },
+  "exception.outofrange.messages": {
+    "status": "pass"
+  },
+  "exception.arithmetic": {
+    "status": "pass"
+  },
+  "exception.taskcanceled": {
+    "status": "pass"
+  },
+  "exception.invalidcast.message": {
+    "status": "pass"
+  },
+  "exception.aggregate": {
+    "status": "pass"
+  },
+  "exception.aggregate.message": {
+    "status": "pass"
+  },
   "exception.custom": {
     "status": "pass"
   },
