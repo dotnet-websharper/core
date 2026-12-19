@@ -181,6 +181,10 @@ module UntypedBinding =
         f l.Options.Listener
         l.Target
 
+    let observerOptions (l: Library) = l.ObserverOptions
+
+    let performance (l: Library) = l.Performance
+
 [<JavaScript>]
 module Api =
     let abstractNode () = LastNode<int>(1).Next().Name

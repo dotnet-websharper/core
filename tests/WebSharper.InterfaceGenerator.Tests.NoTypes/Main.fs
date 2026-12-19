@@ -45,6 +45,20 @@ module Definition =
                 "value" =@ t
             ]
 
+    /// Not a type of the DOM typings, only its root is
+    let ObserverOptions =
+        Class "PerformanceObserver.Options"
+        |+> Instance [
+            "buffered" =@ T<bool>
+        ]
+
+    /// The name of a value, not of a type
+    let Performance =
+        Class "performance"
+        |+> Instance [
+            "now" => T<unit> ^-> T<float>
+        ]
+
     let Library =
         Class "NoTypes.Library"
         |=> Nested [ IListener; Options ]
@@ -57,12 +71,16 @@ module Definition =
             "box" => T<unit> ^-> Box.[T<int>]
             "log" => T<string> * T<int> *+ T<int> ^-> T<unit>
             "target" =? T<JavaScript.Dom.EventTarget>
+            "observerOptions" =? ObserverOptions
+            "performance" =? Performance
         ]
 
     let Assembly =
         Assembly [
             Namespace "WebSharper.InterfaceGenerator.Tests.NoTypes" [
                 Box
+                ObserverOptions
+                Performance
                 Library
             ]
         ]

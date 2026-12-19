@@ -41,7 +41,7 @@ The generated `.ts` compiles without errors with TypeScript's default settings, 
 
 A type of a WebSharper Interface Generator binding is written with the JavaScript name given to it in its definition. For TypeScript to know these types, embed a `.d.ts` file that declares them as global types in the binding project (`<EmbeddedResource Include="MyLibrary.d.ts" />`). It is unpacked next to the scripts of the binding. To refer to a type by another name, use `WithTSType` in its definition. A type with `Import` is imported from its module, which has to export a type of that name.
 
-In a binding with no `.d.ts` file, types with no `WithTSType` or `Import` are written as `any`, except those named as a JavaScript global, for example `Promise` or `HTMLElement`.
+In a binding with no `.d.ts` file, types with no `WithTSType` or `Import` are written as `any`, except those named as a type of the JavaScript or DOM typings, for example `Promise` or `HTMLElement`.
 
 ## Type translations
 

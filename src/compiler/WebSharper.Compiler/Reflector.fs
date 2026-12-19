@@ -192,8 +192,11 @@ let private getTSType (attrs: seq<CustomAttr>) =
 let private getBindingTSType hasTypes (address: Address) (attrs: seq<CustomAttr>) =
     match getTSType attrs with
     | None when not hasTypes && address.Module = Module.StandardLibrary ->
-        match List.tryLast address.Address with
-        | Some n when StandardLibNames.Set.Contains n -> None
+        match List.rev address.Address with
+        // values like `performance` are not types
+        | [ n ] when StandardLibNames.Set.Contains n && not (System.Char.IsLower n[0]) -> None
+        // the only globals of the DOM and ECMAScript typings with types in them, `PerformanceObserver.Options` is not a type
+        | ("Intl" | "WebAssembly") :: _ -> None
         | _ -> Some TSType.Any
     | t -> t
 
