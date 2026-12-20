@@ -23,6 +23,8 @@
     <Compile Include="..\Cases\Ordering.fs" />
     <Compile Include="..\Cases\MutableStructs.fs" />
     <Compile Include="..\Cases\DefaultFields.fs" />
+    <Compile Include="..\Cases\Signature.fsi" />
+    <Compile Include="..\Cases\Signature.fs" />
     <Compile Include="..\Cases\Dates.fs" />
     <Compile Include="..\Cases\Runner.fs" />
     <Compile Include="Program.fs" />

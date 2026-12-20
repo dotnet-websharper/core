@@ -2258,6 +2258,12 @@
   "default.enum.array": {
     "status": "pass"
   },
+  "signature.typeparams.default": {
+    "status": "pass"
+  },
+  "signature.typeparams.flexible": {
+    "status": "pass"
+  },
   "datetime.parts": {
     "status": "pass"
   },
