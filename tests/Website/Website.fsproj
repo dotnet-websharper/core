@@ -10,6 +10,7 @@
     <Compile Include="Client.fs" />
     <Compile Include="Content.fs" />
     <Compile Include="Main.fs" />
+    <EmbeddedResource Include="embedded.js" />
     <None Include="paket.references" />
   </ItemGroup>
   <ItemGroup>

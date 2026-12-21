@@ -44,11 +44,20 @@ module AssemblyUtility =
     let HasWebSharperMetadata (a: PE) =
         a.HasResource EMBEDDED_METADATA
 
+    /// The marker attribute WebSharper adds to assemblies that have a sidecar file.
+    let SidecarMarker = "WebSharper.Sidecar"
+
+    let HasSidecarMarker (def: PE) =
+        def.Attributes |> Seq.exists (fun a ->
+            a.TypeName = "System.Reflection.AssemblyMetadataAttribute"
+            && a.ArgumentCount = 2
+            && (match a.Arguments.[0] with :? string as k -> k = SidecarMarker | _ -> false))
+
     let IsWebSharperAssembly (a: PE) =
         match a.Name with
         | "WebSharper.Core.JavaScript" -> true
         | n when n.Contains("WebSharper") -> true
-        | _ -> HasWebSharperMetadata a
+        | _ -> HasWebSharperMetadata a || HasSidecarMarker a
 
     let ParseWebResourcesUnchecked (def: PE) =
         def.Attributes
@@ -132,15 +141,6 @@ module AssemblyUtility =
             sc.WebResources |> Array.choose (fun (n, contentType) ->
                 sc.TryGet n |> Option.map (fun c ->
                     EmbeddedFile.Create(def.FullName, n, c, CT.Parse contentType)))
-
-    /// The marker attribute WebSharper adds to assemblies that have a sidecar file.
-    let SidecarMarker = "WebSharper.Sidecar"
-
-    let HasSidecarMarker (def: PE) =
-        def.Attributes |> Seq.exists (fun a ->
-            a.TypeName = "System.Reflection.AssemblyMetadataAttribute"
-            && a.ArgumentCount = 2
-            && (match a.Arguments.[0] with :? string as k -> k = SidecarMarker | _ -> false))
 
 type Assembly =
     {
