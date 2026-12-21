@@ -28,6 +28,7 @@ open System.Collections.Generic
 module M = WebSharper.Core.Metadata
 module MIO = WebSharper.Core.MetadataIO
 module P = WebSharper.PathConventions
+module JS = WebSharper.Core.JavaScript.Syntax
 
 type Assembly = WebSharper.Compiler.Assembly
 type Content = WebSharper.Compiler.Content
@@ -314,6 +315,31 @@ type GeneratedResources =
             this.SourceFiles
         |]
 
+/// Exports the members of a bundle by the names they have in another output of it. Types take up names in TypeScript
+/// too, so a function can have another name there than in JavaScript.
+let private renameExports (names: IDictionary<AST.Address, string>) (exportNames: IDictionary<AST.Address, string>) (program: JS.Statement list) =
+    let aliases =
+        [
+            for KeyValue(addr, name) in names do
+                match exportNames.TryGetValue addr with
+                | true, exportName -> name, exportName
+                | _ -> name, name
+        ]
+        |> List.distinct
+    if aliases |> List.forall (fun (name, exportName) -> name = exportName) then
+        program
+    else
+        // all exports go to the end, a name exported by one member can be the declared name of another
+        let rec removeExport statement =
+            match statement with
+            | JS.Export (_, JS.IgnoreSPos (JS.Import _)) -> Some statement
+            | JS.Export (false, JS.IgnoreSPos (JS.Ignore (JS.Var _))) -> None
+            | JS.Export (false, s) -> Some s
+            | JS.StatementPos (s, pos) -> removeExport s |> Option.map (fun s -> JS.StatementPos (s, pos))
+            | _ -> Some statement
+        List.choose removeExport program
+        @ [ for name, exportName in aliases -> JS.ExportAlias (JS.Id.New name, JS.Id.New exportName) ]
+
 let CreateResources (args: CreateResourcesArgs) (resFor: CreateResourcesFor) =
     let logger = args.Logger
     let comp = args.Compilation
@@ -424,7 +450,7 @@ let CreateResources (args: CreateResourcesArgs) (resFor: CreateResourcesFor) =
                     let sourcesUsed = HashSet()
                     // the JavaScript prebundles, which esbuild and the runtime use, and with TypeScript output
                     // the .ts next to them; the metadata keeps the address map of the JavaScript
-                    let writeBundles (output, ext) =
+                    let writeBundles (output, ext, jsExports: IDictionary<string, IDictionary<AST.Address, string>>) =
                         let writeBundle (bname, package) =
                             let sw = System.Diagnostics.Stopwatch.StartNew()
                             let bundleCode, addrMap = package ()
@@ -435,6 +461,11 @@ let CreateResources (args: CreateResourcesArgs) (resFor: CreateResourcesFor) =
                                     bundleCode |> List.map (Closures.ExamineClosures(logger, comp, moveToTop).TransformStatement)
                                 | _ -> bundleCode
                             let program, _, trAddrMap = bundleCode |> WebSharper.Compiler.JavaScriptWriter.transformProgramAndAddrMap output WebSharper.Core.JavaScript.Readable addrMap
+                            // pages call the exports of a bundle by their JavaScript names
+                            let program =
+                                match jsExports.TryGetValue bname with
+                                | true, jsNames -> renameExports trAddrMap jsNames program
+                                | _ -> program
                             let converted = sw.Elapsed
                             let codeWriter =
                                 WebSharper.Core.JavaScript.Writer.CodeWriter(sourceMap)
@@ -455,15 +486,18 @@ let CreateResources (args: CreateResourcesArgs) (resFor: CreateResourcesFor) =
                                     sources |> Array.iter (sourcesUsed.Add >> ignore)
                                     addRes (bname + ext + x + ".map") map.Value
                                 logger.TimedStageElapsed (sprintf "Prebundle %s%s%s (packaging %.2f s, JS conversion %.2f s, writing)" bname ext x packaging.TotalSeconds conversion.TotalSeconds, writing)
-                                // an empty name keeps the .ts out of the metadata
-                                (if output = O.JavaScript then bname else ""), bname + ext + x, js, trAddrMap
+                                bname, bname + ext + x, js, trAddrMap
                             )
                         bundles
-                    let bundles =
-                        [|
-                            yield! writeBundles (O.JavaScript, ".js")
-                            if ts then yield! writeBundles (O.TypeScript, ".ts")
-                        |]
+                    let jsBundles = writeBundles (O.JavaScript, ".js", dict [])
+                    let tsBundles =
+                        if ts then
+                            let jsExports = dict [ for bname, _, _, trAddrMap in jsBundles -> bname, trAddrMap ]
+                            writeBundles (O.TypeScript, ".ts", jsExports)
+                            // an empty name keeps the .ts out of the metadata
+                            |> Array.map (fun (_, file, code, trAddrMap) -> "", file, code, trAddrMap)
+                        else [||]
+                    let bundles = Array.append jsBundles tsBundles
                     logger.TimedStage (sprintf "Writing %d prebundles" bundles.Length)
                     if sourceMap then
                         let allSources = 
