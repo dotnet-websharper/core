@@ -894,8 +894,10 @@ let Compile (config : WsConfig) (warnSettings: WarnSettings) (logger: LoggerBase
                                 lateExitCode.Value <- 1
 
                 match config.ProjectType, config.DeadCodeElimination, config.OutputDir with
-                | None, Some true, Some outputDir ->
-                    UnpackLibraryCode logger (Some comp) (getRefMeta()) currentMeta config.TypeScriptDeclaration config.TypeScriptOutput runtimeMeta outputDir
+                | None, Some true, Some outputDir when lateExitCode.Value = 0 ->
+                    // written by now, also with runtime metadata
+                    let assem = assem |> Option.defaultWith (fun () -> loader.LoadFile config.AssemblyFile)
+                    UnpackLibraryCode logger (Some comp) (getRefMeta()) currentMeta config.TypeScriptDeclaration config.TypeScriptOutput runtimeMeta (assem :: refs) webResources outputDir
                 | _ -> ()
                 
                 PrintWebSharperErrors config.WarnOnly config.ProjectFile warnSettings logger comp

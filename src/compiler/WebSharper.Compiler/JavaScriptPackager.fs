@@ -1542,6 +1542,9 @@ let packageType (output: O) (refMeta: M.Info) (current: M.Info) asmName flattene
                                     "./" + file
                                 else
                                     "./" + asm + "/" + file
+                            // npm-facing output, FrontEnd.UnpackLibraryCode writes the files next to the modules
+                            elif flattened && asmName = "" then
+                                "./" + file
                             elif flattened then
                                 "../../Content/WebSharper/" + asm + "/" + file  
                             else
@@ -1669,7 +1672,8 @@ let jsInteropClasses =
             yield coreTyp ("WebSharper.JavaScript.Union`" + string i)
     ]
 
-let packageAssembly output (refMeta: M.Info) (current: M.Info) asmName flattened entryPoint entryPointStyle =
+/// Creates the modules of an assembly, with the files that each one imports.
+let packageAssemblyWithImports output (refMeta: M.Info) (current: M.Info) asmName flattened entryPoint entryPointStyle =
     let pkgs = ResizeArray()
     let classes = HashSet(current.Classes.Keys)
     let pkgTyp (typ: TypeDefinition) =
@@ -1693,7 +1697,11 @@ let packageAssembly output (refMeta: M.Info) (current: M.Info) asmName flattened
             | O.JavaScript -> ".js"
             | _ -> ""
         analyzeLazyClasses ext asmName pkgs
-    pkgs |> Seq.map (fun (fn, _, pkg) -> fn, pkg.Statements) |> Array.ofSeq
+    pkgs |> Seq.map (fun (fn, _, pkg) -> fn, pkg.Statements, List.ofSeq pkg.Imports) |> Array.ofSeq
+
+let packageAssembly output refMeta current asmName flattened entryPoint entryPointStyle =
+    packageAssemblyWithImports output refMeta current asmName flattened entryPoint entryPointStyle
+    |> Array.map (fun (fn, statements, _) -> fn, statements)
 
 let bundleAssembly output (refMeta: M.Info) (current: M.Info) asmName entryPoint entryPointStyle =
     let types =

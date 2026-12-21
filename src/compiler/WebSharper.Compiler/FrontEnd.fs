@@ -689,7 +689,60 @@ let CreateOutput (args: CreateResourcesArgs) (resFor: CreateResourcesFor) =
 let CreateOutputFor (args: CreateResourcesArgs) (assembly: Assembly option) (assemblyName: string) =
     CreateOutput args (match assembly with Some a -> CreateResourcesFor.Assembly a.Image | None -> CreateResourcesFor.AssemblyName assemblyName)
 
-let UnpackLibraryCode (logger: LoggerBase) (comp: Compilation option) (refMeta: M.Info) (current: M.Info) dts ts (runtimeMeta: option<M.MetadataOptions * M.Info list>) outputDir =
+/// Paths of the relative imports in a JavaScript file.
+let private relativeImports =
+    System.Text.RegularExpressions.Regex(
+        """(?:\bfrom|\bimport)\s*\(?\s*["'](\.\.?/[^"']+)["']""",
+        System.Text.RegularExpressions.RegexOptions.Compiled
+    )
+
+/// Finds the files that library modules import from the web resources of the current and referenced assemblies,
+/// including the files that these import. Returns the files found, and the ones that are missing.
+let private getImportedFiles currentName (assemblies: Assembly list) (webResources: (string * string * byte[])[]) (imports: seq<AST.CodeResource>) =
+    let tryFind (r: AST.CodeResource) =
+        // the sidecar of the current assembly is not written yet
+        let inCurrent =
+            if r.Assembly = currentName then
+                webResources |> Array.tryPick (fun (name, _, contents) -> if name = r.FileName then Some contents else None)
+            else None
+        inCurrent |> Option.orElseWith (fun () ->
+            assemblies |> List.tryFind (fun a -> a.Name = r.Assembly) |> Option.bind (fun a ->
+                a.TryGetResource r.FileName
+                |> Option.orElseWith (fun () -> a.TryGetResource (a.Name + "." + r.FileName.Replace('/', '.')))
+                |> Option.orElseWith (fun () ->
+                    a.GetWebResources() |> Seq.tryPick (fun f -> if f.FileName = r.FileName then Some (f.GetContentData()) else None)
+                )
+            )
+        )
+    let isScript (name: string) =
+        [ ".js"; ".mjs"; ".cjs"; ".jsx" ] |> List.exists (fun (ext: string) -> name.EndsWith ext)
+    // the path of an import from another file of the same assembly
+    let resolve (r: AST.CodeResource) (path: string) =
+        let folder = r.FileName.Split('/') |> List.ofArray |> List.rev |> List.tail
+        (Some folder, path.Split('/')) ||> Array.fold (fun acc part ->
+            match acc, part with
+            | None, _ | Some [], ".." -> None
+            | Some f, "." -> Some f
+            | Some (_ :: f), ".." -> Some f
+            | Some f, _ -> Some (part :: f)
+        )
+        |> Option.map (fun p -> { r with FileName = p |> List.rev |> String.concat "/" })
+    let visited = HashSet()
+    let found = ResizeArray()
+    let missing = ResizeArray()
+    let rec visit (r: AST.CodeResource) =
+        if visited.Add r then
+            match tryFind r with
+            | Some contents ->
+                found.Add(r, contents)
+                if isScript r.FileName then
+                    for m in relativeImports.Matches(System.Text.Encoding.UTF8.GetString contents) do
+                        resolve r m.Groups[1].Value |> Option.iter visit
+            | None -> missing.Add r
+    Seq.iter visit imports
+    List.ofSeq found, List.ofSeq missing
+
+let UnpackLibraryCode (logger: LoggerBase) (comp: Compilation option) (refMeta: M.Info) (current: M.Info) dts ts (runtimeMeta: option<M.MetadataOptions * M.Info list>) (assemblies: Assembly list) webResources outputDir =
     match comp, runtimeMeta with
     | Some c, Some (_, refMetas) ->
         let currentL =
@@ -703,20 +756,40 @@ let UnpackLibraryCode (logger: LoggerBase) (comp: Compilation option) (refMeta: 
             let deps = graph.GetDependencies nodes
             trimMetadata meta deps
 
-        let makeFile name (js: string) =
+        let makeBinaryFile name (contents: byte[]) =
             let path = Path.Combine(outputDir, name)
-            if not (Directory.Exists outputDir) then
-                Directory.CreateDirectory outputDir |> ignore
-            File.WriteAllText(path, js)
+            Directory.CreateDirectory (Path.GetDirectoryName path) |> ignore
+            File.WriteAllBytes(path, contents)
             FileSystem.OutputFiles.Add path
 
+        let makeFile name (js: string) =
+            makeBinaryFile name (System.Text.UTF8Encoding(false).GetBytes js)
+
         let jspkg = 
-            JavaScriptPackager.packageAssembly O.JavaScript refMeta currentL "" true (comp |> Option.bind (fun c -> c.EntryPoint)) JavaScriptPackager.EntryPointStyle.LibraryBundle
-        for name, p in jspkg do
+            JavaScriptPackager.packageAssemblyWithImports O.JavaScript refMeta currentL "" true (comp |> Option.bind (fun c -> c.EntryPoint)) JavaScriptPackager.EntryPointStyle.LibraryBundle
+        for name, p, _ in jspkg do
             let program, isJsx = p |> WebSharper.Compiler.JavaScriptWriter.transformProgram O.JavaScript WebSharper.Core.JavaScript.Readable
             let js, _, _ = WebSharper.Compiler.JavaScriptPackager.programToString WebSharper.Core.JavaScript.Readable WebSharper.Core.JavaScript.Writer.CodeWriter program false
             let x = if isJsx then "x" else ""
             makeFile (name + ".js" + x) js
+
+        // the files that the modules import: the runtime and web resources
+        let generated = jspkg |> Seq.map (fun (name, _, _) -> name + ".js") |> HashSet
+        let importedFiles, missingFiles =
+            jspkg
+            |> Seq.collect (fun (_, statements, imports) ->
+                // imports that turned out to be unnecessary are only removed from the statements
+                let used = statements |> Seq.choose (function AST.Import (_, _, _, from) -> Some from | _ -> None) |> HashSet
+                imports |> Seq.filter (fun i ->
+                    i.Assembly <> "" && not (generated.Contains i.FileName) && used.Contains ("./" + i.FileName)
+                )
+            )
+            |> getImportedFiles c.AssemblyName assemblies webResources
+        for i, contents in importedFiles do
+            makeBinaryFile i.FileName contents
+        for i in missingFiles do
+            if not (File.Exists (Path.Combine(outputDir, i.FileName))) then
+                c.AddWarning(None, SourceWarning (sprintf "File '%s' imported by the library is not found in the web resources of assembly '%s'" i.FileName i.Assembly))
 
         if dts then
             let dtspkg = 
