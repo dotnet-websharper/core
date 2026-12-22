@@ -33,6 +33,23 @@ module C = WebSharper.Compiler.Commands
 open WebSharper.Compiler.FSharp.ErrorPrinting
 open FSharp.Compiler.CodeAnalysis
 
+/// Whether this build reaches FSharpChecker.CompileWithTypeCheckResults, which stock FCS does not have.
+/// Set the ForkFcsPath property to build against an FCS that has it.
+let sharedTypeCheckAvailable =
+#if SHARED_TYPECHECK
+    true
+#else
+    false
+#endif
+
+let compileSharingTypeCheck (checker: FSharpChecker) (args: string[]) (shared: SharedTypeCheck) =
+#if SHARED_TYPECHECK
+    checker.CompileWithTypeCheckResults(args, shared.Publish)
+#else
+    ignore shared
+    checker.Compile args
+#endif
+
 /// Compiles a WIG project: the interface generator assembly fsc wrote is replaced by the
 /// generated one, which WebSharper.Compiler.InterfaceGenerator writes.
 let RunInterfaceGenerator (aR: AssemblyResolver) snk config (logger: LoggerBase) =
@@ -452,6 +469,18 @@ let Compile (config : WsConfig) (warnSettings: WarnSettings) (logger: LoggerBase
     let useParallel =
         (config.ParallelCompilation || pendingRuntimeMeta.IsSome) && not isBundleOnly && config.ProjectType <> Some WIG && not translateOnly
 
+    // The F# compilation type checks the project, and WebSharper uses that check instead of its own. IL emission
+    // runs in the background (useParallel), and it waits after the type check until WebSharper has read the typed
+    // tree, see SharedTypeCheck. WS_SHARED_CHECK=0 turns this off.
+    let sharedTypeCheck =
+        if sharedTypeCheckAvailable
+            && useParallel
+            && config.ProjectType <> Some Proxy
+            && jsCompilerArgs = config.CompilerArgs
+            && Environment.GetEnvironmentVariable "WS_SHARED_CHECK" <> "0"
+        then Some (SharedTypeCheck())
+        else None
+
     // Returns the exit code and a report printing the F# compilation output. IL emission does not
     // log itself: in parallel mode its output would interleave with translation output, so the
     // report is printed by joinIlEmit, on the translation thread at a fixed place in the log.
@@ -467,7 +496,14 @@ let Compile (config : WsConfig) (warnSettings: WarnSettings) (logger: LoggerBase
         else
             let errors, exnOpt = 
                 try
-                    checker.Compile(emitArgs) |> Async.RunSynchronously
+                    match sharedTypeCheck with
+                    | Some shared ->
+                        try
+                            compileSharingTypeCheck checker emitArgs shared |> Async.RunSynchronously
+                        finally
+                            shared.CompilationEnded()
+                    | None ->
+                        checker.Compile(emitArgs) |> Async.RunSynchronously
                 finally
                     pendingRuntimeMeta |> Option.iter (fun p -> (p :> IDisposable).Dispose())
             let elapsed = ilEmitStopwatch.Elapsed
@@ -501,7 +537,7 @@ let Compile (config : WsConfig) (warnSettings: WarnSettings) (logger: LoggerBase
     // WebSharper.ThreadSafeTypeProviderAttribute or listed in ThreadSafeTypeProviders don't delay
     // it, unless SerializeTypeProviders is set (#1697).
     let delayIlEmit =
-        useParallel && (
+        useParallel && sharedTypeCheck.IsNone && (
             let typeProviders = referencedTypeProviders emitArgs
             let names (paths: string[]) = String.concat ", " (Array.map Path.GetFileName paths)
             let trusted =
@@ -548,6 +584,7 @@ let Compile (config : WsConfig) (warnSettings: WarnSettings) (logger: LoggerBase
     // assembly while the next compilation starts. Also prints the F# compilation output, once.
     let ilEmitReported = ref false
     let joinIlEmit () =
+        sharedTypeCheck |> Option.iter (fun shared -> shared.EndRead())
         waitIlEmit ()
         if not ilEmitReported.Value && ilEmitTask.Status = System.Threading.Tasks.TaskStatus.RanToCompletion then
             ilEmitReported.Value <- true
@@ -610,6 +647,11 @@ let Compile (config : WsConfig) (warnSettings: WarnSettings) (logger: LoggerBase
     // overlap lost to reflection into the current assembly. The F# output is still printed
     // at the join, keeping its place in the log.
     let waitForIlEmit () =
+        match sharedTypeCheck with
+        | Some shared when not shared.ReadEnded ->
+            // IL emission waits for the read to end, so waiting for it here would never return
+            failwith "WebSharper needs the output assembly while it reads the F# type check. Set WS_SHARED_CHECK=0."
+        | _ -> ()
         if not ilEmitTask.IsCompleted then
             let sw = System.Diagnostics.Stopwatch.StartNew()
             if releaseRuntimeMeta () then
@@ -681,7 +723,7 @@ let Compile (config : WsConfig) (warnSettings: WarnSettings) (logger: LoggerBase
 
     let comp =
         try
-            compiler.Compile(refMeta, jsCompilerArgs, config, thisName, logger, (fun translate -> aR.Wrap translate), startIlEmit)
+            compiler.Compile(refMeta, jsCompilerArgs, config, thisName, logger, (fun translate -> aR.Wrap translate), startIlEmit, ?sharedTypeCheck = sharedTypeCheck)
         with _ ->
             // F# output may explain the failure, but must not replace its exception
             try joinIlEmit () with _ -> ()
