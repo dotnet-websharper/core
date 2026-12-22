@@ -15,8 +15,8 @@
     <None Include="testpackage/package.json" />
     <None Include="consumer/*.*" />
     <None Include="check.mjs" />
-    <EmbeddedResource Include="helpers/embedded.js" LogicalName="helpers/embedded.js" />
-    <EmbeddedResource Include="helpers/inner.js" LogicalName="helpers/inner.js" />
+    <None Include="extra.files" />
+    <None Include="helpers/*.js" />
   </ItemGroup>
 
   <ItemGroup>

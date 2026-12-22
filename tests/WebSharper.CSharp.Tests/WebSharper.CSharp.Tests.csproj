@@ -9,7 +9,8 @@
   <ItemGroup>
     <None Include="paket.references" />
     <None Include="WebSharper.CSharp.Tests.ruleset" />
-    <EmbeddedResource Include="importTest.js" />
+    <None Include="extra.files" />
+    <None Include="importTest.js" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\compiler\WebSharper.Core.JavaScript\WebSharper.Core.JavaScript.fsproj" />

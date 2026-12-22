@@ -27,8 +27,6 @@ using WebSharper.Testing;
 using static WebSharper.JavaScript.Pervasives;
 using static WebSharper.JavaScript.Interop;
 
-[assembly: WebSharper.WebResource("importTest.js", "text/javascript")]
-
 namespace WebSharper.CSharp.Tests
 {
     [JavaScript, Test("C# regression tests")]
