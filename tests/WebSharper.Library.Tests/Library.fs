@@ -17,10 +17,6 @@ type Arith =
         | false, _ -> 0
 
 // #1751: the npm output has the files that the modules import
-[<assembly: WebResource("helpers/embedded.js", "text/javascript")>]
-[<assembly: WebResource("helpers/inner.js", "text/javascript")>]
-do ()
-
 [<JavaScript>]
 module Imports =
     /// module values use the runtime
