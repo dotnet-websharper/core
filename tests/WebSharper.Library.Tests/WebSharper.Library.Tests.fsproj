@@ -14,6 +14,9 @@
     <None Include="tsconfig.json" />
     <None Include="testpackage/package.json" />
     <None Include="consumer/*.*" />
+    <None Include="check.mjs" />
+    <EmbeddedResource Include="helpers/embedded.js" LogicalName="helpers/embedded.js" />
+    <EmbeddedResource Include="helpers/inner.js" LogicalName="helpers/inner.js" />
   </ItemGroup>
 
   <ItemGroup>
@@ -34,6 +37,7 @@
   <Target Name="CopyPackageJsonAndPack" AfterTargets="WebSharperCompile">
     <Copy SourceFiles="testpackage/package.json" DestinationFolder="build" />
     <Exec Command="npm pack" WorkingDirectory="build" />
+    <Exec Command="node check.mjs" />
   </Target>
 
 </Project>

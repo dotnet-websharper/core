@@ -103,12 +103,22 @@ let ClientSideClassTest (x: SimpleClass) =
 let InitSPA(where: string) =
     Console.Log($"Hello world from {where}!")
 
+[<assembly: WebResource("embedded.js", "text/javascript")>]
+do ()
+
+[<Import("embeddedTest", "./embedded.js"); Stub>]
+let embeddedTest () = X<string>
+
 [<JavaScript>]
 let ExtraModuleTests() =
     Runner.RunTests [|
         TestCategory "Module from another project" {
             Test "Import attribute on function" {
                 equal (WebSharper.Module.Tests.Import.sayHiFunc "World") "Hello, World!"
+            }
+            // the name of this assembly does not contain WebSharper
+            Test "Embedded JavaScript file of a library #1752" {
+                equal (embeddedTest()) "embedded"
             }
         }
     |]

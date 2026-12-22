@@ -604,6 +604,7 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
         ExprStatement (Sequential (staticInits |> List.ofSeq)) |> Some
 
     let mutable hasStubMember = false
+    let mutable hasNonStubMember = false
 
     let baseCls =
         if cls.IsValueType || cls.IsStatic then
@@ -710,6 +711,10 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
             | Member.Override _ -> error "Virtual or override method can't have Stub attribute"
             | Member.StaticConstructor -> error "Static constructor can't have Stub attribute"
         | Some kind ->
+            match kind with
+            | A.MemberKind.Remote _ -> ()
+            | _ when meth.IsImplicitlyDeclared -> ()
+            | _ -> hasNonStubMember <- true
             let memdef = sr.ReadMember meth
             
             if kind = A.MemberKind.JavaScript && meth.IsAbstract then
@@ -1683,8 +1688,12 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                 origName.[.. origName.LastIndexOf '.'] + n
         )   
 
+    // initializers of static fields too
+    if clsMembers |> Seq.exists (function NotResolvedMember.StaticConstructor _ -> true | _ -> false) then
+        hasNonStubMember <- true
+
     let ckind = 
-        if annot.IsStub || hasStubMember
+        if annot.IsStub || (hasStubMember && not hasNonStubMember)
         then NotResolvedClassKind.Stub
         elif cls.IsStatic then NotResolvedClassKind.Static
         elif (annot.IsJavaScript && cls.IsAbstract && not isInterface) || (annot.Prototype = Some true)

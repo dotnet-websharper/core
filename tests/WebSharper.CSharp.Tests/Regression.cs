@@ -27,6 +27,8 @@ using WebSharper.Testing;
 using static WebSharper.JavaScript.Pervasives;
 using static WebSharper.JavaScript.Interop;
 
+[assembly: WebSharper.WebResource("importTest.js", "text/javascript")]
+
 namespace WebSharper.CSharp.Tests
 {
     [JavaScript, Test("C# regression tests")]
@@ -143,6 +145,30 @@ namespace WebSharper.CSharp.Tests
             }
             catch (System.Exception) { res += "unmatched"; }
             Equal(res, "exception general unmatched");
+        }
+
+        static class ImportWithStaticField
+        {
+            static int calls = 5;
+            static int last;
+
+            [Import("double", "./importTest.js")]
+            public static extern int Double(int x);
+
+            public static int DoubleAndCount(int x)
+            {
+                calls++;
+                last = Double(x);
+                return last + calls;
+            }
+        }
+
+        [Test("static fields of a class with an Import method #1753")]
+        public void StaticFieldsWithImport()
+        {
+            Equal(ImportWithStaticField.Double(4), 8);
+            Equal(ImportWithStaticField.DoubleAndCount(4), 14);
+            Equal(ImportWithStaticField.DoubleAndCount(4), 15);
         }
 
         [Test("Compiler errors and gaps from the C# conformance sweep (#1648)")]

@@ -2036,6 +2036,9 @@ let packageTypeWith (factories: bool) (output: O) (untrimmed: M.Info) (refMeta: 
                                     "./" + file
                                 else
                                     "./" + asm + "/" + file
+                            // npm-facing output, FrontEnd.UnpackLibraryCode writes the files next to the modules
+                            elif flattened && asmName = "" then
+                                "./" + file
                             elif flattened then
                                 "../../Content/WebSharper/" + asm + "/" + file  
                             else
@@ -2163,8 +2166,9 @@ let jsInteropClasses =
             yield coreTyp ("WebSharper.JavaScript.Union`" + string i)
     ]
 
+/// Creates the modules of an assembly, with the files that each one imports.
 /// `factories`: see packageTypeWith
-let packageAssemblyWith factories output (refMeta: M.Info) (current: M.Info) asmName flattened entryPoint entryPointStyle =
+let packageAssemblyWithImports factories output (refMeta: M.Info) (current: M.Info) asmName flattened entryPoint entryPointStyle =
     let packageType output = packageTypeWith factories output current
     let pkgs = ResizeArray()
     let classes = HashSet(current.Classes.Keys)
@@ -2189,7 +2193,11 @@ let packageAssemblyWith factories output (refMeta: M.Info) (current: M.Info) asm
             | O.JavaScript -> ".js"
             | _ -> ""
         analyzeLazyClasses ext asmName pkgs
-    pkgs |> Seq.map (fun (fn, _, pkg) -> fn, pkg.Statements) |> Array.ofSeq
+    pkgs |> Seq.map (fun (fn, _, pkg) -> fn, pkg.Statements, List.ofSeq pkg.Imports) |> Array.ofSeq
+
+let packageAssemblyWith factories output refMeta current asmName flattened entryPoint entryPointStyle =
+    packageAssemblyWithImports factories output refMeta current asmName flattened entryPoint entryPointStyle
+    |> Array.map (fun (fn, statements, _) -> fn, statements)
 
 /// TypeScript and declaration output get constructor factories, see packageTypeWith
 let packageAssembly output refMeta current asmName flattened entryPoint entryPointStyle =

@@ -11,6 +11,8 @@
 
   <ItemGroup>
     <Compile Include="..\WebSharper.Library.Tests\Library.fs" Link="Library.fs" />
+    <EmbeddedResource Include="..\WebSharper.Library.Tests\helpers\embedded.js" LogicalName="helpers/embedded.js" />
+    <EmbeddedResource Include="..\WebSharper.Library.Tests\helpers\inner.js" LogicalName="helpers/inner.js" />
     <None Include="wsconfig.json" />
     <None Include="tsconfig.json" />
     <None Include="consumer.ts" />

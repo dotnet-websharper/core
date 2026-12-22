@@ -283,7 +283,7 @@ let Compile config (logger: LoggerBase) tryGetMetadata =
 
             match config.ProjectType, config.DeadCodeElimination, config.OutputDir with
             | None, Some true, Some outputDir ->
-                UnpackLibraryCode logger (Some comp) refMeta currentMeta config.TypeScriptDeclaration config.TypeScriptOutput runtimeMeta outputDir
+                UnpackLibraryCode logger (Some comp) refMeta currentMeta config.TypeScriptDeclaration config.TypeScriptOutput runtimeMeta (assem :: refs) webResources outputDir
             | _ -> ()
 
             PrintWebSharperErrors logger config.WarnOnly comp
