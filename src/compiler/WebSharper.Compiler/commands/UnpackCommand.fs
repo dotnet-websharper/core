@@ -179,8 +179,9 @@ module UnpackCommand =
                 for r in a.GetScripts(O.TypeScript) do
                     writeText script r.FileName r.Content true
             else
+                let mapFiles = System.Collections.Generic.HashSet(a.GetMapFiles(O.JavaScript) |> Seq.map (fun m -> m.FileName))
                 for r in a.GetScripts(O.JavaScript) do
-                    writeText script r.FileName r.Content true
+                    writeText script r.FileName r.Content (mapFiles.Contains(r.FileName + ".map"))
                 if cmd.UnpackTypeScriptDeclaration then
                     for r in a.GetScripts(O.TypeScriptDeclaration) do
                         writeText script r.FileName r.Content false
