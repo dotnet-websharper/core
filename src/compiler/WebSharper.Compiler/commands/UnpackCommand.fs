@@ -185,8 +185,9 @@ module UnpackCommand =
                     writeTypeScript ()
             else
                 // the JavaScript is always written, so that the project runs without compiling the TypeScript
+                let mapFiles = System.Collections.Generic.HashSet(a.GetMapFiles(O.JavaScript) |> Seq.map (fun m -> m.FileName))
                 for r in a.GetScripts(O.JavaScript) do
-                    writeText script r.FileName r.Content true
+                    writeText script r.FileName r.Content (mapFiles.Contains(r.FileName + ".map"))
                 if cmd.UnpackTypeScript then
                     writeTypeScript ()
                 elif cmd.UnpackTypeScriptDeclaration then

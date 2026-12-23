@@ -484,7 +484,8 @@ let CreateResources (args: CreateResourcesArgs) (resFor: CreateResourcesFor) =
                                 let x = if isJsx then "x" else ""
                                 if sourceMap then
                                     sources |> Array.iter (sourcesUsed.Add >> ignore)
-                                    addRes (bname + ext + x + ".map") map.Value
+                                    // no map for code without source positions, such as an empty bundle
+                                    map |> Option.iter (addRes (bname + ext + x + ".map"))
                                 logger.TimedStageElapsed (sprintf "Prebundle %s%s%s (packaging %.2f s, JS conversion %.2f s, writing)" bname ext x packaging.TotalSeconds conversion.TotalSeconds, writing)
                                 bname, bname + ext + x, js, trAddrMap
                             )

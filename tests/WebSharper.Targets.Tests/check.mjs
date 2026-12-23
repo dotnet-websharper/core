@@ -108,6 +108,20 @@ public static class Program { [SPAEntryPoint] public static void Main() => Clien
 `,
 };
 
+// an entry point without code: its bundle has no source positions, so no source map
+const emptySpa = {
+  fs: `module App.Main
+open WebSharper
+[<SPAEntryPoint; JavaScript>]
+let Main () = ()
+`,
+  cs: `using WebSharper;
+namespace App;
+[JavaScript]
+public static class Program { [SPAEntryPoint] public static void Main() { } }
+`,
+};
+
 const site = {
   fs: `module App.Site
 open WebSharper
@@ -187,6 +201,22 @@ function clientSources(lang, ...more) {
   return [`Client.${lang}`, ...more];
 }
 
+async function emptySourceMap(name, lang, main, config, bundle) {
+  const p = new Project(name, lang, {
+    [`Main.${lang}`]: main[lang], "wsconfig.json": JSON.stringify({ ...config, sourceMap: true }),
+  }, { sdk: config.project === "web" ? "Microsoft.NET.Sdk.Web" : undefined, sources: [`Main.${lang}`] });
+  await p.build();
+  const outputs = p.outputs();
+  assert(outputs.length > 0, "outputs");
+  if (bundle) assert(outputs.includes(bundle) && !outputs.includes(bundle + ".map"), `${bundle} without a source map: ${outputs}`);
+  for (const f of outputs.filter(f => /\.jsx?$/.test(f))) {
+    const map = /^\/\/# sourceMappingURL=(.*?)\r?$/m.exec(p.read(f));
+    if (map) assert(p.exists(path.join(path.dirname(f), map[1])), `${map[1]}, the source map of ${f}`);
+  }
+  await p.clean();
+  p.assertClean();
+}
+
 const tests = {
   // the outputs of both configurations are in wwwroot, next to the static files of the project
   async web(name, lang) {
@@ -225,6 +255,17 @@ const tests = {
     await p.build("Release", "-t:Rebuild;Publish", "-p:PublishDir=obj/published/");
     for (const f of outputs.map(f => f.replace("wwwroot/", "")))
       assert(files(p.path("obj/published/wwwroot")).includes(f), `${f} is published after a rebuild`);
+  },
+
+  // "sourceMap" with nothing to map: no client code on the pages, or an empty entry point
+  async "empty-source-map-web"(name, lang) {
+    await emptySourceMap(name, lang, site, { project: "web", outputDir: "wwwroot", preBundle: true }, "wwwroot/Scripts/WebSharper/App/all.js");
+  },
+  async "empty-source-map-html"(name, lang) {
+    await emptySourceMap(name, lang, site, { project: "html", outputDir: "bin/html" });
+  },
+  async "empty-source-map-spa"(name, lang) {
+    await emptySourceMap(name, lang, emptySpa, { project: "bundleonly", outputDir: "build" }, "build/App.js");
   },
 
   // files that another tool writes from the output of WebSharper

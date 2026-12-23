@@ -59,9 +59,10 @@ module Bundling =
             HeadHtml: option<Content>
             HeadJs: option<Content>
             Js: Content
-            JsMap: option<Content>
+            /// None without the source map setting, and for code without source positions, such as an empty bundle.
+            JsMap: Lazy<option<Content>>
             MinJs: Content
-            MinJsMap: option<Content>
+            MinJsMap: Lazy<option<Content>>
             /// The TypeScript of the bundle with its file extension (.tsx when it contains JSX).
             Ts: option<Lazy<string * string>>
             Imports: Lazy<list<string * list<string>>>
@@ -296,21 +297,17 @@ module Bundling =
         let javaScriptHeaders = htmlHeaders.Map(DocWrite)
 
         let mapping =
+            lazy
             if sourceMap then 
-                let t = 
-                    lazy
-                    javaScript.Text |> ignore
-                    map.Value
-                Some (Content.Create(t))
+                javaScript.Text |> ignore
+                map |> Option.map (fun m -> Content.Create(lazy m))
             else None
 
         let minifiedMapping =
+            lazy
             if sourceMap then 
-                let t = 
-                    lazy
-                    minifiedJavaScript.Text |> ignore
-                    minmap.Value
-                Some (Content.Create(t))
+                minifiedJavaScript.Text |> ignore
+                minmap |> Option.map (fun m -> Content.Create(lazy m))
             else None
 
         let imports =
@@ -381,8 +378,9 @@ module Bundling =
                 let bundleFiles =
                     [
                         yield "../workers/" + bname + ".js", bundle.Js
-                        if bundle.JsMap.IsSome then
-                            yield "../workers/" + bname + ".map", bundle.JsMap.Value
+                        match bundle.JsMap.Value with
+                        | Some map -> yield "../workers/" + bname + ".map", map
+                        | None -> ()
                     ]
                 yield! bundleFiles
         ]
@@ -404,9 +402,9 @@ module Bundling =
             System.IO.Directory.CreateDirectory outputDir |> ignore
             let write (ext: string) (c: Content) =
                 c.WriteFile(Path.Combine(outputDir, fileName + ext))
-            let writeMapped (ext: string) (c: Content) m =
+            let writeMapped (ext: string) (c: Content) (m: Lazy<option<Content>>) =
                 write ext c
-                m |> Option.iter (fun mc ->
+                m.Value |> Option.iter (fun mc ->
                     let mapExt = ext + ".map"
                     write mapExt mc
                     File.AppendAllLines(
