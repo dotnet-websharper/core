@@ -361,6 +361,31 @@ let Tests =
             equal newV storedNewV
         }
 
+        Test "Canvas image smoothing" {
+            let ctx = As<HTMLCanvasElement>(JS.Document.CreateElement "canvas").GetContext "2d"
+            isTrue ctx.ImageSmoothingEnabled
+            ctx.ImageSmoothingEnabled <- false
+            isFalse ctx.ImageSmoothingEnabled
+            isFalse (JS.Inline("$0.imageSmoothingEnabled", ctx) : bool)
+        }
+
+        Test "Canvas hit tests with a Path2D" {
+            let ctx = As<HTMLCanvasElement>(JS.Document.CreateElement "canvas").GetContext "2d"
+            let path = Path2D()
+            path.Rect(10., 10., 50., 50.)
+            path.Rect(20., 20., 30., 30.)
+            isTrue (ctx.IsPointInPath(path, 30., 30.))
+            isFalse (ctx.IsPointInPath(path, 30., 30., CanvasFillRule.Evenodd))
+            isFalse (ctx.IsPointInPath(path, 5., 5.))
+            isTrue (ctx.IsPointInStroke(path, 10., 30.))
+            isFalse (ctx.IsPointInStroke(path, 15., 30.))
+        }
+
+        Test "Canvas color space" {
+            equal (As<string> PredefinedColorSpace.Srgb) "srgb"
+            equal (As<string> PredefinedColorSpace.Display_p3) "display-p3"
+        }
+
         Test "Canvas 1" {
             fixture (SamplesInternals.Canvas (100, 200) SamplesInternals.Example1)
             expect 0

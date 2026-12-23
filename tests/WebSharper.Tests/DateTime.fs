@@ -212,7 +212,7 @@ let Tests =
             let d = DateTime(2010, 4, 8, 15, 5, 39)
             raises (DateTime.Parse("not a date"))
             equal (DateTime.Parse("Thu, 08 Apr 2010 15:05:39")) d
-            equal (Date.Parse("Thu, 08 Apr 2010 15:05:39")) (As<int> d)
+            equal (Date.Parse("Thu, 08 Apr 2010 15:05:39")) (As<float> d)
         }
 
         Test "TryParse" {
@@ -527,6 +527,18 @@ let NativeTests =
             equal a b
             let c = DateTime.Now.AddDays(1.).JS
             notEqual a c
+        }
+
+        Test "Time values" {
+            // milliseconds, which an int does not hold
+            equal (Date.UTC(2020, 1, 3)) 1580688000000.
+            equal (Date.Parse("2020-02-03T00:00:00Z")) 1580688000000.
+            let a = Date(1580688000000.)
+            equal (a.GetTime() + 1000.) 1580688001000.
+            a.SetTime(a.GetTime() + 86400000.)
+            equal (a.ToISOString()) "2020-02-04T00:00:00.000Z"
+            isTrue (Date.Now() + 1000. > 1580688000000.)
+            equal (Date(0).GetTime()) 0.
         }
 
         Test "Comparison" {

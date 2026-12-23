@@ -32,7 +32,7 @@ type private DO = System.DateTimeOffset
 [<JavaScript>]
 [<Name "DateUtil">]
 module private DateTimeHelpers =
-    let DatePortion (d: int) =
+    let DatePortion (d: float) =
         let e = Date(d)
         Date(       
             e.GetFullYear(),
@@ -41,7 +41,7 @@ module private DateTimeHelpers =
         ).GetTime()
         |> As<D>        
 
-    let TimePortion (d: int) =
+    let TimePortion (d: float) =
         let e = Date(d)
         TS(
             0,
@@ -52,7 +52,7 @@ module private DateTimeHelpers =
         )        
         |> As<TS>        
 
-    let AddYears(d: int, years) =
+    let AddYears(d: float, years) =
         let e = Date(d)
         // Feb 29 + 1 year = Feb 28, like .NET
         let daysInTarget = Date(e.GetFullYear() + years, e.GetMonth() + 1, 0).GetDate()
@@ -67,7 +67,7 @@ module private DateTimeHelpers =
         ).GetTime()
         |> As<D>        
 
-    let AddMonths(d: int, months: int) =
+    let AddMonths(d: float, months: int) =
         let e = Date(d)
         // like .NET, the day is clamped to the length of the target month (Jan 31 + 1 month = Feb 28/29)
         let daysInTarget = Date(e.GetFullYear(), e.GetMonth() + months + 1, 0).GetDate()
@@ -183,28 +183,28 @@ type private DateTimeProxy =
         with [<Inline; JavaScript>] get() = DateTimeHelpers.TimePortion(As this)
 
     member this.Year
-        with [<Inline; JavaScript>] get() = Date(As<int> this).GetFullYear()
+        with [<Inline; JavaScript>] get() = Date(As<float> this).GetFullYear()
 
     member this.Month 
-        with [<Inline; JavaScript>] get() = Date(As<int> this).GetMonth() + 1
+        with [<Inline; JavaScript>] get() = Date(As<float> this).GetMonth() + 1
 
     member this.Day 
-        with [<Inline; JavaScript>] get() = Date(As<int> this).GetDate()
+        with [<Inline; JavaScript>] get() = Date(As<float> this).GetDate()
 
     member this.Hour 
-        with [<Inline; JavaScript>] get() = Date(As<int> this).GetHours()
+        with [<Inline; JavaScript>] get() = Date(As<float> this).GetHours()
                                                   
     member this.Minute 
-        with [<Inline; JavaScript>] get() = Date(As<int> this).GetMinutes()
+        with [<Inline; JavaScript>] get() = Date(As<float> this).GetMinutes()
     
     member this.Second 
-        with [<Inline; JavaScript>] get() = Date(As<int> this).GetSeconds()
+        with [<Inline; JavaScript>] get() = Date(As<float> this).GetSeconds()
 
     member this.Millisecond 
-        with [<Inline; JavaScript>] get() = Date(As<int> this).GetMilliseconds()
+        with [<Inline; JavaScript>] get() = Date(As<float> this).GetMilliseconds()
     
     member this.DayOfWeek 
-        with [<Inline; JavaScript>] get() = As<System.DayOfWeek>(Date(As<int> this).GetDay())
+        with [<Inline; JavaScript>] get() = As<System.DayOfWeek>(Date(As<float> this).GetDay())
 
     member this.DayOfYear
         with [<Inline "(d => Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(d.getFullYear(), 0, 1)) / 864e5) + 1)(new Date($this))">] get() = X<int>

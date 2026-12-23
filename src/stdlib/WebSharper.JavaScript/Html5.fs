@@ -747,9 +747,9 @@ module internal Canvas =
         ]
 
     let PredefinedColorSpace =
-        Pattern.EnumInlines "PredefinedColorSpace" [
-            "srgb", "'srgb'"
-            "display-p3", "DisplayP3"
+        Pattern.EnumStrings "PredefinedColorSpace" [
+            "srgb"
+            "display-p3"
         ]
     
     let LineJoin = 
@@ -849,7 +849,7 @@ module internal Canvas =
     let CanvasImageSmoothing =
         Interface "CanvasImageSmoothing"
         |+> [
-            "imageSmootingEnabled" =@ T<bool>
+            "imageSmoothingEnabled" =@ T<bool>
             "imageSmoothingQuality" =@ ImageSmoothingQuality
         ]
 
@@ -934,9 +934,9 @@ module internal Canvas =
             "clip" => !?CanvasFillRule ^-> T<unit>
             "clip" => Path2D * !?CanvasFillRule ^-> T<unit>
             "isPointInPath" => (T<float> * T<float> * !?CanvasFillRule) ^-> T<bool>
-            "isPointInPath" => (Path2D * !?CanvasFillRule) ^-> T<bool>
+            "isPointInPath" => (Path2D?path * T<float>?x * T<float>?y * !?CanvasFillRule?fillRule) ^-> T<bool>
             "isPointInStroke" => (T<float> * T<float> * !?CanvasFillRule) ^-> T<bool>
-            "isPointInStroke" => (Path2D * T<float> * !?CanvasFillRule) ^-> T<bool>
+            "isPointInStroke" => (Path2D?path * T<float>?x * T<float>?y) ^-> T<bool>
         ]
 
     let CanvasUserInterface =

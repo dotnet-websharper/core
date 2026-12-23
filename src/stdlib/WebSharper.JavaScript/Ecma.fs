@@ -333,8 +333,8 @@ module internal Definition =
                 "toUTCString" => T<unit->string>
                 "toISOString" => T<unit->string>
                 "valueOf" => T<unit->obj>
-                "getTime" => T<unit->int>
-                "setTime" => T<int->unit>
+                "getTime" => T<unit->float>
+                "setTime" => T<float->unit>
                 "getTimezoneOffset"  => T<unit->double>
                 "toJSON" => !?T<bool>?key ^-> T<unit>
 
@@ -382,10 +382,10 @@ module internal Definition =
                 Constructor (T<int> * T<int> * T<int> * T<int> * T<int>)
                 Constructor (T<int> * T<int> * T<int> * T<int>  * T<int> * T<int>)
                 Constructor (T<int> * T<int> * T<int> * T<int>  * T<int> * T<int> * T<int>)
-                Constructor (T<string> + T<int>)
-                "UTC" => DateArgs ^-> T<int>
-                "now" => T<unit> ^-> T<int>
-                "parse" => T<string> ^-> T<int>
+                Constructor (T<string> + T<float>)
+                "UTC" => DateArgs ^-> T<float>
+                "now" => T<unit> ^-> T<float>
+                "parse" => T<string> ^-> T<float>
                 "prototype" =? TSelf
             ]
 
