@@ -1176,6 +1176,8 @@ let Tests =
             equal (Seq.sumBy Bug1284.addOne Bug1284.records).Field 5.
             equal (Seq.average Bug1284.records).Field 1.5
             equal (Seq.averageBy Bug1284.addOne Bug1284.records).Field 2.5
+            equal (Array.average (Array.ofList Bug1284.records)).Field 1.5
+            equal (Array.averageBy Bug1284.addOne (Array.ofList Bug1284.records)).Field 2.5
         }
 
         Test "#1520 Fix sum/sumBy for BigNumber types" {

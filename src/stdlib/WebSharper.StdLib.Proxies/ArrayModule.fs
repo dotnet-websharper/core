@@ -503,7 +503,7 @@ let avgGen add divByInt zero arr =
 let inline AverageGeneric< ^T when ^T : (static member ( + ) : ^T * ^T -> ^T) 
                 and ^T : (static member DivideByInt : ^T * int -> ^T)
                 and ^T : (static member Zero : ^T)> (arr: ^T[]) : ^T =
-    avgGen (+) (fun a b -> (^T: (static member DivideByInt : ^T * int -> ^T) (a, b))) LanguagePrimitives.GenericZero<^T> arr
+    avgGen (+) (fun a b -> LanguagePrimitives.DivideByInt<^T> a b) LanguagePrimitives.GenericZero<^T> arr
 
 [<Name "average">]
 [<Macro(typeof<M.SumOrAverageMacro>)>]
@@ -520,7 +520,7 @@ let avgByGen add divByInt zero f arr =
 let inline AverageByGeneric< ^T, ^U when ^U : (static member ( + ) : ^U * ^U -> ^U) 
                 and ^U : (static member DivideByInt : ^U * int -> ^U)
                 and ^U : (static member Zero : ^U)> (f: ^T -> ^U) (arr: ^T[]) : ^U =
-    avgByGen (+) (fun a b -> (^U: (static member DivideByInt : ^U * int -> ^U) (a, b))) LanguagePrimitives.GenericZero<^U> f arr
+    avgByGen (+) (fun a b -> LanguagePrimitives.DivideByInt<^U> a b) LanguagePrimitives.GenericZero<^U> f arr
 
 [<Name "averageBy">]
 [<Macro(typeof<M.SumOrAverageMacro>)>]
