@@ -76,6 +76,42 @@ namespace WebSharper.CSharp.Tests
             Raises(() => empty.Average(), "empty.Average() throws");
         }
 
+        /// Has the functions of a decimal.js number that Average uses, in place of
+        /// a decimal of WebSharper.MathJS. They are fields, as unused methods are not in the output.
+        class DecimalJsNumber
+        {
+            public double N;
+            [Name("plus")]
+            public Func<DecimalJsNumber, DecimalJsNumber> Plus;
+            [Name("dividedBy")]
+            public Func<int, DecimalJsNumber> DividedBy;
+
+            public DecimalJsNumber(double n)
+            {
+                N = n;
+                Plus = d => new DecimalJsNumber(n + d.N);
+                DividedBy = d => new DecimalJsNumber(n / d);
+            }
+        }
+
+        static decimal DecimalJs(double n) => As<decimal>(new DecimalJsNumber(n));
+
+        static double DecimalJsValue(decimal d) => As<DecimalJsNumber>(d).N;
+
+        [Test("Average of decimals")]
+        public void AverageDecimal()
+        {
+            var ds = new[] { DecimalJs(1), DecimalJs(2.5), DecimalJs(4) };
+            var nds = new decimal?[] { DecimalJs(1), null, DecimalJs(4) };
+            Equal(DecimalJsValue(ds.Average()), 2.5, "decimal[].Average()");
+            Equal(DecimalJsValue(nds.Average().Value), 2.5, "decimal?[].Average() skips nulls");
+            IsFalse(new decimal?[] { null }.Average().HasValue, "decimal?[].Average() = null when all null");
+            Equal(DecimalJsValue(arr.Average(x => DecimalJs(x * 3))), 10.5, "int[].Average(f)");
+            Equal(DecimalJsValue(arr.Average(x => x % 2 == 0 ? null : (decimal?)DecimalJs(x)).Value), 3, "int[].Average(f?)");
+            Raises(() => new decimal[] { }.Average(), "empty.Average() throws");
+            Raises(() => empty.Average(x => DecimalJs(x)), "empty.Average(f) throws");
+        }
+
         [Test]
         public void Concat()
         {

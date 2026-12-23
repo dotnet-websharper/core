@@ -146,6 +146,16 @@ type private LinqMacro() =
             let m = { c.Method with Entity = Hashed m' }
             AST.Call(c.This, c.DefiningType, c.Method, c.Arguments @ [ec]))
 
+/// Decimals have no proxy here, only in WebSharper.MathJS.Extensions: they are
+/// decimal.js objects, so their methods are used.
+[<JavaScript>]
+module internal LinqDecimals =
+    [<Inline "$a.plus($b)">]
+    let add (a: decimal) (b: decimal) = X<decimal>
+
+    [<Inline "$a.dividedBy($b)">]
+    let divideByInt (a: decimal) (b: int) = X<decimal>
+
 /// LINQ's empty-sequence errors are InvalidOperationException in .NET
 [<JavaScript>]
 module internal LinqErrors =
@@ -240,6 +250,27 @@ type private LinqProxy =
     [<Inline>]
     static member Average(this: seq<int>) : float =
         Seq.average (LinqErrors.nonEmpty (Seq.cast<float> this))
+
+    static member Average(this: seq<Nullable<decimal>>) : Nullable<decimal> =
+        let mutable sum = Nullable<decimal>()
+        let mutable count = 0
+        for x in this do
+            if x.HasValue then
+                sum <- if count = 0 then x else Nullable(LinqDecimals.add sum.Value x.Value)
+                count <- count + 1
+        if count = 0 then sum else Nullable(LinqDecimals.divideByInt sum.Value count)
+
+    static member Average(this: seq<decimal>) : decimal =
+        let res = LinqProxy.Average(Seq.cast<Nullable<decimal>> this)
+        if res.HasValue then res.Value else LinqErrors.noElements ()
+
+    [<Inline>]
+    static member Average<'T>(this: seq<'T>, selector: Func<'T, Nullable<decimal>>) : Nullable<decimal> =
+        LinqProxy.Average (Seq.map selector.Invoke this)
+
+    [<Inline>]
+    static member Average<'T>(this: seq<'T>, selector: Func<'T, decimal>) : decimal =
+        LinqProxy.Average (Seq.map selector.Invoke this)
 
     [<Inline>]
     static member Average<'T>(this: seq<'T>, selector: Func<'T, Nullable<int64>>) : Nullable<float> =
