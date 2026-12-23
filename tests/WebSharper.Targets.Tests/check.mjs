@@ -308,7 +308,7 @@ const tests = {
   async typescript(name, lang) {
     const p = new Project(name, lang, {
       [`Client.${lang}`]: client[lang], [`Site.${lang}`]: site[lang],
-      "wsconfig.json": `{ "project": "web", "outputDir": "wwwroot", "ts": true, "preBundle": true }`,
+      "wsconfig.json": `{ "project": "web", "outputDir": "wwwroot", "ts": true, "preBundle": true, "sourceMap": true }`,
       "tsconfig.json": `{ "compilerOptions": { "incremental": true, "noEmit": true, "strict": false, "target": "ES2023", "module": "ESNext", "moduleResolution": "Bundler", "skipLibCheck": true } }`,
       "wwwroot/user.ts": "export const user: string = 'user';\n",
     }, {
