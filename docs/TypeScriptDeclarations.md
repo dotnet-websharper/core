@@ -98,10 +98,10 @@ In a binding with no `.d.ts` file, types with no `WithTSType` or `Import` are wr
     readonly $:1;
     readonly $0:string;
   }
-  export type UnionWithMember_T = (UnionWithMember & (C | D))
-  export default class UnionWithMember {
-    static D(Item:string):UnionWithMember_T
-    static C(Item:number):UnionWithMember_T
+  export type UnionWithMember = (UnionWithMember_1 & (C | D))
+  export default class UnionWithMember_1 {
+    static D(Item:string):UnionWithMember
+    static C(Item:number):UnionWithMember
     get Text():string
   }
   ```
