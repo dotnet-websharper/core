@@ -49,6 +49,17 @@ let getTime (d: obj) : int = X
 let rec compareDates (a: obj) (b: obj) =
     compare (getTime a) (getTime b)
 
+/// A decimal of WebSharper.MathJS.Extensions is a decimal.js object, compared by
+/// its method: its fields are the sign, the exponent and the digits.
+[<Inline "typeof $a.comparedTo == 'function' && typeof $b.comparedTo == 'function'">]
+let areDecimals (a: obj) (b: obj) = X<bool>
+
+[<Inline "typeof $a.comparedTo == 'function'">]
+let isDecimal (a: obj) = X<bool>
+
+[<Inline "$a.comparedTo($b)">]
+let compareDecimals (a: obj) (b: obj) = X<int>
+
 /// Compares two values generically.
 let Compare<'T> (a: 'T) (b: 'T) : int =
     let objCompare (a: obj) (b: obj) =
@@ -88,6 +99,7 @@ let Compare<'T> (a: 'T) (b: 'T) : int =
             elif JS.In "CompareTo0" a then (As<System.IComparable> a).CompareTo(b)
             elif isArray a && isArray b then compareArrays (As a) (As b)
             elif isDate a && isDate b then compareDates a b
+            elif areDecimals a b then compareDecimals a b
             else objCompare (As a) (As b)
         | JS.Function ->
             failwith "Cannot compare function values."
@@ -137,6 +149,7 @@ let Equals (a: 'T) (b: 'T) : bool =
             elif JS.In "Equals" b then false
             elif isArray a && isArray b then arrayEquals (As a) (As b)
             elif isDate a && isDate b then dateEquals a b
+            elif areDecimals a b then compareDecimals a b = 0
             else objEquals (As a) (As b)
         | JS.Function ->
             if JS.In "$Func" a then
@@ -184,6 +197,7 @@ let Hash<'T> (o: 'T) : int =
     | JS.String    -> hashString (As o)
     | JS.Object    -> if o ==. null then 0
                       elif isArray o then hashArray (As o)
+                      elif isDecimal o then hashString (string o)
                       else hashObject o
     | JS.BigInt    -> hashString (string o)
     | JS.Symbol    -> hashString o?description

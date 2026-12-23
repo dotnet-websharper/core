@@ -146,6 +146,11 @@ module ExtensionOperators =
 
 open ExtensionOperators
 
+/// An object with the fields and the methods of a decimal.js number: its sign,
+/// exponent and digits, seven in each item.
+[<Inline "((s, e, d) => { const n = s * parseFloat(d[0] + (d[1] ? '.' + d[1] : '')); return Object.assign(Object.create({ comparedTo(o) { return n < o.toNumber() ? -1 : n > o.toNumber() ? 1 : 0 }, toNumber() { return n }, toString() { return String(n) } }), { s, e, d }) })($s, $e, $d)">]
+let DecimalJs (s: int) (e: int) (d: int[]) = X<System.IComparable>
+
 (* TODO: the coverage of the Operators module is far from complete. *)
 [<JavaScript>]
 let Tests =
@@ -352,6 +357,19 @@ let Tests =
         Test "custom trigonometric function" {
             let u1 = IntWithAdd(5)
             equal (sin u1).Value 3
+        }
+
+        Test "decimal.js objects, as the decimals of WebSharper.MathJS" {
+            let d = DecimalJs
+            equal (compare (d 1 0 [| 2 |]) (d 1 0 [| 1; 5000000 |])) 1
+            equal (compare (d 1 0 [| 1; 5000000 |]) (d 1 0 [| 2 |])) -1
+            equal (compare (d -1 0 [| 3 |]) (d 1 0 [| 1 |])) -1
+            isTrue ([ d 1 0 [| 2 |]; d 1 0 [| 1; 5000000 |]; d 1 1 [| 10 |]; d -1 0 [| 3 |] ] |> List.sort |> List.map string = [ "-3"; "1.5"; "2"; "10" ])
+            isTrue ((1, d 1 0 [| 2 |]) > (1, d 1 0 [| 1; 5000000 |]))
+            // -0 is 0
+            isTrue (Some (d -1 0 [| 0 |]) = Some (d 1 0 [| 0 |]))
+            isTrue (hash (d -1 0 [| 0 |]) = hash (d 1 0 [| 0 |]))
+            isFalse (Some (d 1 0 [| 2 |]) = Some (d 1 0 [| 1; 5000000 |]))
         }
 
         Test "lock" {
