@@ -410,6 +410,9 @@ let opUncheckedTy, equalsMeth, compareMeth, hashMeth =
 let UncheckedEquals x y =
     Call (None, NonGeneric opUncheckedTy, NonGeneric equalsMeth, [x; y]) 
 
+let UncheckedCompare x y =
+    Call (None, NonGeneric opUncheckedTy, NonGeneric compareMeth, [x; y]) 
+
 let makeComparison cmp t x y =
     let eq x y = Call (None, NonGeneric opUncheckedTy, Generic equalsMeth [ t ], [x; y]) 
     let c b i = Binary (Call(None, NonGeneric opUncheckedTy, Generic compareMeth [ t ], [x; y]), b, Value(Int i))

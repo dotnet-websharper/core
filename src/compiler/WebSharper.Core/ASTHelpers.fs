@@ -366,6 +366,11 @@ let private getNumericTypeKind n =
 let private floatCtor =
     Constructor { CtorParameters = [ NonGenericType Definitions.Float ] }
 
+let private int64Ctor =
+    Constructor {
+        CtorParameters = [ NonGenericType (TypeDefinition { Assembly = "netstandard"; FullName = "System.Int64" }) ]
+    }
+
 let private parseDecimal =
     Method {
         MethodName = "Parse"
@@ -447,6 +452,9 @@ let NumericConversion (fromTyp: TypeDefinition) (toTyp: TypeDefinition) expr =
         toBigInt expr
     | BigIntegralType, ScalarType ->
         toNumber expr
+    | ScalarType, SmallIntegralType (neg, mask) when neg <> 0u && mask <> 4294967295u
+        // truncated first: adding neg to a negative fraction would round it down
+        -> MathTrunc expr |> toIntegral neg mask
     | (SmallIntegralType _ | ScalarType), SmallIntegralType (neg, mask)
         -> expr |> toIntegral neg mask
     | BigIntegralType, SmallIntegralType (neg, mask)
@@ -475,15 +483,15 @@ let NumericConversion (fromTyp: TypeDefinition) (toTyp: TypeDefinition) expr =
     | (StringType | NonNumericType), BigIntegralType
         -> toBigInt expr
     | DecimalType, BigIntegralType
-        -> toBigInt (toString expr)
+        -> toBigInt (toString (Appl(ItemGet(expr, Value (String "trunc"), Pure), [], Pure, Some 0)))
     | StringType, SmallIntegralType (neg, mask)
         -> Call(None, opModule, parseIntegralMeth, [expr]) |> toIntegral neg mask
     | (DecimalType | NonNumericType), SmallIntegralType (neg, mask)
-        -> toNumber expr |> toIntegral neg mask
+        -> MathTrunc (toNumber expr) |> toIntegral neg mask
     | (SmallIntegralType _ | ScalarType), DecimalType
         -> toDecimal expr
     | BigIntegralType, DecimalType
-        -> toDecimal (toNumber expr) 
+        -> Ctor (NonGeneric Definitions.Decimal, int64Ctor, [expr])
     | StringType, DecimalType
         -> Call(None, NonGeneric toTyp, parseDecimal, [expr])
     | _ ->

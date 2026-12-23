@@ -505,6 +505,12 @@ let applyJsOptions (jsOptions: JavaScriptOptions) expr =
     else 
         expr
 
+/// new Decimal(int[] bits)
+let decimalBitsCtor =
+    Constructor {
+        CtorParameters = [ ArrayType(NonGenericType Definitions.Int, 1) ]
+    }
+
 type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
     inherit TransformerWithSourcePos(comp)
 
@@ -668,7 +674,7 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
                     if args.Length < di.DelegateArgs.Length then
                         di.DelegateArgs |> List.skip args.Length |> List.map (fun (_, d) ->
                             match d with
-                            | Some v -> Value v
+                            | Some v -> this.TransformValue v
                             | None -> Undefined
                         )
                     else []
@@ -2447,6 +2453,10 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
 
     override this.TransformValue (value) = 
         match value with
+        | Literal.Decimal x ->
+            // no JavaScript literal, created from its bits
+            let bits = NewArray [ for b in System.Decimal.GetBits x -> Value (Int b) ]
+            this.TransformExpression(Ctor(NonGeneric Definitions.Decimal, decimalBitsCtor, [ bits ]))
         | Literal.Single x when System.Single.IsInfinity x ->
             Global [ "Infinity" ]
         | Literal.Single x when System.Single.IsNegativeInfinity x ->

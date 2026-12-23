@@ -224,6 +224,12 @@ let incrNeedsWrap (t: ITypeSymbol) =
     | SpecialType.System_SByte | SpecialType.System_Byte | SpecialType.System_UInt64 -> true
     | _ -> false
 
+/// The underlying type of a Nullable and true, or the type itself and false
+let (|NullableOrNot|) typ =
+    match typ with
+    | ConcreteType { Entity = td; Generics = [ t ] } when td.Value.FullName = "System.Nullable`1" -> t, true
+    | t -> t, false
+
 let incrOrDecrAutoConvertTypes =
     [|
         SpecialType.System_Byte
@@ -650,17 +656,6 @@ type Environment =
         { this with Initializing = None }
 
 module Definitions =
-    let Decimal =
-        TypeDefinition {
-            Assembly = "netstandard"
-            FullName = "System.Decimal"    
-        }
-
-    let DecimalCtorIntArray =
-        Constructor {
-            CtorParameters = [ ArrayType(NonGenericType Definitions.Int, 1) ]
-        }
-
     let DefaultRecordBaseCall =
         NonGeneric Definitions.Obj,
         ConstructorInfo.Default(),
@@ -837,19 +832,50 @@ let isMutatedTupleVar (model: SemanticModel) (s: ISymbol) =
 
 type RoslynTransformer(env: Environment) = 
     let getConstantValueOfExpression x =
-        let l =
-            env.SemanticModel.GetConstantValue(x).Value
-            |> ReadLiteral 
-        match l with
-        | Decimal x ->
-            Ctor(NonGeneric Definitions.Decimal, Definitions.DecimalCtorIntArray,
-                (System.Decimal.GetBits(x) |> Seq.map (Int >> Value) |> List.ofSeq))
-        | _ -> Value l
+        env.SemanticModel.GetConstantValue(x).Value
+        |> ReadLiteral 
+        |> Value
 
     let getConstantValueOfExpressionOpt x =
         if env.SemanticModel.GetConstantValue(x).HasValue then
             Some (getConstantValueOfExpression x)
         else None
+
+    /// the value of a constant pattern or label compared to a decimal, also when written as an integer
+    let decimalConstantOpt (x: ExpressionSyntax) =
+        let t = env.SemanticModel.GetTypeInfo(x).ConvertedType
+        let c = env.SemanticModel.GetConstantValue(x)
+        if isNull t || t.SpecialType <> SpecialType.System_Decimal || not c.HasValue then None else
+        match c.Value with
+        | :? char as v -> Some (Value (Decimal (decimal (int v))))
+        | v -> Some (Value (Decimal (System.Convert.ToDecimal v)))
+
+    let isNullableDecimal (t: ITypeSymbol) =
+        match t with
+        | :? INamedTypeSymbol as t ->
+            t.OriginalDefinition.SpecialType = SpecialType.System_Nullable_T
+            && t.TypeArguments.[0].SpecialType = SpecialType.System_Decimal
+        | _ -> false
+
+    /// An operator on decimals with decimal? operands: null if any of them is null, comparisons are then false
+    let liftDecimalOperator kind left right call =
+        let l = Id.New(mut = false)
+        let r = Id.New(mut = false)
+        let hasNull = (Var l ^== Value Null) ^|| (Var r ^== Value Null)
+        let body =
+            match kind with
+            | BinaryExpressionKind.EqualsExpression -> Macros.UncheckedEquals (Var l) (Var r)
+            | BinaryExpressionKind.NotEqualsExpression -> Unary(UnaryOperator.``!``, Macros.UncheckedEquals (Var l) (Var r))
+            | BinaryExpressionKind.LessThanExpression
+            | BinaryExpressionKind.LessThanOrEqualExpression
+            | BinaryExpressionKind.GreaterThanExpression
+            | BinaryExpressionKind.GreaterThanOrEqualExpression -> Conditional(hasNull, Value (Bool false), call (Var l) (Var r))
+            | _ -> Conditional(hasNull, Value Null, call (Var l) (Var r))
+        Let(l, left, Let(r, right, body))
+
+    let liftDecimalUnary operand call =
+        let v = Id.New(mut = false)
+        Let(v, operand, Conditional(Var v ^== Value Null, Value Null, call (Var v)))
 
     let sr = env.SymbolReader
 
@@ -2116,6 +2142,9 @@ type RoslynTransformer(env: Environment) =
         | Some w -> PatternLabel (fun i -> pattern i ^&& w)
 
     member this.TransformCaseSwitchLabel (x: CaseSwitchLabelData) : CSharpSwitchLabel =
+        match decimalConstantOpt x.Value.Node with
+        | Some c -> PatternLabel (fun v -> Macros.UncheckedEquals (Var v) c)
+        | None ->
         x.Value |> this.TransformExpression
         |> withExprSourcePos x.Node
         |> ConstantLabel
@@ -2172,6 +2201,12 @@ type RoslynTransformer(env: Environment) =
                 Sequential [ makeExpr (NewVar (rv, right)); Var rv ]
             else
                 makeExpr right   
+        let isNullableDecimalOp = isNullableDecimal (env.SemanticModel.GetTypeInfo(x.Left.Node).Type)
+        let opCall opTyp operator l r =
+            if isNullableDecimalOp then
+                liftDecimalOperator BinaryExpressionKind.AddExpression l r (fun l r -> Call(None, opTyp, operator, [l; r]))
+            else
+                Call(None, opTyp, operator, [l; r])
         let leftSymbol = env.SemanticModel.GetSymbolInfo(x.Left.Node).Symbol
         let trR =
             if Option.isSome env.Initializing then 
@@ -2208,7 +2243,7 @@ type RoslynTransformer(env: Environment) =
                         let symbol = env.SemanticModel.GetSymbolInfo(x.Node).Symbol :?> IMethodSymbol
                         let opTyp, operator = getTypeAndMethod symbol
                         let left = call leftSymbol.GetMethod (Some target) arguments
-                        withResultValue (Call(None, opTyp, operator, [ left; right ])) set
+                        withResultValue (opCall opTyp operator left right) set
                 List.foldBack (fun (v, e) body -> Let(v, e, body)) bindings result
             elif leftSymbol.IsReadOnly then
                 // init property
@@ -2251,7 +2286,7 @@ type RoslynTransformer(env: Environment) =
                     let symbol = env.SemanticModel.GetSymbolInfo(x.Node).Symbol :?> IMethodSymbol
                     let opTyp, operator = getTypeAndMethod symbol
                     if leftSymbol.IsStatic then
-                        withResultValue (Call(None, opTyp, operator, [left; right])) <| fun rv -> 
+                        withResultValue (opCall opTyp operator left right) <| fun rv -> 
                             Call(None, typ, setter, [rv]) 
                     else
                         let left = x.Left |> this.TransformExpression
@@ -2267,7 +2302,7 @@ type RoslynTransformer(env: Environment) =
                             let args = args |> List.map cache
                             let leftWithTemps = Call(target, getterType, getter, args)
                             let result =
-                                withResultValue (Call(None, opTyp, operator, [leftWithTemps; right])) <| fun rv ->
+                                withResultValue (opCall opTyp operator leftWithTemps right) <| fun rv ->
                                     Call(target, typ, setter, args @ [rv])
                             List.foldBack (fun (v, e) body -> Let(v, e, body)) (List.ofSeq bindings) result
                         | _ -> failwith "this.TransformAssignmentExpression: getter expression not recognized for creating compound assigment"
@@ -2395,7 +2430,7 @@ type RoslynTransformer(env: Environment) =
             | Some o -> o
             | _ ->
             // numeric promotion (byte += int uses int's +) is not a user conversion: the result is narrowed below
-            let implicitConv = not isEvent && not isIntegralArith && leftTyp <> operator.Entity.Value.Parameters.Head
+            let implicitConv = not isEvent && not isIntegralArith && not isNullableDecimalOp && leftTyp <> operator.Entity.Value.Parameters.Head
             let convGet =
                 if implicitConv then
                     let convTyp, convMeth = getImplicitConversionMethod leftT symbol.Parameters[0].Type
@@ -2411,27 +2446,27 @@ type RoslynTransformer(env: Environment) =
                 else
                     id
             match IgnoreExprSourcePos left with
-            | Var id -> VarSet(id, Call(None, opTyp, operator, [left |> convGet; right]) |> convSet)
+            | Var id -> VarSet(id, opCall opTyp operator (left |> convGet) right |> convSet)
             | FieldGet (obj, ty, f) -> 
                 if isEvent then
                     Call(obj, opTyp, operator, [right])
                 else
                 match obj with
                 | None ->
-                    FieldSet (None, ty, f, Call(None, opTyp, operator, [left |> convGet; right]) |> convSet)
+                    FieldSet (None, ty, f, opCall opTyp operator (left |> convGet) right |> convSet)
                 | Some obj ->
                     let m = Id.New ()
                     let leftWithM = FieldGet (Some (Var m), ty, f) |> convGet
-                    Let (m, obj, FieldSet (Some (Var m), ty, f, Call(None, opTyp, operator, [leftWithM; right]) |> convSet)) 
+                    Let (m, obj, FieldSet (Some (Var m), ty, f, opCall opTyp operator leftWithM right |> convSet)) 
             | ItemGet(obj, i, _) ->
                 let m = Id.New ()
                 let j = Id.New ()
                 let leftWithM = ItemGet (Var m, Var j, NoSideEffect) |> convGet
-                Let (m, obj, Let (j, i, ItemSet(Var m, Var j, Call(None, opTyp, operator, [leftWithM; right]) |> convSet)))
+                Let (m, obj, Let (j, i, ItemSet(Var m, Var j, opCall opTyp operator leftWithM right |> convSet)))
             | Application(ItemGet (r, Value (String "get"), _), [], _) ->
-                withResultValue (Call(None, opTyp, operator, [left |> convGet; right]) |> convSet) <| SetRef r
+                withResultValue (opCall opTyp operator (left |> convGet) right |> convSet) <| SetRef r
             | Call (thisOpt, typ, getter, args) ->
-                withResultValue (Call(None, opTyp, operator, [left |> convGet; right]) |> convSet) <| fun rv ->
+                withResultValue (opCall opTyp operator (left |> convGet) right |> convSet) <| fun rv ->
                     Call (thisOpt, typ, setterOf getter, args @ [rv])
             | e -> failwithf "AssignmentExpression left side not handled: %s" (Debug.PrintExpression e)
             
@@ -2510,7 +2545,9 @@ type RoslynTransformer(env: Environment) =
                 | BinaryExpressionKind.NotEqualsExpression when referenceEquality -> Binary(left, BinaryOperator.``!==``, right)
                 | _ ->
                 let typ, meth = getTypeAndMethod symbol
-                if List.isEmpty meth.Generics then
+                if typ.Entity = Definitions.Decimal && (isNullableDecimal leftTypeSymbol || isNullableDecimal rightTypeSymbol) then
+                    liftDecimalOperator x.Kind left right (fun l r -> Call(None, typ, meth, [l; r]))
+                elif List.isEmpty meth.Generics then
                     // add fake generics type information to resolve nullable operations
                     let leftType = leftTypeSymbol |> sr.ReadType
                     let rightType = rightTypeSymbol |> sr.ReadType
@@ -3073,6 +3110,17 @@ type RoslynTransformer(env: Environment) =
                 id, id, (fun value ->
                     Appl(Global [ "String"; "fromCharCode" ],
                         [ Binary(Appl(ItemGet(value, Value (String "charCodeAt"), Pure), [ Value (Int 0) ], Pure, None), op, Value (Int 1)) ], Pure, Some 1))
+            elif not (isNull opT) && (opT.SpecialType = SpecialType.System_Decimal || isNullableDecimal opT) then
+                // d++ on a decimal: d + 1m
+                let decimalOp =
+                    Method {
+                        MethodName = if meth.Entity.Value.MethodName = "op_Increment" then "op_Addition" else "op_Subtraction"
+                        Parameters = [ NonGenericType Definitions.Decimal; NonGenericType Definitions.Decimal ]
+                        ReturnType = NonGenericType Definitions.Decimal
+                        Generics = 0
+                    }
+                let callOp value = Call(None, NonGeneric Definitions.Decimal, NonGeneric decimalOp, [ value; Value (Decimal 1m) ])
+                id, id, (if isNullableDecimal opT then (fun value -> liftDecimalUnary value callOp) else callOp)
             elif symbol.IsImplicitlyDeclared && not (numericTypes.Contains opTyp.Entity.Value.FullName) && opT.TypeKind <> TypeKind.Enum then
                 // synthetic method, try to find conversions
                 let realOpType =
@@ -3116,14 +3164,18 @@ type RoslynTransformer(env: Environment) =
         | ItemGet(o, i, _) ->
             let ov = Id.New ()
             let iv = Id.New ()
-            withResultValue false (ItemGet(Var ov, Var iv, NoSideEffect)) <| fun rv -> 
-                ItemSet(Var ov, Var iv, rv)
+            let result =
+                withResultValue false (ItemGet(Var ov, Var iv, NoSideEffect)) <| fun rv -> 
+                    ItemSet(Var ov, Var iv, rv)
+            Let(ov, o, Let(iv, i, result))
         | FieldGet(o, t, f) ->
             match o with
             | Some o ->
                 let ov = Id.New ()
-                withResultValue false (FieldGet(Some (Var ov), t, f)) <| fun rv ->
-                    Let (ov, o, FieldSet(Some (Var ov), t, f, rv))
+                let result =
+                    withResultValue false (FieldGet(Some (Var ov), t, f)) <| fun rv ->
+                        FieldSet(Some (Var ov), t, f, rv)
+                Let(ov, o, result)
             | _ ->
                 withResultValue false operand <| fun rv -> FieldSet(None, t, f, rv)
         | Application(ItemGet (r, Value (String "get"), _), [], _) ->
@@ -3167,7 +3219,10 @@ type RoslynTransformer(env: Environment) =
             let typ = sr.ReadNamedType symbol.ContainingType
             let ma = symbol.TypeArguments |> Seq.map (sr.ReadType) |> List.ofSeq
             let meth = Generic (sr.ReadMethod symbol) ma
-            Call(None, typ, meth, [ operand ])
+            if isNullableDecimal (env.SemanticModel.GetTypeInfo(x.Operand.Node).Type) then
+                liftDecimalUnary operand (fun v -> Call(None, typ, meth, [ v ]))
+            else
+                Call(None, typ, meth, [ operand ])
             |> fun e ->
                 if x.Kind = PrefixUnaryExpressionKind.UnaryMinusExpression && symbol.MethodKind = MethodKind.BuiltinOperator then
                     wrapIntegral (env.SemanticModel.GetTypeInfo(x.Node).Type) e
@@ -3663,6 +3718,16 @@ type RoslynTransformer(env: Environment) =
                 if obj.ReferenceEquals(converted, expression) then
                     Coerce(expression, fromTyp, toTyp)
                 else converted
+            | NullableOrNot (ConcreteType { Generics = []; Entity = ft }, fromNullable), NullableOrNot (ConcreteType { Generics = []; Entity = tt }, _) ->
+                // null stays null, a value is converted
+                let v = Id.New(mut = false)
+                let converted = NumericConversion ft tt (Var v)
+                if converted = Var v then
+                    Coerce(expression, fromTyp, toTyp)
+                elif fromNullable then
+                    Let(v, expression, Conditional(Var v ^== Value Null, Value Null, converted))
+                else
+                    Let(v, expression, converted)
             | _ ->
                 Coerce(expression, fromTyp, toTyp)
         elif symbol.MethodKind = MethodKind.Constructor then
@@ -3913,6 +3978,9 @@ type RoslynTransformer(env: Environment) =
             )
 
     member this.TransformConstantPattern (x: ConstantPatternData) : (Id -> Expression) =
+        match decimalConstantOpt x.Expression.Node with
+        | Some c -> fun v -> Macros.UncheckedEquals (Var v) c
+        | None ->
         match getConstantValueOfExpressionOpt x.Expression.Node with
         | Some c ->
             fun v -> Var v ^== c
@@ -4054,7 +4122,6 @@ type RoslynTransformer(env: Environment) =
         x.Pattern |> this.TransformPattern
 
     member this.TransformRelationalPattern (x: RelationalPatternData) : _ =
-        let expression = x.Expression |> this.TransformExpression
         let op =
             match x.OperatorToken with
             | RelationalPatternOperatorToken.EqualsEqualsToken      -> BinaryOperator.EqualsOp    
@@ -4063,6 +4130,19 @@ type RoslynTransformer(env: Environment) =
             | RelationalPatternOperatorToken.LessThanEqualsToken    -> BinaryOperator.LessOrEquals
             | RelationalPatternOperatorToken.GreaterThanToken       -> BinaryOperator.Greater
             | RelationalPatternOperatorToken.GreaterThanEqualsToken -> BinaryOperator.GreaterOrEquals
+        match decimalConstantOpt x.Expression.Node with
+        | Some c ->
+            let isDecimalInput =
+                match env.SemanticModel.GetOperation(x.Node) with
+                | :? IPatternOperation as p -> p.InputType.SpecialType = SpecialType.System_Decimal
+                | _ -> false
+            fun v ->
+                let res = Binary(Macros.UncheckedCompare (Var v) c, op, Value (Int 0))
+                if isDecimalInput then res else
+                // null and values of other types do not match
+                (Var v ^!= Value Null) ^&& (Unary(UnaryOperator.typeof, Var v) ^=== Value (String "object")) ^&& res
+        | None ->
+        let expression = x.Expression |> this.TransformExpression
         fun v -> Binary(Var v, op, expression)
 
     member this.TransformTypePattern (x: TypePatternData) : _ =

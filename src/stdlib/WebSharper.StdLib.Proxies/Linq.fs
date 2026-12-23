@@ -156,6 +156,12 @@ module internal LinqDecimals =
     [<Inline "$a.dividedBy($b)">]
     let divideByInt (a: decimal) (b: int) = X<decimal>
 
+    let sum (zero: decimal) (s: seq<decimal>) =
+        Seq.fold add zero s
+
+    let sumNullable (zero: decimal) (s: seq<Nullable<decimal>>) =
+        Seq.fold (fun acc (x: Nullable<decimal>) -> if x.HasValue then add acc x.Value else acc) zero s
+
 /// LINQ's empty-sequence errors are InvalidOperationException in .NET
 [<JavaScript>]
 module internal LinqErrors =
@@ -604,6 +610,22 @@ type private LinqProxy =
     static member Max<'T when 'T : comparison>(this: seq<'T>) : 'T =
         Seq.max (LinqErrors.nonEmpty this)
 
+    static member Max(this: seq<Nullable<decimal>>) : Nullable<decimal> =
+        let s = this |> Seq.choose (fun x -> if x.HasValue then Some x.Value else None)
+        if Seq.isEmpty s then Nullable() else Nullable(Seq.max s)
+
+    [<Inline>]
+    static member Max(this: seq<decimal>) : decimal =
+        Seq.max (LinqErrors.nonEmpty this)
+
+    [<Inline>]
+    static member Max<'T>(this: seq<'T>, selector: Func<'T, Nullable<decimal>>) : Nullable<decimal> =
+        LinqProxy.Max(Seq.map selector.Invoke this)
+
+    [<Inline>]
+    static member Max<'T>(this: seq<'T>, selector: Func<'T, decimal>) : decimal =
+        LinqProxy.Max(Seq.map selector.Invoke this)
+
     [<Inline>]
     static member Max<'T>(this: seq<'T>, selector: Func<'T, int64>) : int64 =
         LinqProxy.Max(Seq.map selector.Invoke this)
@@ -659,6 +681,22 @@ type private LinqProxy =
     [<Inline>]
     static member Min<'T when 'T : comparison>(this: seq<'T>) : 'T =
         Seq.min (LinqErrors.nonEmpty this)
+
+    static member Min(this: seq<Nullable<decimal>>) : Nullable<decimal> =
+        let s = this |> Seq.choose (fun x -> if x.HasValue then Some x.Value else None)
+        if Seq.isEmpty s then Nullable() else Nullable(Seq.min s)
+
+    [<Inline>]
+    static member Min(this: seq<decimal>) : decimal =
+        Seq.min (LinqErrors.nonEmpty this)
+
+    [<Inline>]
+    static member Min<'T>(this: seq<'T>, selector: Func<'T, Nullable<decimal>>) : Nullable<decimal> =
+        LinqProxy.Min(Seq.map selector.Invoke this)
+
+    [<Inline>]
+    static member Min<'T>(this: seq<'T>, selector: Func<'T, decimal>) : decimal =
+        LinqProxy.Min(Seq.map selector.Invoke this)
 
     [<Inline>]
     static member Min<'T>(this: seq<'T>, selector: Func<'T, int64>) : int64 =
@@ -876,6 +914,23 @@ type private LinqProxy =
         if s > 2147483647.0 || s < -2147483648.0 then
             raise (System.OverflowException("Arithmetic operation resulted in an overflow."))
         As<int> s
+
+    [<Inline>]
+    static member Sum(this: seq<decimal>) : decimal =
+        LinqDecimals.sum LanguagePrimitives.GenericZero<decimal> this
+
+    /// nulls are skipped, the sum of no items is 0
+    [<Inline>]
+    static member Sum(this: seq<Nullable<decimal>>) : Nullable<decimal> =
+        Nullable(LinqDecimals.sumNullable LanguagePrimitives.GenericZero<decimal> this)
+
+    [<Inline>]
+    static member Sum<'T>(this: seq<'T>, selector: Func<'T, decimal>) : decimal =
+        LinqDecimals.sum LanguagePrimitives.GenericZero<decimal> (Seq.map selector.Invoke this)
+
+    [<Inline>]
+    static member Sum<'T>(this: seq<'T>, selector: Func<'T, Nullable<decimal>>) : Nullable<decimal> =
+        Nullable(LinqDecimals.sumNullable LanguagePrimitives.GenericZero<decimal> (Seq.map selector.Invoke this))
 
     [<Inline>]
     static member Sum<'T>(this: seq<'T>, selector: Func<'T, int64>) : int64 =
