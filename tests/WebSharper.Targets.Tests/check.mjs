@@ -422,6 +422,13 @@ async function worker() {
   }
 }
 await Promise.all(Array.from({ length: parallel }, worker));
-if (failed === 0 && !args.includes("--keep")) fs.rmSync(work, { recursive: true, force: true });
+if (failed === 0 && !args.includes("--keep")) {
+  try {
+    fs.rmSync(work, { recursive: true, force: true });
+  } catch (e) {
+    // the current folder of a running booster is the last project that it compiled
+    console.log(`${work} is not deleted: ${e.message}`);
+  }
+}
 console.log(failed === 0 ? "all targets tests passed" : `${failed} targets test(s) failed, see the projects in ${work}`);
 process.exit(failed === 0 ? 0 : 1);
