@@ -99,7 +99,8 @@ and [<RequireQualifiedAccess>] FuncKind =
 and ClassMethodInfo =
     {
         IsStatic : bool
-        IsPrivate : bool
+        /// TypeScript accessibility (`Private`, `Protected`)
+        Modifiers : Modifiers
         IsAbstract : bool
         Kind : MemberKind
         FuncKind : FuncKind
@@ -108,7 +109,8 @@ and ClassMethodInfo =
 and ClassPropertyInfo =
     {
         IsStatic : bool
-        IsPrivate : bool
+        /// TypeScript accessibility (`Private`, `Protected`) and `ReadOnly`
+        Modifiers : Modifiers
         IsOptional : bool
     }
 
@@ -356,7 +358,7 @@ and Statement =
     /// JavaScript class method
     | ClassMethod of Info:ClassMethodInfo * Name:string * Parameters:list<Id> * ThisVar:option<Id> * Body:option<Statement> * Signature:TSType
     /// JavaScript class constructor
-    | ClassConstructor of Parameters:list<Id * Modifiers> * ThisVar:option<Id> * Body:option<Statement> * Signature:TSType
+    | ClassConstructor of Parameters:list<Id * Modifiers> * ThisVar:option<Id> * Body:option<Statement> * Signature:TSType * Modifiers:Modifiers
     /// JavaScript class plain property
     | ClassProperty of Info:ClassPropertyInfo * Name:string * PropertyType:TSType * Value:option<Expression>
     /// JavaScript class static block
@@ -658,8 +660,8 @@ type Transformer() =
     abstract TransformClassMethod : Info:ClassMethodInfo * Name:string * Parameters:list<Id> * ThisVar:option<Id> * Body:option<Statement> * Signature:TSType -> Statement
     override this.TransformClassMethod (a, b, c, d, e, f) = ClassMethod (a, b, List.map this.TransformId c, Option.map this.TransformId d, Option.map this.TransformStatement e, f)
     /// JavaScript class constructor
-    abstract TransformClassConstructor : Parameters:list<Id * Modifiers> * ThisVar:option<Id> * Body:option<Statement> * Signature:TSType -> Statement
-    override this.TransformClassConstructor (a, b, c, d) = ClassConstructor (List.map (fun (a, b) -> this.TransformId a, b) a, Option.map this.TransformId b, Option.map this.TransformStatement c, d)
+    abstract TransformClassConstructor : Parameters:list<Id * Modifiers> * ThisVar:option<Id> * Body:option<Statement> * Signature:TSType * Modifiers:Modifiers -> Statement
+    override this.TransformClassConstructor (a, b, c, d, e) = ClassConstructor (List.map (fun (a, b) -> this.TransformId a, b) a, Option.map this.TransformId b, Option.map this.TransformStatement c, d, e)
     /// JavaScript class plain property
     abstract TransformClassProperty : Info:ClassPropertyInfo * Name:string * PropertyType:TSType * Value:option<Expression> -> Statement
     override this.TransformClassProperty (a, b, c, d) = ClassProperty (a, b, c, Option.map this.TransformExpression d)
@@ -780,7 +782,7 @@ type Transformer() =
         | Declare a -> this.TransformDeclare a
         | Class (a, b, c, d, e, f) -> this.TransformClass (a, b, c, d, e, f)
         | ClassMethod (a, b, c, d, e, f) -> this.TransformClassMethod (a, b, c, d, e, f)
-        | ClassConstructor (a, b, c, d) -> this.TransformClassConstructor (a, b, c, d)
+        | ClassConstructor (a, b, c, d, e) -> this.TransformClassConstructor (a, b, c, d, e)
         | ClassProperty (a, b, c, d) -> this.TransformClassProperty (a, b, c, d)
         | ClassStatic a -> this.TransformClassStatic a
         | Interface (a, b, c, d) -> this.TransformInterface (a, b, c, d)
@@ -1074,8 +1076,8 @@ type Visitor() =
     abstract VisitClassMethod : Info:ClassMethodInfo * Name:string * Parameters:list<Id> * ThisVar:option<Id> * Body:option<Statement> * Signature:TSType -> unit
     override this.VisitClassMethod (a, b, c, d, e, f) = (); (); List.iter this.VisitId c; Option.iter this.VisitId d; Option.iter this.VisitStatement e; ()
     /// JavaScript class constructor
-    abstract VisitClassConstructor : Parameters:list<Id * Modifiers> * ThisVar:option<Id> * Body:option<Statement> * Signature:TSType -> unit
-    override this.VisitClassConstructor (a, b, c, d) = List.iter (fst >> this.VisitId) a; Option.iter this.VisitId b; Option.iter this.VisitStatement c; ()
+    abstract VisitClassConstructor : Parameters:list<Id * Modifiers> * ThisVar:option<Id> * Body:option<Statement> * Signature:TSType * Modifiers:Modifiers -> unit
+    override this.VisitClassConstructor (a, b, c, d, e) = List.iter (fst >> this.VisitId) a; Option.iter this.VisitId b; Option.iter this.VisitStatement c; (); ()
     /// JavaScript class plain property
     abstract VisitClassProperty : Info:ClassPropertyInfo * Name:string * PropertyType:TSType * Value:option<Expression> -> unit
     override this.VisitClassProperty (a, b, c, d) = (); (); (); Option.iter this.VisitExpression d
@@ -1196,7 +1198,7 @@ type Visitor() =
         | Declare a -> this.VisitDeclare a
         | Class (a, b, c, d, e, f) -> this.VisitClass (a, b, c, d, e, f)
         | ClassMethod (a, b, c, d, e, f) -> this.VisitClassMethod (a, b, c, d, e, f)
-        | ClassConstructor (a, b, c, d) -> this.VisitClassConstructor (a, b, c, d)
+        | ClassConstructor (a, b, c, d, e) -> this.VisitClassConstructor (a, b, c, d, e)
         | ClassProperty (a, b, c, d) -> this.VisitClassProperty (a, b, c, d)
         | ClassStatic a -> this.VisitClassStatic a
         | Interface (a, b, c, d) -> this.VisitInterface (a, b, c, d)
@@ -1309,7 +1311,7 @@ module IgnoreSourcePos =
     let (|Declare|_|) x = match ignoreStatementSourcePos x with Declare a -> Some a | _ -> None
     let (|Class|_|) x = match ignoreStatementSourcePos x with Class (a, b, c, d, e, f) -> Some (a, b, c, d, e, f) | _ -> None
     let (|ClassMethod|_|) x = match ignoreStatementSourcePos x with ClassMethod (a, b, c, d, e, f) -> Some (a, b, c, d, e, f) | _ -> None
-    let (|ClassConstructor|_|) x = match ignoreStatementSourcePos x with ClassConstructor (a, b, c, d) -> Some (a, b, c, d) | _ -> None
+    let (|ClassConstructor|_|) x = match ignoreStatementSourcePos x with ClassConstructor (a, b, c, d, e) -> Some (a, b, c, d, e) | _ -> None
     let (|ClassProperty|_|) x = match ignoreStatementSourcePos x with ClassProperty (a, b, c, d) -> Some (a, b, c, d) | _ -> None
     let (|ClassStatic|_|) x = match ignoreStatementSourcePos x with ClassStatic a -> Some a | _ -> None
     let (|Interface|_|) x = match ignoreStatementSourcePos x with Interface (a, b, c, d) -> Some (a, b, c, d) | _ -> None
@@ -1417,7 +1419,7 @@ module Debug =
         | Declare a -> "Declare" + "(" + PrintStatement a + ")"
         | Class (a, b, c, d, e, f) -> "Class" + "(" + string a + ", " + defaultArg (Option.map PrintExpression b) "_" + ", " + "[" + String.concat "; " (List.map string c) + "]" + ", " + "[" + String.concat "; " (List.map PrintStatement d) + "]" + ", " + "[" + String.concat "; " (List.map string e) + "]" + ", " + "[" + String.concat "; " (List.map string f) + "]" + ")"
         | ClassMethod (a, b, c, d, e, f) -> "ClassMethod" + "(" + string a + ", " + string b + ", " + "[" + String.concat "; " (List.map string c) + "]" + ", " + defaultArg (Option.map string d) "_" + ", " + defaultArg (Option.map PrintStatement e) "" + ", " + string f + ")"
-        | ClassConstructor (a, b, c, d) -> "ClassConstructor" + "(" + "[" + String.concat "; " (a |> List.map (fun (i, m) -> i.ToString m)) + "]" + ", " + defaultArg (Option.map string b) "_" + ", " + defaultArg (Option.map PrintStatement c) "" + ", " + string d + ")"
+        | ClassConstructor (a, b, c, d, e) -> "ClassConstructor" + "(" + "[" + String.concat "; " (a |> List.map (fun (i, m) -> i.ToString m)) + "]" + ", " + defaultArg (Option.map string b) "_" + ", " + defaultArg (Option.map PrintStatement c) "" + ", " + string d + ", " + string e + ")"
         | ClassProperty (a, b, c, d) -> "ClassProperty" + "(" + string a + ", " + string b + ", " + string c + ", " + defaultArg (Option.map PrintExpression d) "_" + ")"
         | ClassStatic a -> "ClassStatic" + "(" + PrintStatement a + ")"
         | Interface (a, b, c, d) -> "Interface" + "(" + string a + ", " + "[" + String.concat "; " (List.map string b) + "]" + ", " + "[" + String.concat "; " (List.map PrintStatement c) + "]" + ", " + "[" + String.concat "; " (List.map string d) + "]" + ")"
@@ -1449,7 +1451,7 @@ module ClassMethodInfo =
     let SimpleStatic =
         {
             IsStatic = true
-            IsPrivate = false
+            Modifiers = Modifiers.None
             IsAbstract = false
             Kind = MemberKind.Simple
             FuncKind = FuncKind.Normal
@@ -1458,7 +1460,7 @@ module ClassMethodInfo =
     let SimpleInstance = 
         {
             IsStatic = false
-            IsPrivate = false
+            Modifiers = Modifiers.None
             IsAbstract = false
             Kind = MemberKind.Simple
             FuncKind = FuncKind.Normal

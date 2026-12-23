@@ -4,6 +4,8 @@
     <TargetFramework>net11.0</TargetFramework>
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
     <Tests>True</Tests>
+    <!-- also writes the bundle as .ts, type-checked by ../Web.TypeScript/check.mjs -->
+    <WebSharperTypeScriptOutput>true</WebSharperTypeScriptOutput>
     <StartAction>Program</StartAction>
     <StartProgram>dotnet</StartProgram>
     <StartArguments>serve</StartArguments>
@@ -22,6 +24,7 @@
     <Content Include="wwwroot/index.html" />
     <None Include="paket.references" />
     <None Include="wsconfig.json" />
+    <None Include="tsconfig.json" />
   </ItemGroup>
   <Target Name="ESBuildBundle" AfterTargets="WebSharperCompile">
     <Exec Command="npm install" />

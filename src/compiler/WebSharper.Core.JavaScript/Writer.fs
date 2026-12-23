@@ -282,9 +282,14 @@ let rec Id (id: S.Id) =
     Conditional (Token "...") id.Rest
     ++ Word (if id.IsTypeName then id.Name else (if id.IsPrivate then "#" else "") + EscapeId id.Name)
     ++ Generics id.Generics
-    ++ Conditional (Token "?") id.Optional
+    // a default value already makes a parameter optional, TypeScript rejects `x?: T = v`
+    ++ Conditional (Token "?") (id.Optional && Option.isNone id.DefaultValue)
     ++ TypeAnnotation id.Type
     ++ Optional (fun d -> Token "=" ++ AssignmentExpression d) id.DefaultValue
+
+/// An identifier bound by a `for ... in/of` loop: no optional marker or type annotation is allowed there
+and LoopBindingId (id: S.Id) =
+    Id { id with Optional = false; Type = None; DefaultValue = None }
 
 and FuncKindPrefix (k: S.FuncKind) =
     if k.HasAsync then Word "async" else Empty
@@ -317,10 +322,18 @@ and IdOrString (id: S.Id) =
     ++ Conditional (Token "?") id.Optional
     ++ TypeAnnotation id.Type
 
-and IdAndModifiers (id: S.Id, modifiers: S.Modifiers) =
+/// TypeScript accessibility modifier
+and Accessibility (modifiers: S.Modifiers) =
     (if modifiers.HasFlag S.Modifiers.Private then Word "private" else Empty)
+    ++ (if modifiers.HasFlag S.Modifiers.Protected then Word "protected" else Empty)
     ++ (if modifiers.HasFlag S.Modifiers.Public then Word "public" else Empty)
-    ++ (if modifiers.HasFlag S.Modifiers.ReadOnly then Word "readonly" else Empty)
+
+and ReadOnly (modifiers: S.Modifiers) =
+    if modifiers.HasFlag S.Modifiers.ReadOnly then Word "readonly" else Empty
+
+and IdAndModifiers (id: S.Id, modifiers: S.Modifiers) =
+    Accessibility modifiers
+    ++ ReadOnly modifiers
     ++ Id id
 
 and Generics items =
@@ -502,8 +515,12 @@ and Expression (expression) =
     | S.Super ->
         Word "super"    
     | S.Cast (t, e) ->
-        Token "<" ++ Expression t ++ Token ">"
-        ++ ParensExpression 1 e 
+        // `(x as T)`: an angle bracket assertion `<T>x` after a `<` comparison reads as a generic call
+        let operand =
+            match S.IgnoreExprPos e with
+            | S.Cast _ -> Expression e // already in parentheses
+            | _ -> ParensExpression 1 e
+        Token "(" ++ operand ++ Word "as" ++ Expression t ++ Token ")"
     | S.ClassExpr (n, b, i, ms) ->
         Word "class" 
         ++ Optional Id n 
@@ -606,14 +623,14 @@ and Statement canBeEmpty statement =
         let isOf = match statement with S.ForDeclOf _ -> true | _ -> false
         Word "for"
         ++ Parens (Word keyword
-                   ++ Id id
+                   ++ LoopBindingId id
                    ++ Word (if isOf then "of" else "in")
                    ++ (if isOf then AssignmentExpression e2 else Expression e2))
         ++ Statement false body
     | S.ForVarIn (id, e1, e2, body) ->
         Word "for"
         ++ Parens (Word "var"
-                   ++ Id id
+                   ++ LoopBindingId id
                    ++ (e1 |> Optional (fun x ->
                        Token "=" ++ AssignmentExpressionNoIn x))
                    ++ Word "in"
@@ -768,8 +785,9 @@ and Accessor a =
 
 and Member isClass mem =
     match mem with
-    | S.Method (s, ab, a, n, args, body, kind) ->
-        Conditional (Word "abstract") ab
+    | S.Method (s, ab, m, a, n, args, body, kind) ->
+        Accessibility m
+        ++ Conditional (Word "abstract") ab
         ++ Conditional (Word "static") s
         ++ FuncKindPrefix kind
         ++ Accessor a
@@ -778,13 +796,17 @@ and Member isClass mem =
         ++ Parens (CommaSeparated Id args)
         ++ TypeAnnotation n.Type 
         ++ Optional (List.map (Statement true) >> BlockLayout) body
-    | S.Constructor (args, body) ->
-        Word "constructor"
+    | S.Constructor (m, args, body) ->
+        Accessibility m
+        ++ Word "constructor"
         ++ Parens (CommaSeparated IdAndModifiers args)
         ++ Optional (List.map (Statement true) >> BlockLayout) body
-    | S.Property (s, n, v) ->
-        Conditional (Word "static") s
-        ++ IdOrString n
+    | S.Property (s, m, n, v) ->
+        Accessibility m
+        ++ Conditional (Word "static") s
+        ++ ReadOnly m
+        // an index signature, only in TypeScript declarations
+        ++ (if n.Name.StartsWith "[" && n.Name.EndsWith ": string]" then Token n.Name ++ TypeAnnotation n.Type else IdOrString n)
         ++ Optional (fun v -> Token "=" ++ Expression v) v
         ++ Token ";"
     | S.Static body ->

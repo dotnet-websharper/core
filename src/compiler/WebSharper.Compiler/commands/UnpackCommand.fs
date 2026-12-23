@@ -172,28 +172,32 @@ module UnpackCommand =
                 match cmd.ScriptsFromCurrentAssembly with
                 | Some ca when ca = p -> true
                 | _ -> false
+            let writeTypeScript () =
+                for r in a.GetScripts(O.TypeScript) do
+                    writeText script r.FileName r.Content false
+                for r in a.GetBindingDeclarations() do
+                    writeText script r.FileName r.Content false
             if cmd.WebResourcesOnly && not isCurrentAsm then
                 for r in a.GetResScripts() do
                     writeText script r.FileName r.Content false
-            elif cmd.UnpackTypeScript then
-                for r in a.GetScripts(O.TypeScript) do
-                    writeText script r.FileName r.Content true
+                // the .ts prebundles import types from the modules and the declarations of bindings
+                if cmd.UnpackTypeScript then
+                    writeTypeScript ()
             else
+                // the JavaScript is always written, so that the project runs without compiling the TypeScript
                 let mapFiles = System.Collections.Generic.HashSet(a.GetMapFiles(O.JavaScript) |> Seq.map (fun m -> m.FileName))
                 for r in a.GetScripts(O.JavaScript) do
                     writeText script r.FileName r.Content (mapFiles.Contains(r.FileName + ".map"))
-                if cmd.UnpackTypeScriptDeclaration then
+                if cmd.UnpackTypeScript then
+                    writeTypeScript ()
+                elif cmd.UnpackTypeScriptDeclaration then
                     for r in a.GetScripts(O.TypeScriptDeclaration) do
                         writeText script r.FileName r.Content false
             for r in a.GetContents() do
                 writeBinary content r.FileName (r.GetContentData())
             if cmd.UnpackSourceMap && not (cmd.WebResourcesOnly && not isCurrentAsm) then
-                if cmd.UnpackTypeScript then 
-                    for m in a.GetMapFiles(O.TypeScript) do
-                        writeText script m.FileName m.Content false
-                else
-                    for m in a.GetMapFiles(O.JavaScript) do
-                        writeText script m.FileName m.Content false                   
+                for m in a.GetMapFiles(O.JavaScript) do
+                    writeText script m.FileName m.Content false
                 for s in a.GetSources() do
                     writeText script s.FileName s.Content false
             cmd.Logger.TimedStage ("Unpacking from " + a.Name)

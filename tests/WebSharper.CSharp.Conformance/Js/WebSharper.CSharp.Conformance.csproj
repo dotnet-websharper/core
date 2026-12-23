@@ -13,7 +13,7 @@
     <Signed>False</Signed>
     <!-- only ../Cases: the WebSharper output under build/ carries .cs source copies for the source maps -->
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
-    <!-- Node runs the output: JavaScript, not the repository default TypeScript output -->
+    <!-- JavaScript with .d.ts declarations, not the repository default TypeScript output (.ts modules in place of the .d.ts) -->
     <WebSharperTypeScriptOutput>False</WebSharperTypeScriptOutput>
   </PropertyGroup>
   <ItemGroup>

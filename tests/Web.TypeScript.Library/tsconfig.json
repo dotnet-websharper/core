@@ -1,0 +1,7 @@
+{
+  // The .ts output of a javascriptExport library and TypeScript code using it through index.ts, checked by
+  // ../Web.TypeScript/check.mjs. Not strict, as ../Web.TypeScript/tsconfig.json.
+  "extends": "../Web.TypeScript/tsconfig.json",
+  "include": ["build/**/*.ts", "consumer.ts"],
+  "exclude": ["**/node_modules/**"]
+}

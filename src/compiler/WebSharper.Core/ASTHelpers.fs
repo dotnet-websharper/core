@@ -415,7 +415,7 @@ let NumericConversion (fromTyp: TypeDefinition) (toTyp: TypeDefinition) expr =
     let toBigInt expr =
         Appl(Global ["BigInt"], [expr], Pure, Some 1)
     let charCode expr =
-        Appl(ItemGet(expr, Value (String "charCodeAt"), Pure), [], Pure, None)
+        Appl(ItemGet(expr, Value (String "charCodeAt"), Pure), [ Value (Int 0) ], Pure, None)
     let fromCharCode expr =
         Appl(Global ["String"; "fromCharCode"], [expr], Pure, Some 1)
     let toString expr =
@@ -555,32 +555,341 @@ module TSType =
         | TSType.Generic(TSType.Named [ "Array" ], [ t ]) -> Some t
         | _ -> None
     let LambdaWithOpt (a, r) = TSType.Function(None, a, None, r)
+    /// A function type with required parameters. A parameter of generic type is required too: a lambda typed
+    /// `(a: T) => R` can be passed where an F# function is expected under strictFunctionTypes, and when `T` is
+    /// `void`, TypeScript allows calling the function without an argument.
     let Lambda (a, r) = 
-        let a =
-            match a with
-            | [ TSType.Param _ as p ] -> [ p, true ]
-            | _ -> a |> List.map (fun a -> a, false) 
-        TSType.Function(None, a, None, r)
+        TSType.Function(None, a |> List.map (fun a -> a, false), None, r)
 
-    let Parse x =
-        // todo expand parser
-        match x with
-        | "any" -> TSType.Any
-        | "$0" -> TSType.Param 0
-        | "()=>$0" -> Lambda ([], TSType.Param 0)
-        | "$0[]" -> ArrayOf (TSType.Param 0) 
-        | "{K: $0, V: $1}" -> TSType.TypeLiteral [ "K", MemberKind.Simple, TSType.Param 0; "V", MemberKind.Simple, TSType.Param 1 ]
-        | "{d: number, o: number}" -> TSType.TypeLiteral [ "d", MemberKind.Simple, Number; "o", MemberKind.Simple, Number ]
-        | "{c: boolean, r: (() => void)[]}" -> TSType.TypeLiteral [ "c", MemberKind.Simple, TSType.Named [ "boolean" ]; "r", MemberKind.Simple, TSType.Named [ "(() => void)[]" ] ]
-        | "(a: $wstype(../WebSharper.StdLib/WebSharper.Concurrency.AsyncBody`1)<$0>) => void" -> 
-            Lambda([TSType.Generic(TSType.Importing (Address.TypeDefaultExport { Assembly = "WebSharper.StdLib"; TypeName = "WebSharper.Concurrency.AsyncBody`1" }), [TSType.Param 0])], Void)            
-        | "$wstype(../WebSharper.StdLib/WebSharper.LazyExtensionsProxy.LazyRecord`1)<$0>" ->
-            TSType.Generic(TSType.Importing (Address.TypeDefaultExport { Assembly = "WebSharper.StdLib"; TypeName = "WebSharper.LazyExtensionsProxy.LazyRecord`1" }), [TSType.Param 0])
-        | "$wstype(../WebSharper.StdLib/System.Collections.Generic.IEnumerable`1)" ->
-            TSType.Generic(TSType.Importing (Address.TypeDefaultExport { Assembly = "WebSharper.StdLib"; TypeName = "System.Collections.Generic.IEnumerable`1" }), [TSType.Param 0])
-        | "$import(BigNumber, mathjs)" ->
-            TSType.Importing (Address.Import "" (Some "BigNumber", "mathjs"))
-        | "$import(Complex, mathjs)" ->
-            TSType.Importing (Address.Import "" (Some "Complex", "mathjs"))
-        | _ -> 
+    /// Error in a TypeScript type annotation, with the position in the text
+    exception TypeParseError of Position: int * Reason: string * TypeText: string with
+        override this.Message =
+            sprintf "Cannot parse TypeScript type at position %d: %s, in: %s" this.Position this.Reason this.TypeText
+
+    /// Recursive-descent parser for the TypeScript type subset WebSharper uses in `[<Type>]`
+    /// attributes and in inline JavaScript annotations:
+    /// primitives, named and generic types, arrays, tuples, unions, intersections, function and
+    /// constructor types, object literal types, string and number literal types, plus
+    /// `$0`, `$1`.. for the generic parameters of the member or type,
+    /// `$wstype(Assembly/Full.TypeName)` for a type translated by WebSharper and
+    /// `$import(Name, module)` for an export of a JavaScript module,
+    /// `$wsruntime.Name` for a type exported by the WebSharper runtime.
+    type private TypeParser(text: string, generic: string -> option<int>) =
+        let mutable pos = 0
+
+        let fail msg = raise (TypeParseError (pos, msg, text))
+
+        let skipWs () =
+            while pos < text.Length && Char.IsWhiteSpace text.[pos] do pos <- pos + 1
+
+        let isIdStart c = Char.IsLetter c || c = '_' || c = '$'
+        let isIdPart c = Char.IsLetterOrDigit c || c = '_' || c = '$'
+
+        let peekChar () =
+            skipWs ()
+            if pos < text.Length then text.[pos] else '\000'
+
+        let startsWith (s: string) =
+            skipWs ()
+            System.String.CompareOrdinal(text, pos, s, 0, s.Length) = 0
+
+        let tryEat (s: string) =
+            if startsWith s then pos <- pos + s.Length; true else false
+
+        let eat (s: string) =
+            if not (tryEat s) then fail (sprintf "expecting '%s'" s)
+
+        let ident () =
+            skipWs ()
+            let start = pos
+            if pos < text.Length && isIdStart text.[pos] then
+                pos <- pos + 1
+                while pos < text.Length && isIdPart text.[pos] do pos <- pos + 1
+                text.Substring(start, pos - start)
+            else fail "expecting an identifier"
+
+        let isIdNext () =
+            let c = peekChar ()
+            isIdStart c
+
+        /// Raw text up to the matching closing parenthesis, for `$wstype(...)` and `$import(...)`
+        let rawArgument () =
+            let start = pos
+            let mutable depth = 1
+            while depth > 0 do
+                if pos >= text.Length then fail "expecting ')'"
+                match text.[pos] with
+                | '(' -> depth <- depth + 1
+                | ')' -> depth <- depth - 1
+                | _ -> ()
+                pos <- pos + 1
+            text.Substring(start, pos - 1 - start).Trim()
+
+        member this.Parse() =
+            let t = this.Type()
+            skipWs ()
+            if pos < text.Length then fail "unexpected text after the type"
+            t
+
+        /// A full type, with a function type allowed as the result of a function type
+        member this.Type() : TSType =
+            let start = pos
+            if peekChar () = '(' then
+                match this.TryFunction() with
+                | Some f -> f
+                | None ->
+                    pos <- start
+                    this.Union()
+            elif startsWith "new" && (pos + 3 >= text.Length || not (isIdPart text.[pos + 3])) then
+                pos <- pos + 3
+                eat "("
+                let ps = this.Parameters()
+                eat "=>"
+                let r = this.Type()
+                TSType.New(ps |> List.map (fun (_, t, _, _) -> t), r)
+            else this.Union()
+
+        /// `(a: T, b?: U, ...c: V[]) => R`, None if the text is not a function type
+        member this.TryFunction() =
+            try
+                eat "("
+                let ps = this.Parameters()
+                if tryEat "=>" then
+                    let r = this.Type()
+                    let thisPar = ps |> List.tryPick (fun (n, t, _, _) -> if n = "this" then Some t else None)
+                    let ps = ps |> List.filter (fun (n, _, _, _) -> n <> "this")
+                    let args = ps |> List.filter (fun (_, _, _, rest) -> not rest) |> List.map (fun (_, t, o, _) -> t, o)
+                    let rest =
+                        ps |> List.tryPick (fun (_, t, _, rest) ->
+                            if rest then Some (match t with ArrayOf e -> e | _ -> t) else None
+                        )
+                    Some (TSType.Function(thisPar, args, rest, r))
+                else None
+            with TypeParseError _ -> None
+
+        /// Parameter list after `(`, up to and including `)`: name, type, optional, rest
+        member this.Parameters() =
+            let rec loop acc =
+                if tryEat ")" then List.rev acc else
+                let rest = tryEat "..."
+                let n = ident ()
+                let opt = tryEat "?"
+                let t = if tryEat ":" then this.Type() else TSType.Any
+                let acc = (n, t, opt, rest) :: acc
+                if tryEat "," then loop acc
+                else eat ")"; List.rev acc
+            loop []
+
+        member this.Union() =
+            tryEat "|" |> ignore
+            let first = this.Intersection()
+            let rec loop acc =
+                if startsWith "|" && not (startsWith "||") then
+                    pos <- pos + 1
+                    loop (this.Intersection() :: acc)
+                else List.rev acc
+            match loop [ first ] with
+            | [ t ] -> t
+            | ts -> TSType.Union ts
+
+        member this.Intersection() =
+            tryEat "&" |> ignore
+            let first = this.Postfix()
+            let rec loop acc =
+                if startsWith "&" && not (startsWith "&&") then
+                    pos <- pos + 1
+                    loop (this.Postfix() :: acc)
+                else List.rev acc
+            match loop [ first ] with
+            | [ t ] -> t
+            | ts -> TSType.Intersection ts
+
+        /// A primary type with `[]` array suffixes
+        member this.Postfix() =
+            let mutable t = this.Primary()
+            let isArraySuffix () =
+                startsWith "[" &&
+                    let mutable q = pos + 1
+                    while q < text.Length && Char.IsWhiteSpace text.[q] do q <- q + 1
+                    q < text.Length && text.[q] = ']'
+            while isArraySuffix () do
+                eat "["
+                eat "]"
+                t <- ArrayOf t
+            t
+
+        member this.TypeArguments() =
+            let rec loop acc =
+                let acc = this.Type() :: acc
+                if tryEat "," then loop acc
+                else eat ">"; List.rev acc
+            loop []
+
+        member this.Primary() : TSType =
+            match peekChar () with
+            | '(' ->
+                eat "("
+                let t = this.Type()
+                eat ")"
+                t
+            | '[' ->
+                eat "["
+                if tryEat "]" then TSType.Tuple [] else
+                let rec loop acc =
+                    let acc = this.Type() :: acc
+                    if tryEat "," then loop acc
+                    else eat "]"; List.rev acc
+                TSType.Tuple (loop [])
+            | '{' ->
+                eat "{"
+                this.TypeLiteral()
+            | ('"' | '\'') as q ->
+                let start = pos
+                pos <- pos + 1
+                while pos < text.Length && text.[pos] <> q do
+                    if text.[pos] = '\\' then pos <- pos + 1
+                    pos <- pos + 1
+                if pos >= text.Length then fail "unterminated string literal type"
+                pos <- pos + 1
+                TSType.Named [ text.Substring(start, pos - start) ]
+            | c when Char.IsDigit c || c = '-' ->
+                let start = pos
+                pos <- pos + 1
+                while pos < text.Length && (Char.IsLetterOrDigit text.[pos] || text.[pos] = '.') do pos <- pos + 1
+                TSType.Named [ text.Substring(start, pos - start) ]
+            | c when isIdStart c ->
+                // `$wstype(...)` and `$import(...)` arguments are raw text or string literals
+                // (inline JavaScript can only contain the latter)
+                let unquote (s: string) =
+                    let s = s.Trim()
+                    if s.Length >= 2 && (s.[0] = '"' || s.[0] = '\'') && s.[s.Length - 1] = s.[0] then
+                        s.Substring(1, s.Length - 2)
+                    else s
+                let isSpecial name =
+                    startsWith name &&
+                        let mutable q = pos + name.Length
+                        while q < text.Length && Char.IsWhiteSpace text.[q] do q <- q + 1
+                        q < text.Length && text.[q] = '('
+                if isSpecial "$wstype" then
+                    pos <- pos + 7
+                    eat "("
+                    let path = rawArgument () |> unquote
+                    let path = if path.StartsWith "../" then path.Substring 3 else path
+                    let typ =
+                        match path.IndexOf '/' with
+                        | -1 -> fail "expecting $wstype(Assembly/TypeName)"
+                        | i -> TSType.Importing (Address.TypeDefaultExport { Assembly = path.Substring(0, i); TypeName = path.Substring(i + 1) })
+                    if tryEat "<" then
+                        TSType.Generic(typ, this.TypeArguments())
+                    else
+                        // a generic type without arguments gets the generic parameters of the annotated type
+                        match path.LastIndexOf '`' with
+                        | -1 -> typ
+                        | i ->
+                            match Int32.TryParse(path.Substring(i + 1)) with
+                            | true, n when n > 0 -> TSType.Generic(typ, List.init n TSType.Param)
+                            | _ -> typ
+                elif startsWith "$wsruntime." then
+                    // a type exported by the WebSharper runtime, e.g. `$wsruntime.Delegate`
+                    pos <- pos + 11
+                    let typ = TSType.Importing (Address.Runtime (ident ()))
+                    if tryEat "<" then
+                        TSType.Generic(typ, this.TypeArguments())
+                    else typ
+                elif isSpecial "$import" then
+                    pos <- pos + 7
+                    eat "("
+                    let arg = rawArgument ()
+                    match arg.Split(',') |> Seq.map unquote |> List.ofSeq with
+                    | [ m ] -> TSType.Importing (Address.Import "" (None, m))
+                    | [ n; m ] -> TSType.Importing (Address.Import "" (Some n, m))
+                    | _ -> fail "expecting $import(Name, module) or $import(module)"
+                else
+                let start = pos
+                let n = ident ()
+                if n.Length > 1 && n.[0] = '$' && Seq.forall Char.IsDigit (n.Substring 1) then
+                    TSType.Param (int (n.Substring 1))
+                else
+                match n with
+                | "any" -> TSType.Any
+                | "typeof" | "keyof" | "infer" | "readonly" | "unique" | "asserts" | "is" ->
+                    pos <- start
+                    fail (sprintf "'%s' types are not supported" n)
+                | _ ->
+                let rec dotted acc =
+                    if peekChar () = '.' && not (startsWith "...") then
+                        pos <- pos + 1
+                        dotted (ident () :: acc)
+                    else List.rev acc
+                let names = dotted [ n ]
+                let named =
+                    match names with
+                    | [ g ] ->
+                        match generic g with
+                        | Some i -> TSType.Param i
+                        | None -> TSType.Named names
+                    | _ -> TSType.Named names
+                if startsWith "<" then
+                    pos <- pos + 1
+                    TSType.Generic(named, this.TypeArguments())
+                else named
+            | '\000' -> fail "unexpected end of type"
+            | c -> fail (sprintf "unexpected '%c'" c)
+
+        /// Members of an object literal type after `{`, up to and including `}`
+        member this.TypeLiteral() =
+            let rec loop acc =
+                if tryEat "}" then List.rev acc else
+                if startsWith "[" then
+                    // index signature: { [key: string]: T }
+                    eat "["
+                    ident () |> ignore
+                    eat ":"
+                    this.Type() |> ignore
+                    eat "]"
+                    eat ":"
+                    let t = this.Type()
+                    (tryEat "," || tryEat ";") |> ignore
+                    eat "}"
+                    if not (List.isEmpty acc) then fail "an index signature can only be the only member"
+                    [ "[]", MemberKind.Simple, t ]
+                else
+                let n =
+                    match peekChar () with
+                    | ('"' | '\'') as q ->
+                        pos <- pos + 1
+                        let start = pos
+                        while pos < text.Length && text.[pos] <> q do pos <- pos + 1
+                        let s = text.Substring(start, pos - start)
+                        pos <- pos + 1
+                        s
+                    | _ -> ident ()
+                let opt = tryEat "?"
+                let mem =
+                    if peekChar () = '(' then
+                        eat "("
+                        let ps = this.Parameters()
+                        eat ":"
+                        let r = this.Type()
+                        TSType.Function(None, ps |> List.map (fun (_, t, o, _) -> t, o), None, r)
+                    else
+                        eat ":"
+                        this.Type()
+                let acc = ((if opt then n + "?" else n), MemberKind.Simple, mem) :: acc
+                if tryEat "," || tryEat ";" then loop acc
+                else eat "}"; List.rev acc
+            match loop [] with
+            | [ "[]", _, t ] -> TSType.ObjectOf t
+            | mems -> TSType.TypeLiteral mems
+
+    /// Parses a TypeScript type, resolving single identifiers with `generic` to generic parameters.
+    /// Raises TypeParseError for unsupported or invalid syntax.
+    let ParseWith (generic: string -> option<int>) (text: string) =
+        TypeParser(text, generic).Parse()
+
+    /// Parses the TypeScript type of a `[<Type>]` attribute. Text outside the supported subset
+    /// is kept as is, written to the output unchanged.
+    let Parse (x: string) =
+        try ParseWith (fun _ -> None) x
+        with TypeParseError _ ->
             TSType.Named (List.ofArray (x.Split('.')))

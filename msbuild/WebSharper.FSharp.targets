@@ -107,8 +107,47 @@ $end{copyright}
       <CompileDependsOn>@(_WebSharperCompileDependsOn)</CompileDependsOn>
       <_WebSharperCompileTypeScript>True</_WebSharperCompileTypeScript>
     </PropertyGroup>
+    <!-- version 7 runs RunTscCompile from CoreCompileDependsOn, see WebSharperTypeScript -->
+    <ItemGroup Condition=" '$(UsingMicrosoftTsGo)' == 'true' ">
+      <_WebSharperCoreCompileDependsOn Include="$(CoreCompileDependsOn)" Exclude="RunTscCompile" />
+    </ItemGroup>
+    <PropertyGroup Condition=" '$(UsingMicrosoftTsGo)' == 'true' ">
+      <CoreCompileDependsOn>@(_WebSharperCoreCompileDependsOn)</CoreCompileDependsOn>
+    </PropertyGroup>
   </Target>
   <Target Name="WebSharperCompileTypeScript" AfterTargets="WebSharperCompile" Condition=" '$(_WebSharperCompileTypeScript)' == 'True' " DependsOnTargets="CompileTypeScript;CompileTypeScriptWithTSConfig;GetTypeScriptOutputForPublishing" />
+  <!-- there are no generated files to check in design-time builds of a new project -->
+  <PropertyGroup Condition=" '$(UsingMicrosoftTsGo)' == 'true' AND '$(DesignTimeBuild)' == 'true' ">
+    <TypeScriptCompileBlocked>true</TypeScriptCompileBlocked>
+  </PropertyGroup>
+  <!-- With Microsoft.TypeScript.MSBuild 7, type-checks the .ts files that this build generated, and the files of the
+       project's tsconfig.json, with the settings of tsconfig.json. The generated files are listed one by one, as the output
+       folder can have files of earlier builds. Without TypeScript output, runs the TypeScript compilation of the package.
+       Called by WebSharperCompile, so targets running after that, for example bundling, see only checked files. -->
+  <Target Name="WebSharperTypeScript" DependsOnTargets="SetTscExecutable;WebSharperTypeCheck;WebSharperRunTscCompile" />
+  <Target Name="WebSharperTypeCheck">
+    <ReadLinesFromFile File="$(WebSharperOutputFilesList)" Condition="Exists('$(WebSharperOutputFilesList)')">
+      <Output TaskParameter="Lines" ItemName="_WebSharperWrittenFile" />
+    </ReadLinesFromFile>
+    <!-- Runtime.ts is written with .d.ts output too -->
+    <ItemGroup>
+      <_WebSharperTypeScriptFile Include="@(_WebSharperWrittenFile)" Condition=" '%(Extension)' == '.ts' OR '%(Extension)' == '.tsx' " />
+      <_WebSharperTypeScriptModule Include="@(_WebSharperTypeScriptFile)" Condition="!$([System.String]::Copy('%(Filename)').EndsWith('.d')) AND '%(Filename)' != 'Runtime' " />
+    </ItemGroup>
+    <PropertyGroup Condition=" '@(_WebSharperTypeScriptModule)' != '' ">
+      <_WebSharperTypeScriptFiles>@(_WebSharperTypeScriptFile->'"%(FullPath)"', ', ')</_WebSharperTypeScriptFiles>
+      <_WebSharperTypeScriptConfig>@(IntermediateAssembly->'%(RootDir)%(Directory)%(Filename).websharper.tsconfig.json')</_WebSharperTypeScriptConfig>
+      <_WebSharperTypeScriptOptions>"compilerOptions": { "noEmit": true, "strict": false, "target": "ES2023", "module": "ESNext", "moduleResolution": "Bundler", "skipLibCheck": true, "noUncheckedSideEffectImports": false }</_WebSharperTypeScriptOptions>
+      <_WebSharperTypeScriptOptions Condition="Exists('$(MSBuildProjectDirectory)/tsconfig.json')">"extends": "$(MSBuildProjectDirectory)/tsconfig.json"</_WebSharperTypeScriptOptions>
+      <_WebSharperTypeScriptContent>{ $(_WebSharperTypeScriptOptions), "files": [ $(_WebSharperTypeScriptFiles) ] }</_WebSharperTypeScriptContent>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(_WebSharperTypeScriptConfig)" Lines="$(_WebSharperTypeScriptContent.Replace('\', '/'))" Overwrite="true" WriteOnlyWhenDifferent="true" Condition=" '$(_WebSharperTypeScriptFiles)' != '' " />
+    <Exec Command="&quot;$(TscExe)&quot; --pretty false -p &quot;$(_WebSharperTypeScriptConfig)&quot; $(TypeScriptAdditionalFlags)" Condition=" '$(_WebSharperTypeScriptFiles)' != '' " />
+    <ItemGroup Condition=" '$(_WebSharperTypeScriptFiles)' != '' ">
+      <FileWrites Include="$(_WebSharperTypeScriptConfig)" />
+    </ItemGroup>
+  </Target>
+  <Target Name="WebSharperRunTscCompile" Condition=" '$(_WebSharperTypeScriptFiles)' == '' " DependsOnTargets="RunTscCompile" />
   <!-- runs when fsc did (@(FscCommandLineArgs) is set), or when only WebSharper inputs of a library changed -->
   <Target Name="WebSharperCompile" Condition=" '$(WebSharperRunCompiler)' == 'True' " AfterTargets="CoreCompile">
     <PropertyGroup>
@@ -154,6 +193,7 @@ $end{copyright}
       IntermediateAssembly="@(IntermediateAssembly->'%(FullPath)')"
       TranslateOnly="$(_WebSharperTranslateOnly)"
     />
+    <CallTarget Targets="WebSharperTypeScript" Condition=" '$(UsingMicrosoftTsGo)' == 'true' AND '$(TypeScriptCompileBlocked)' != 'true' " />
   </Target>
   <!-- WebSharper sidecar file: <AssemblyName>.websharper, written by the WebSharper compiler next to the intermediate assembly -->
   <PropertyGroup>

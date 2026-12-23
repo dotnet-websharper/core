@@ -8,8 +8,8 @@
     <OutputPath>$(MSBuildThisFileDirectory)bin\$(Configuration)\</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <Signed>False</Signed>
-    <!-- Node runs the output: JavaScript, not the repository default TypeScript output -->
-    <WebSharperTypeScriptOutput>False</WebSharperTypeScriptOutput>
+    <!-- the .ts modules next to the .js are type-checked by ../../Web.TypeScript/check.mjs -->
+    <WebSharperTypeScriptOutput>True</WebSharperTypeScriptOutput>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\Cases\H.fs" />
@@ -30,6 +30,7 @@
     <None Include="paket.references" />
     <None Include="wsconfig.json" />
     <None Include="run.mjs" />
+    <None Include="tsconfig.json" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\compiler\WebSharper.Core.JavaScript\WebSharper.Core.JavaScript.fsproj" />

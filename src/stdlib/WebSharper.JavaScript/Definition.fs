@@ -48,13 +48,68 @@ let Global =
         ]
     ]
 
-let Assembly =
-    Assembly [
-        yield! Ecma.Definition.Namespaces
-        yield! Dom.Definition.Namespaces
-        yield! Html5.Definition.Namespaces
-        yield Global
+/// TypeScript types of the classes above that TypeScript knows by another name or not at all (as they are obsolete,
+/// or not a single type in TypeScript). Every other type is written with its JavaScript name, which has to be declared
+/// by the `lib.dom.d.ts` or `lib.esnext.d.ts` of TypeScript.
+let TypeScriptTypes =
+    dict [
+        "console", "Console"
+        "AnimationTimeLine", "AnimationTimeline"
+        "BinaryFileReader", "FileReader"
+        "CanvasElement", "HTMLCanvasElement"
+        "CanvasPixelArray", "Uint8ClampedArray"
+        "CanvasTextBaseLine", "CanvasTextBaseline"
+        "CanvasTextDirection", "CanvasDirection"
+        "ContextAttributes", "WebGLContextAttributes"
+        "CustomElementsRegistry", "CustomElementRegistry"
+        "DocumentTimeLine", "DocumentTimeline"
+        "DocumentTimeLineOptions", "DocumentTimelineOptions"
+        "ElementCreateOptions", "ElementCreationOptions"
+        "EventSourceOptions", "EventSourceInit"
+        "LineCap", "CanvasLineCap"
+        "MouseWheelEvent", "WheelEvent"
+        "OffScreenCanvas", "OffscreenCanvas"
+        "Redirect", "RequestRedirect"
+        "ResponseOptions", "ResponseInit"
+        "TextFileReader", "FileReader"
+        "Enum", "number"
+        "FileReaderReadyState", "number"
+        "WebSocketReadyState", "number"
+        "Repetition", "string"
+        "MediaStreamTrackContentHint", "string"
+        "CompatMode", "string"
+        "DesignMode", "string"
+        "TimelinePhase", "string"
+        for name in
+            [
+                "ApplicationCache"; "FileReader"; "HTMLMenuItemElement"; "MediaStreamTrackClass"; "MutableTimedTrack"; "Preload"; "ReadableStreamResult"; "Referrer"; "Style"
+                "TimedTrack"; "TimedTrackCue"; "TimedTrackCueList"; "TrackType"; "UndoManager"; "WorkerNavigator"; "WorkerUtils"; "WorkerLocation"; "WorkerGlobalScope"; "SharedWorkerGlobalScope"
+                "AbstractView"; "DocumentEvent"; "DocumentView"; "DOMConfiguration"; "DOMError"; "DOMErrorHandler"; "DOMImplementationList"; "DOMImplementationSource"; "DOMLocator"
+                "Entity"; "EntityReference"; "MouseButtons"; "MutationEvent"; "MutationNameEvent"; "NameList"; "Notation"; "ScrollAnimateMode"; "TypeInfo"; "UserDataHandler"
+            ] do
+            name, "any"
     ]
+
+let Assembly =
+    let assembly =
+        Assembly [
+            yield! Ecma.Definition.Namespaces
+            yield! Dom.Definition.Namespaces
+            yield! Html5.Definition.Namespaces
+            yield Global
+        ]
+    let setTypeScriptType (t: CodeModel.TypeDeclaration) =
+        match t.TSType, TypeScriptTypes.TryGetValue t.Name with
+        | None, (true, tsType) -> t.TSType <- Some tsType
+        | _ -> ()
+    let rec setOnClass (c: CodeModel.Class) =
+        setTypeScriptType c
+        c.NestedClasses |> List.iter setOnClass
+        c.NestedInterfaces |> List.iter (fun i -> setTypeScriptType i)
+    for ns in assembly.Namespaces do
+        ns.Classes |> List.iter setOnClass
+        ns.Interfaces |> List.iter (fun i -> setTypeScriptType i)
+    assembly
 
 [<Sealed>]
 type DomExtension() =

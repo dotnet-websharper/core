@@ -4,11 +4,14 @@
     <TargetFramework>netstandard2.0</TargetFramework>
     <IncludeWebSharperVersionFile>False</IncludeWebSharperVersionFile>
     <Tests>True</Tests>
+    <!-- an npm package with .d.ts declarations; ../Web.TypeScript.Library tests the TypeScript output -->
+    <WebSharperTypeScriptOutput>False</WebSharperTypeScriptOutput>
   </PropertyGroup>
 
   <ItemGroup>
     <Compile Include="Library.fs" />
     <None Include="wsconfig.json" />
+    <None Include="tsconfig.json" />
     <None Include="testpackage/package.json" />
     <None Include="consumer/*.*" />
     <None Include="check.mjs" />

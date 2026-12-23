@@ -34,7 +34,7 @@ System.Environment.GetCommandLineArgs()
 
 open WebSharper.Fake
 let version = "11.0"
-let pre = Some "preview.2"
+let pre = Some "preview.3"
 
 let baseVersion =
     version + match pre with None -> "" | Some x -> "-" + x
@@ -392,6 +392,31 @@ Target.create "RunFSharpConformanceRelease" <| fun _ ->
     ?=> "WS-Package"
 
 "RunFSharpConformanceRelease"
+    ==> "CI-Release"
+
+// TypeScript output: type-checks the .ts output of tests/Web.TypeScript and tests/Web.TypeScript.Library, the .d.ts
+// output of tests/Web.TypeScript.Declarations (all built by WebSharper.sln), and TypeScript code using them.
+// Fails on any error.
+Target.create "RunTypeScriptCheckRelease" <| fun _ ->
+    if Environment.environVarAsBoolOrDefault "SKIP_CORE_TESTING" false then
+        Trace.log "TypeScript output check skipped"
+    else
+
+    let node =
+        if System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform System.Runtime.InteropServices.OSPlatform.Windows then
+            @"C:\Program Files\nodejs\node.exe"
+        else
+            "node"
+    Npm.install id
+    let res = Shell.Exec(node, "check.mjs", "tests/Web.TypeScript")
+    if res <> 0 then
+        failwith "TypeScript output check failed, see tests/Web.TypeScript/README.md"
+
+"WS-BuildRelease"
+    ?=> "RunTypeScriptCheckRelease"
+    ?=> "WS-Package"
+
+"RunTypeScriptCheckRelease"
     ==> "CI-Release"
 
 // Clean and rebuild steps of the F# and C# targets files (msbuild/), on small projects built with the Release compiler.

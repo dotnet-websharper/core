@@ -94,13 +94,13 @@ module private DateTimeHelpers =
         | _ ->
             failwith "Failed to parse date string."
 
-    [<Direct "(new Date($d)).toLocaleDateString({}, {year: 'numeric', month: 'long', day: 'numeric', weekday: 'long'})">]
+    [<Direct "(new Date($d)).toLocaleDateString(undefined, {year: 'numeric', month: 'long', day: 'numeric', weekday: 'long'})">]
     let LongDate (d: obj) = X<string>
      
-    [<Direct "(new Date($d)).toLocaleTimeString({}, {hour: '2-digit', minute: '2-digit', hour12: false})">]
+    [<Direct "(new Date($d)).toLocaleTimeString(undefined, {hour: '2-digit', minute: '2-digit', hour12: false})">]
     let ShortTime (d: obj) = X<string>
 
-    [<Direct "(new Date($d)).toLocaleTimeString({}, {hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false})">]
+    [<Direct "(new Date($d)).toLocaleTimeString(undefined, {hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false})">]
     let LongTime (d: obj) = X<string>
 
     [<Direct "var d = new Date($y, $mo - 1, $d, $h, $m, $s, $ms); if ($y < 99) d.setFullYear($y); return d.getTime()">]

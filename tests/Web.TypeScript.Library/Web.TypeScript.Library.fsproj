@@ -1,0 +1,36 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <IncludeWebSharperVersionFile>False</IncludeWebSharperVersionFile>
+    <Tests>True</Tests>
+    <!-- library output for npm (wsconfig.json) with TypeScript modules: build/*.ts and build/index.ts, type-checked by
+         ../Web.TypeScript/check.mjs together with consumer.ts -->
+    <WebSharperTypeScriptOutput>true</WebSharperTypeScriptOutput>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\WebSharper.Library.Tests\Library.fs" Link="Library.fs" />
+    <EmbeddedResource Include="..\WebSharper.Library.Tests\helpers\embedded.js" LogicalName="helpers/embedded.js" />
+    <EmbeddedResource Include="..\WebSharper.Library.Tests\helpers\inner.js" LogicalName="helpers/inner.js" />
+    <None Include="wsconfig.json" />
+    <None Include="tsconfig.json" />
+    <None Include="consumer.ts" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\compiler\WebSharper.Core.JavaScript\WebSharper.Core.JavaScript.fsproj" />
+    <ProjectReference Include="..\..\src\compiler\WebSharper.Core\WebSharper.Core.fsproj" />
+    <ProjectReference Include="..\..\src\sitelets\WebSharper.Web\WebSharper.Web.fsproj" />
+    <ProjectReference Include="..\..\src\stdlib\WebSharper.JavaScript\WebSharper.JavaScript.fsproj" />
+    <ProjectReference Include="..\..\src\stdlib\WebSharper.StdLib\WebSharper.StdLib.fsproj" />
+  </ItemGroup>
+
+  <Import Project="..\..\msbuild\WebSharper.FSharp.Internal.targets" />
+
+  <!-- only when WebSharper compiles, so that an up-to-date build keeps the output -->
+  <Target Name="CleanBuildDir" BeforeTargets="WebSharperCompile" Condition=" '@(FscCommandLineArgs)' != '' ">
+    <RemoveDir Directories="build" />
+  </Target>
+
+</Project>

@@ -40,7 +40,7 @@ type private OptionProxy<'T> =
     static member Some(v: 'T) = As<'T option> (Some v)  
   
     [<Inline>]  
-    static member get_None<'T>() = As<'T option> None
+    static member get_None() = As<'T option> None
 
     [<Inline "$x ? 1 : 0">]
     static member GetTag(x: option<'T>) = 0

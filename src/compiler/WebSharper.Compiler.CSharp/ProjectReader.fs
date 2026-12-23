@@ -177,7 +177,7 @@ let private transformInterface (sr: R.SymbolReader) (annot: A.TypeAnnotation) (i
             StrongName = annot.Name
             Extends = intf.Interfaces |> Seq.map sr.ReadNamedType |> List.ofSeq
             NotResolvedMethods = List.ofSeq methods 
-            Generics = getConstraints intf.TypeParameters sr
+            Generics = getConstraints (CodeReader.allTypeParameters intf) sr
             Type = annot.Type
         }
     ), false
@@ -276,7 +276,7 @@ let baseCtor (t: Concrete<TypeDefinition>) c this a =
         | [msg; inner] -> 
             Sequential [
                 ItemSet(Var this, Value (String "message"), msg)
-                ItemSet(Var this, Value (String "inner"), inner)
+                ItemSet(Cast(TSType.Any, Var this), Value (String "inner"), inner)
             ]
         | _ -> failwith "Too many arguments for Error"
     else
@@ -326,6 +326,14 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
 
     let clsMembers = ResizeArray()
 
+    let nonPublic = Dictionary<ClassMemberId, Modifiers>()
+    /// records a member that is not public, see ClassInfo.NonPublic
+    let addAccess key (a: Accessibility) =
+        match a with
+        | Accessibility.Public | Accessibility.NotApplicable -> ()
+        | Accessibility.Protected | Accessibility.ProtectedOrInternal -> nonPublic[key] <- Modifiers.Protected
+        | _ -> nonPublic[key] <- Modifiers.Private
+
     let recordInfo =
         let recSyntax =
             cls.DeclaringSyntaxReferences |> Seq.tryPick (fun x -> 
@@ -369,7 +377,7 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
         | _ -> thisDef, None
 
     let thisTyp =
-        GenericType def (List.init cls.TypeParameters.Length TypeParameter)
+        GenericType def (List.init (Seq.length (CodeReader.allTypeParameters cls)) TypeParameter)
 
     if annot.IsJavaScriptExport then
         comp.AddJavaScriptExport (ExportNode (TypeNode def))
@@ -381,16 +389,10 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
             match mem with 
             | None -> None
             | Some m ->
+                // C# passes `ref`, `out` and `in` arguments as full references (get and set), and reads `out`
+                // parameters after setting them: they are typed as ByRef, no InRef/OutRef optimization
                 let ra =
-                    m.Parameters |> Seq.map (fun p ->
-                        match p.RefKind with
-                        | RefKind.In -> 
-                            InRefArg
-                        | RefKind.Out -> 
-                            OutRefArg
-                        | _ ->
-                            NotOptimizedFuncArg
-                    ) 
+                    m.Parameters |> Seq.map (fun _ -> NotOptimizedFuncArg) 
                     |> List.ofSeq
                 if ra |> List.forall (fun o -> o = NotOptimizedFuncArg) then None else Some ra
         {
@@ -454,6 +456,10 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
         | _ -> ()
         if mAnnot.IsJavaScriptExport then
             comp.AddJavaScriptExport (ExportNode (MethodNode (def, mdef)))
+        match mem, kind with
+        | _, N.Implementation _ -> () // an interface implementation is keyed by the interface method
+        | Some (m, _), _ -> addAccess (MethodId mdef) m.DeclaredAccessibility
+        | _ -> ()
         clsMembers.Add (NotResolvedMember.Method (mdef, (getUnresolved (mem |> Option.map fst) mAnnot kind compiled expr)))
         
     let addConstructor (mem: option<IMethodSymbol * Member>) (mAnnot: A.MemberAnnotation) (cdef: Constructor) kind compiled expr =
@@ -469,6 +475,7 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
         | _ -> ()
         if mAnnot.IsJavaScriptExport then
             comp.AddJavaScriptExport (ExportNode (ConstructorNode (def, cdef)))
+        mem |> Option.iter (fun (m, _) -> addAccess (ConstructorId cdef) m.DeclaredAccessibility)
         clsMembers.Add (NotResolvedMember.Constructor (cdef, (getUnresolved (mem |> Option.map fst) mAnnot kind compiled expr)))
 
     let inits = ResizeArray()                                               
@@ -485,7 +492,7 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                 if not (isNull impl) && impl.ExplicitInterfaceImplementations.Length = 0 then 
                     Dict.addToMulti implicitImplementations impl (intf, meth)
 
-    let thisType = Generic def (List.init cls.TypeParameters.Length TypeParameter)
+    let thisType = Generic def (List.init (Seq.length (CodeReader.allTypeParameters cls)) TypeParameter)
     let unionDeclaration =
         cls.DeclaringSyntaxReferences |> Seq.exists (fun r -> r.GetSyntax() :? UnionDeclarationSyntax)
     let unionBackingField() =
@@ -576,6 +583,8 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
         if inits.Count = 0 then false else 
         Function([], Some initThisVar, None, ExprStatement (Sequential (inits |> List.ofSeq)))
         |> addMethod None A.MemberAnnotation.BasicJavaScript initDef N.Instance false
+        // field initializers, called by the constructors
+        nonPublic[MethodId initDef] <- Modifiers.Private
         true
 
     // default(S) of a struct with its own parameterless constructor must not run it:
@@ -1086,7 +1095,9 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                                         } |> Seq.reduce (^&&)
                                         |> Return
                                     else
-                                        eq (Var thisVar) o |> Return
+                                        // `Equals(object)` and `Equals(Base)` call `Equals(R)` with `obj as R` (the typed
+                                        // `Equals` checks the prototype, so this is only a type assertion)
+                                        eq (Var thisVar) (Coerce(o, NonGenericType Definitions.Obj, thisTyp)) |> Return
                                 {
                                     IsStatic = false
                                     Parameters = [ p ]
@@ -1304,13 +1315,42 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                             } : CodeReader.CSharpMethod
                     | k -> failwithf "Unexpected method kind: %s" (System.Enum.GetName(typeof<MethodKind>, k))
                     
+            /// TypeScript type from a WebSharper.Type attribute on a parameter, the return value or the method
+            let tsTypeAttribute (attrs: seq<AttributeData>) =
+                attrs |> Seq.tryPick (fun a ->
+                    if not (isNull a.AttributeClass) && a.AttributeClass.ToDisplayString() = "WebSharper.TypeAttribute" then
+                        match Seq.tryHead a.ConstructorArguments with
+                        | Some arg when (arg.Value :? string) ->
+                            let gs =
+                                Seq.append (CodeReader.allTypeParameters meth.ContainingType) meth.TypeParameters
+                                |> Seq.map (fun p -> p.Name) |> List.ofSeq
+                            try Some (TSType.ParseWith (fun n -> List.tryFindIndex ((=) n) gs) (arg.Value :?> string))
+                            with e ->
+                                error ("Error parsing TypeScript type of Type attribute: " + e.Message)
+                                None
+                        | _ -> None
+                    else None
+                )
+
             let getBody isInline =
                 if meth.IsAbstract then Undefined else
-                let parsed = getParsed() 
-                let args = parsed.Parameters |> List.map (fun p -> p.ParameterId)
+                let parsed = getParsed()
+                let args =
+                    parsed.Parameters |> List.map (fun p ->
+                        // generated members have parameters without a symbol
+                        if isNull p.Symbol then p.ParameterId else
+                        match tsTypeAttribute (p.Symbol.GetAttributes()) with
+                        | Some t when not (isInline || makeInline) -> p.ParameterId.WithType(Some (TSType t))
+                        | _ -> p.ParameterId
+                    )
                 let returnType =
                     if obj.ReferenceEquals(parsed.ReturnType, Unchecked.defaultof<_>) then None
-                    else Some parsed.ReturnType
+                    else
+                        match tsTypeAttribute (Seq.append (meth.GetReturnTypeAttributes()) (meth.GetAttributes())) with
+                        | Some t when parsed.ReturnType <> VoidType && not (isInline || makeInline) -> Some (TSType t)
+                        // `return ref x` returns the reference object, which the caller reads
+                        | _ when meth.ReturnsByRef || meth.ReturnsByRefReadonly -> Some (ByRefType parsed.ReturnType)
+                        | _ -> Some parsed.ReturnType
                 if isInline || makeInline then
                     match parsed.Body with
                     | IgnoreSourcePos.Return e ->
@@ -1359,6 +1399,8 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                     | Member.Override (td, _) when not isInline && td = def ->
                         if isInterface then
                             addMethod None { mAnnot with Name = None } (getDefImpl mdef) N.Static false b
+                            // the default implementation, called by the classes implementing the interface
+                            nonPublic[MethodId (getDefImpl mdef)] <- Modifiers.Private
                         else
                             // virtual methods are split to abstract and override
                             addMethod None mAnnot mdef (N.Abstract) true Undefined
@@ -1393,7 +1435,7 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                     checkNotAbstract() 
                     try
                         let thisVar = if getKind() = N.Static then None else Some (Id.NewThis())
-                        let parsed = WebSharper.Compiler.Recognize.createInline comp.MutableExternals thisVar (getVars()) mAnnot.Pure (getImport()) dollarVars comp.AssemblyName js
+                        let parsed = WebSharper.Compiler.Recognize.createInline comp.MutableExternals thisVar (getVars()) mAnnot.Pure (getImport()) dollarVars comp.AssemblyName (Seq.append (CodeReader.allTypeParameters meth.ContainingType) meth.TypeParameters |> Seq.map (fun p -> p.Name) |> List.ofSeq) js
                         List.iter warn parsed.Warnings
                         addMethod (Some (meth, memdef)) mAnnot mdef (N.Inline ta) true parsed.Expr
                     with e ->
@@ -1404,7 +1446,7 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                 | A.MemberKind.Direct (js, dollarVars) ->
                     try
                         let thisVar = if getKind() = N.Static then None else Some (Id.NewThis())
-                        let parsed = WebSharper.Compiler.Recognize.parseDirect comp.MutableExternals thisVar (getVars()) dollarVars comp.AssemblyName js
+                        let parsed = WebSharper.Compiler.Recognize.parseDirect comp.MutableExternals thisVar (getVars()) dollarVars comp.AssemblyName (Seq.append (CodeReader.allTypeParameters meth.ContainingType) meth.TypeParameters |> Seq.map (fun p -> p.Name) |> List.ofSeq) js
                         List.iter warn parsed.Warnings
                         addMethod (Some (meth, memdef)) mAnnot mdef (getKind()) true parsed.Expr
                     with e ->
@@ -1473,14 +1515,14 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                     addConstructor (Some (meth, memdef)) mAnnot cdef N.NoFallback true Undefined
                 | A.MemberKind.Inline (js, ta, dollarVars) ->
                     try
-                        let parsed = WebSharper.Compiler.Recognize.createInline comp.MutableExternals None (getVars()) mAnnot.Pure (getImport()) dollarVars comp.AssemblyName js
+                        let parsed = WebSharper.Compiler.Recognize.createInline comp.MutableExternals None (getVars()) mAnnot.Pure (getImport()) dollarVars comp.AssemblyName (Seq.append (CodeReader.allTypeParameters meth.ContainingType) meth.TypeParameters |> Seq.map (fun p -> p.Name) |> List.ofSeq) js
                         List.iter warn parsed.Warnings
                         addConstructor (Some (meth, memdef)) mAnnot cdef (N.Inline ta) true parsed.Expr 
                     with e ->
                         error ("Error parsing inline JavaScript: " + e.Message)
                 | A.MemberKind.Direct (js, dollarVars) ->
                     try
-                        let parsed = WebSharper.Compiler.Recognize.parseDirect comp.MutableExternals None (getVars()) dollarVars comp.AssemblyName js
+                        let parsed = WebSharper.Compiler.Recognize.parseDirect comp.MutableExternals None (getVars()) dollarVars comp.AssemblyName (Seq.append (CodeReader.allTypeParameters meth.ContainingType) meth.TypeParameters |> Seq.map (fun p -> p.Name) |> List.ofSeq) js
                         List.iter warn parsed.Warnings
                         addConstructor (Some (meth, memdef)) mAnnot cdef N.Static true parsed.Expr 
                     with e ->
@@ -1533,6 +1575,7 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                     FieldType = ftype 
                     Order = i
                 }
+            addAccess (FieldId f.Name) Accessibility.Private
             clsMembers.Add(NotResolvedMember.Field (f.Name, nr))
             let setM =
                 Method {
@@ -1584,6 +1627,8 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                         FieldType = sr.ReadType f.Type 
                         Order = i
                     }
+                // the backing field of an auto-property has the accessibility of the property
+                addAccess (FieldId f.Name) (match backingForProp with Some p -> p.DeclaredAccessibility | _ -> f.DeclaredAccessibility)
                 clsMembers.Add (NotResolvedMember.Field (f.Name, nr))    
             | _ -> ()
     
@@ -1599,6 +1644,7 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                 FieldType = sr.ReadType f.Type 
                 Order = i
             }
+        addAccess (FieldId f.Name) f.DeclaredAccessibility
         clsMembers.Add (NotResolvedMember.Field (f.Name, nr))    
 
     if annot.IsJavaScript then
@@ -1660,7 +1706,7 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
             StrongName = strongName
             BaseClass = baseCls
             Implements = implements
-            Generics = getConstraints cls.TypeParameters sr
+            Generics = getConstraints (CodeReader.allTypeParameters cls) sr
             Requires = annot.Requires
             Members = List.ofSeq clsMembers
             Kind = ckind
@@ -1670,6 +1716,7 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
             ForceAddress = false
             Type = annot.Type
             SourcePos = CodeReader.getSourcePosOfSyntaxReference cls.DeclaringSyntaxReferences.[0]
+            NonPublic = nonPublic
         }
     )
 

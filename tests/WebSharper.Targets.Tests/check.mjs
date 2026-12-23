@@ -303,6 +303,47 @@ const tests = {
     assert.deepEqual(p.outputs(), outputs, "outputs after a rebuild");
   },
 
+  // .ts output next to the TypeScript code of the project, type-checked by the TypeScript package: the generated files are
+  // among the TypeScriptCompile items of a rebuild
+  async typescript(name, lang) {
+    const p = new Project(name, lang, {
+      [`Client.${lang}`]: client[lang], [`Site.${lang}`]: site[lang],
+      "wsconfig.json": `{ "project": "web", "outputDir": "wwwroot", "ts": true, "preBundle": true, "sourceMap": true }`,
+      "tsconfig.json": `{ "compilerOptions": { "incremental": true, "noEmit": true, "strict": false, "target": "ES2023", "module": "ESNext", "moduleResolution": "Bundler", "skipLibCheck": true } }`,
+      "wwwroot/user.ts": "export const user: string = 'user';\n",
+    }, {
+      sdk: "Microsoft.NET.Sdk.Web", sources: clientSources(lang, `Site.${lang}`),
+      items: `<PackageReference Include="Microsoft.TypeScript.MSBuild" Version="7.0.1" PrivateAssets="all" />`,
+    });
+    const outputs = () => p.outputs().filter(f => f !== "websharper.log");
+    await p.build();
+    const first = outputs();
+    for (const f of ["App/all.ts", "WebSharper.Core.JavaScript/Runtime.ts"])
+      assert(first.includes(`wwwroot/Scripts/WebSharper/${f}`), `${f}: ${first}`);
+    assert(p.exists("obj/Debug/net11.0/App.websharper.tsconfig.json"), "type-checked");
+    await p.clean();
+    p.assertClean();
+    await p.build();
+    await p.build("Debug", "-t:Rebuild");
+    assert.deepEqual(outputs(), first, "outputs after a rebuild");
+    await p.build("Release");
+    await p.clean("Debug");
+    await p.clean("Release");
+    p.assertClean();
+  },
+
+  // a bundle written as TypeScript
+  async "typescript-spa"(name, lang) {
+    const p = new Project(name, lang, {
+      [`Client.${lang}`]: client[lang], [`Main.${lang}`]: spa[lang],
+      "wsconfig.json": `{ "project": "bundleonly", "outputDir": "build", "ts": true }`,
+    }, { sources: clientSources(lang, `Main.${lang}`) });
+    await p.build();
+    assert(p.outputs().includes("build/App.ts"), `bundle: ${p.outputs()}`);
+    await p.clean();
+    p.assertClean();
+  },
+
   async html(name, lang) {
     const p = new Project(name, lang, {
       [`Client.${lang}`]: client[lang], [`Site.${lang}`]: site[lang],

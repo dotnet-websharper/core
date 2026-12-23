@@ -17,6 +17,8 @@ Both sides run with `TZ=UTC`, so date cases don't depend on the machine's time z
 `check.mjs` also type-checks `dts-check.ts` with `strict` and without `skipLibCheck`, against the `.d.ts` files
 WebSharper writes for the cases (needs `npm install` in the repository root for `typescript`).
 
+`Ts/` compiles the same cases with TypeScript output, for the type check of `../Web.TypeScript/check.mjs`.
+
 `build.cmd RunCSharpConformanceRelease` runs the check (part of `CI-Release`; skipped with `SKIP_CORE_TESTING`).
 
 ## Results

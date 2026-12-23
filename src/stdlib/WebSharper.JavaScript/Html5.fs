@@ -35,6 +35,7 @@ module internal Utils =
         List.map (fun (x, i) -> (x, sprintf "%d" i)) l
         |> List.toSeq
         |> Pattern.EnumInlines n
+        |> WithTSType "number"
 
 module internal Decl =
     let HTMLCanvasElementClass = Class "HTMLCanvasElement"
@@ -2482,7 +2483,7 @@ module internal Fetch =
                     "signal", Dom.Interfaces.AbortSignal.Type
                 ]
         }
-        |> WithTSType "Request"
+        |> WithTSType "RequestInit"
 
     let Body =
         Instance [

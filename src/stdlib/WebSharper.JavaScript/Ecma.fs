@@ -95,7 +95,7 @@ module internal Definition =
                 "replace" => T<string>?str * T<string>?newSubStr ^-> T<string>
                     |> WithInline "$str.replace($this, $newSubStr)"
                 "replace" => T<string>?str * T<Function>?replaceFn ^-> T<string>
-                    |> WithInline "$str.replace($this, $replaceFn)"
+                    |> WithInline "$str.replace($this, $replaceFn as any)" // TypeScript takes a replacer with string parameters
                 "search" => T<string>?str ^-> T<int>
                     |> WithInline "$str.search($this)"
                 "split" => T<string>?str ^-> T<string []>

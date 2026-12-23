@@ -62,7 +62,7 @@ module JSXTest =
     let html() =
         let x = "hello"
         let kecske x = JS.Html $"<div>{x?children}</div>" 
-        JS.Html $"<h1>{x}</h1><{kecske}>{x}</{kecske}>"
+        JS.Html $"<><h1>{x}</h1><{kecske}>{x}</{kecske}></>"
 
 [<Import ("default", "./lib/button.module.css")>]
 [<Inline "$import.button">]

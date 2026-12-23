@@ -1,0 +1,21 @@
+// Type-checks the .ts output of the test assemblies (wwwroot/Scripts/WebSharper), see README.md.
+// ../Web.TypeScript.Declarations/tsconfig.json and its consumer/tsconfig.json extend these settings.
+{
+  "compilerOptions": {
+    "noEmit": true,
+    // to be turned on with the strict-mode fixes of the generated code
+    "strict": false,
+    "skipLibCheck": false,
+    "types": [],
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": [ "ES2023", "DOM", "DOM.Iterable" ],
+    "allowImportingTsExtensions": true,
+    "jsx": "preserve"
+  },
+  // external.d.ts: the modules that the tests import from npm or as assets
+  "include": [ "wwwroot/Scripts/WebSharper/**/*.ts", "wwwroot/Scripts/WebSharper/**/*.tsx", "external.d.ts" ],
+  // Source/ holds copies of the .NET sources for source maps
+  "exclude": [ "**/Source/**", "**/node_modules/**" ]
+}

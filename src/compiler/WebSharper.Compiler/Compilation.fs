@@ -296,6 +296,7 @@ type Compilation(meta: Info, ?hasGraph) =
                         IsStub = false
                         Macros = []
                         Type = None
+                        NonPublic = Dictionary()
                     }
                 )
             ) 
@@ -349,7 +350,7 @@ type Compilation(meta: Info, ?hasGraph) =
             //Substitution(args).TransformExpression(parsed)
             let dollarVars = if isNull dollarVars then [||] else dollarVars
             let position = if obj.ReferenceEquals(position, null) then None else Some position
-            let parsed = Recognize.createInline mutableExternals None vars false None dollarVars this.AssemblyName inl
+            let parsed = Recognize.createInline mutableExternals None vars false None dollarVars this.AssemblyName [] inl
             parsed.Warnings |> List.iter (fun msg -> this.AddWarning(position, SourceWarning msg))
             Substitution(args).TransformExpression(parsed.Expr)
         
@@ -1579,6 +1580,7 @@ type Compilation(meta: Info, ?hasGraph) =
                                     Start = 0, 0
                                     End = 0, 0
                                 }
+                            NonPublic = Dictionary()
                         }
                     cls
             let isFunc = 
@@ -1640,6 +1642,9 @@ type Compilation(meta: Info, ?hasGraph) =
         let objectMethods =
             HashSet [ "toString"; "Equals"; "GetHashCode" ]
 
+        let objectMethodArities =
+            Map [ "toString", 0; "Equals", 1; "GetHashCode", 0 ]
+
         let typesWithSingleConstructor = HashSet()
         let classHasPrototype = Dictionary()
         classHasPrototype.Add(Definitions.Exception, true)
@@ -1689,7 +1694,8 @@ type Compilation(meta: Info, ?hasGraph) =
                                 match thisVar with
                                 | Some t ->
                                     let body =
-                                        Return(Let(t, Object [], Sequential [StatementExpr (b, None); Var t]))
+                                        // fields are set one by one: `any` until all are there
+                                        Return(Let(t, Cast(TSType.Any, Object []), Sequential [StatementExpr (b, None); Var t]))
                                     Function (args, None, typ, body)
                                 | None -> 
                                     failwith "Unexpected: constructor not using 'this'"
@@ -1743,6 +1749,7 @@ type Compilation(meta: Info, ?hasGraph) =
                         match cls.Type with
                         | Some _ as t -> t
                         | None -> if isStub then Some TSType.Any else None
+                    NonPublic = cls.NonPublic
                 }
             
             let clAddress = 
@@ -1948,6 +1955,7 @@ type Compilation(meta: Info, ?hasGraph) =
         let remainingNamedStaticMembers = Dictionary()
         let namedInstanceMembers = Dictionary() // includes implementations
         let remainingStaticMembers = Dictionary()
+        let nonPublicConstructors = HashSet<TypeDefinition * Constructor>()
         let remainingInstanceMembers = Dictionary() // includes overrides
         let missingImplementations = ResizeArray()
         
@@ -2099,6 +2107,10 @@ type Compilation(meta: Info, ?hasGraph) =
                             compilingMethods |> addCMethod (typ, mDef) (toCompilingMember nr comp, nr.Generics, nr.Body)
                     | _ -> failwith "Fields and static constructors are always named"     
                 | None, Some true ->
+                    match m with
+                    | M.Constructor (cDef, _) when cls.NonPublic.ContainsKey (ConstructorId cDef) ->
+                        nonPublicConstructors.Add((typ, cDef)) |> ignore
+                    | _ -> ()
                     Dict.addToMulti remainingStaticMembers typ m
                 | None, Some false ->
                     match m with
@@ -2394,7 +2406,13 @@ type Compilation(meta: Info, ?hasGraph) =
                             match sourcePos with
                             | Some sp -> ExprSourcePos(sp, callRP) 
                             | None -> callRP
-                        Function(args, None, None, Return withSourcePos)
+                        // a remote record field is compiled to a function taking the arguments of the field's function:
+                        // its parameter and return types are those of the field's function type
+                        match argTypes with
+                        | Some argTypes when argTypes.Length = args.Length ->
+                            Function(List.map2 (fun (a: Id) t -> a.WithType(Some t)) args argTypes, None, rt, Return withSourcePos)
+                        | _ ->
+                            Function(args, None, None, Return withSourcePos)
                     | _ ->
                         nr.Body
                 let comp = compiledStaticMember name k res.HasWSPrototype typ nr
@@ -2492,6 +2510,7 @@ type Compilation(meta: Info, ?hasGraph) =
                             Macros = []
                             Implements = []
                             Type = None
+                            NonPublic = Dictionary()
                         }
                     classes |> addType td (a, NotCustomType, Some cls)
                     cls
@@ -2544,6 +2563,16 @@ type Compilation(meta: Info, ?hasGraph) =
         for KeyValue(typ, ms) in remainingStaticMembers do
             let clAddr = getClassAddress typ
             let pr = resolver.LookupClass typ
+            // constructors are New, New_1, ... in declaration order (ms is reversed), the public ones first: these are
+            // the names of the constructor factories in TypeScript
+            let ms =
+                let ctors, others = ms |> List.partition (function M.Constructor _ -> true | _ -> false)
+                let pub, nonPub =
+                    List.rev ctors |> List.partition (function
+                        | M.Constructor (cDef, _) -> not (nonPublicConstructors.Contains((typ, cDef)))
+                        | _ -> true
+                    )
+                pub @ nonPub @ others
             for m in ms do
                 let uname, k = 
                     match m with
@@ -2600,7 +2629,13 @@ type Compilation(meta: Info, ?hasGraph) =
                             MemberKind.Simple
                         | M.Method (mDef, { Kind = N.Instance | N.Abstract }) -> 
                             let n, k = this.GetMemberNameAndKind(m)
-                            Resolve.getRenamedInstanceMemberForClass (cleanName n) k pr |> Some,
+                            let n = cleanName n
+                            // a method named as an Object method but with other parameters would hide it, rename it
+                            let n =
+                                match objectMethodArities.TryFind n with
+                                | Some a when k = MemberKind.Simple && mDef.Value.Parameters.Length <> a -> n + "_1"
+                                | _ -> n
+                            Resolve.getRenamedInstanceMemberForClass n k pr |> Some,
                             k
                         | M.Method (mDef, { Kind = N.Override td }) ->
                             match classes.TryFind td with

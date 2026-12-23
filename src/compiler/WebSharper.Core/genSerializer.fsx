@@ -351,12 +351,12 @@ for t in order do
         // Id: private record, uses internal members added for serialization
         defn (sprintf "w_%s (w: MetaWriter) (x: %s) =" n tn)
         line "    let key = x.SerialNumber"
-        line "    if w.BeginId key then"
+        line "    if w.BeginId(key, box x.VarType) then"
         line "        w.String(Option.toObj x.Name)"
         line "        w.IdNumber(key)"
         line "        w.Byte((if x.IsMutable then 1uy else 0uy) ||| (if x.IsRest then 2uy else 0uy) ||| (if x.HasStrongName then 4uy else 0uy) ||| (if x.IsOptional then 8uy else 0uy))"
         line (sprintf "        %s" (writeExpr (idType.GetProperty("VarType").PropertyType) "x.VarType"))
-        line "        w.EndId key"
+        line "        w.EndId(key, box x.VarType)"
         line ""
     | HashedOf _ ->
         let k = hashedKind t

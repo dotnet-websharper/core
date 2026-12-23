@@ -1,0 +1,8 @@
+{
+  // The .d.ts output of this javascriptExport library (build/), `strict` as a TypeScript user of the npm package would
+  // use it, checked by ../Web.TypeScript/check.mjs.
+  "extends": "../Web.TypeScript/tsconfig.json",
+  "compilerOptions": { "strict": true },
+  "include": ["build/**/*.d.ts"],
+  "exclude": ["**/node_modules/**"]
+}

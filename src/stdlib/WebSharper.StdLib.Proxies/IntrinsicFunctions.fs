@@ -25,10 +25,10 @@ open System
 open WebSharper.JavaScript
 module M = WebSharper.Core.Macros
 
-[<Inline "$value">]
+[<Inline "$value as any as T">]
 let UnboxGeneric<'T> (value: obj) = X<'T>
 
-[<Inline "$value">]
+[<Inline "$value as any as T">]
 let UnboxFast<'T> (value: obj) = X<'T>
 
 [<Macro(typeof<M.TypeTest>)>]

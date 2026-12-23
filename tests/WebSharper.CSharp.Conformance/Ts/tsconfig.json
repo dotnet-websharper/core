@@ -1,0 +1,7 @@
+{
+  // The .ts output of the conformance cases, checked by ../../Web.TypeScript/check.mjs. Not strict, as
+  // ../../Web.TypeScript/tsconfig.json.
+  "extends": "../../Web.TypeScript/tsconfig.json",
+  "include": ["build/**/*.ts"],
+  "exclude": ["**/Source/**", "**/node_modules/**"]
+}

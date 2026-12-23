@@ -424,7 +424,7 @@ type private ArrayProxy =
 
     /// a T[,] is an array of row arrays with dims = 2 (like F#'s Array2D)
     member this.Rank
-        with [<Inline "($this.dims || 1)">] get() = X<int>
+        with [<Inline "(($this as any).dims || 1)">] get() = X<int>
 
     [<Inline>]
     member this.GetLength(dimension: int) : int =

@@ -25,7 +25,7 @@ open WebSharper.JavaScript
 
 [<Name "WebSharper.Delegate">]
 [<Proxy(typeof<Delegate>)>]
-[<Type "Function">]
+[<Type "$wsruntime.Delegate">]
 type internal DelegateProxy =
 
     [<Inline "$wsruntime.DelegateEqual($0, $1)">]
@@ -61,6 +61,13 @@ type internal DelegateProxy =
     [<Inline>]
     member this.Target =
         DelegateProxy.DelegateTarget this
+
+    /// A combined delegate has an invocation list of at least 2
+    static member SingleTarget(del: Delegate) =
+        not (JS.In "$Invokes" del)
+
+    [<Inline>]
+    member this.HasSingleTarget = DelegateProxy.SingleTarget(As this)
 
     [<Inline "$wsruntime.CreateDelegate($0)">]
     static member JSCreateDelegate(invokes: Delegate[]) = X<Delegate>
@@ -114,6 +121,7 @@ type internal DelegateProxy =
             res
 
 [<Proxy(typeof<MulticastDelegate>)>]
+[<Type "$wsruntime.Delegate">]
 type internal MulticastDelegateProxy =
     
     [<Inline "$wsruntime.DelegateEqual($0, $1)">]

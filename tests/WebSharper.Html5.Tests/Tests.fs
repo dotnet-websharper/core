@@ -47,7 +47,7 @@ type Elt (name) =
 
 module Utils =
     [<Inline "setInterval($x, $n)" >]
-    let SetInterval (x: obj) (n: int) = X
+    let SetInterval (x: obj) (n: int) = X<unit>
 
 module SamplesInternals =
 
@@ -197,7 +197,7 @@ module SamplesInternals =
     let Example7 (ctx: CanvasRenderingContext2D) =
         let img = Elt("img")
         img.Dom.AddEventListener("load", (fun () ->
-            ctx.DrawImage(img.Dom, 0., 0.)
+            ctx.DrawImage(JS.Inline("$0 as HTMLImageElement", img.Dom), 0., 0.)
             ctx.BeginPath()
             ctx.MoveTo(30.,  96.)
             ctx.LineTo(70.,  66.)
@@ -340,7 +340,7 @@ let Tests =
                         return! SamplesInternals.GetPosition()
                     with _ ->
                         Console.Log "Geolocation not supported"
-                        return JS.Inline "{ coords: { latitude: 0, longitude: 0 } }"
+                        return JS.Inline "{ coords: { latitude: 0, longitude: 0 } } as any"
                 }
             let coords = position.Coords
             isFalse (JS.IsNaN coords.Latitude)

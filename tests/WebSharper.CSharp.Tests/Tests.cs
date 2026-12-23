@@ -212,6 +212,19 @@ namespace WebSharper.CSharp.Tests
                 return 2;
         }
 
+        [Inline("$x as any as T[]")]
+        public static T[] InlinedCast<T>(object x) => X<T[]>();
+
+        [return: WebSharper.Type("T")]
+        public static object TypedFirst<T>([WebSharper.Type("T[]")] object xs) => ((object[])xs)[0];
+
+        [Test]
+        public void TypeScriptAnnotationsTest()
+        {
+            Equal(InlinedCast<int>(new[] { 1, 2 }).Length, 2);
+            Equal(TypedFirst<int>(new object[] { 3 }), 3);
+        }
+
         [Test]
         public void InlineTest()
         {

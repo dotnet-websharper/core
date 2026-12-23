@@ -266,13 +266,18 @@ let tryGetUnionValueProperty (typ: ITypeSymbol) =
         nt.GetMembers("Value").OfType<IPropertySymbol>() |> Seq.tryHead |> Option.map (fun p -> p, nullable)
     | _ -> None
 
-/// The number of type parameters in scope outside the ones of a method: those of the containing type,
+/// Type parameters in .NET order: a type nested in a generic type also has those of the types containing it
+let rec allTypeParameters (x: INamedTypeSymbol) : seq<ITypeParameterSymbol> =
+    if isNull x then Seq.empty else
+    Seq.append (allTypeParameters x.ContainingType) x.TypeParameters
+
+/// The number of type parameters in scope outside the ones of a method: those of the containing types,
 /// and for a local function or lambda, those of the methods and local functions containing it
 let rec outerTypeParameterCount (m: IMethodSymbol) =
     match m.ContainingSymbol with
     | :? IMethodSymbol as c when m.MethodKind = MethodKind.LocalFunction || m.MethodKind = MethodKind.AnonymousFunction ->
         outerTypeParameterCount c + c.TypeParameters.Length
-    | _ -> m.ContainingType.TypeParameters.Length
+    | _ -> Seq.length (allTypeParameters m.ContainingType)
 
 type SymbolReader(comp : WebSharper.Compiler.Compilation) as self =
     let getTypeFullName (t: ITypeSymbol) =
@@ -321,13 +326,14 @@ type SymbolReader(comp : WebSharper.Compiler.Compilation) as self =
 
     member this.RegisterCustomType def (td: INamedTypeSymbol) =
         if not (comp.HasCustomTypeInfo def) then
-            let inv = td.DelegateInvokeMethod
+            // the types of the definition, not of its first use: `T` of `EventHandler<T>` instead of a type argument
+            let inv = td.OriginalDefinition.DelegateInvokeMethod
             if not (isNull inv) then
                 let info =
                     M.DelegateInfo {
                         DelegateArgs =                                
                             inv.Parameters |> Seq.map (fun p -> 
-                                this.ReadType p.Type, 
+                                this.ReadParameterType p, 
                                 if p.IsOptional then Some (ReadLiteral p.ExplicitDefaultValue) else None
                             ) |> List.ofSeq
                         ReturnType = this.ReadType inv.ReturnType
@@ -445,7 +451,7 @@ type SymbolReader(comp : WebSharper.Compiler.Compilation) as self =
             | TypeParameterKind.Method ->
                 TypeParameter (t.Ordinal + outerTypeParameterCount t.DeclaringMethod)
             | TypeParameterKind.Type ->
-                TypeParameter t.Ordinal
+                TypeParameter (t.Ordinal + Seq.length (allTypeParameters t.DeclaringType.ContainingType))
             | _ -> errf x "Unexpected TypeParameterKind"
         | _ ->
             errf x "transformType: typekind %O not suppported" x.TypeKind
@@ -944,9 +950,9 @@ type RoslynTransformer(env: Environment) =
             match o with
             | Some o ->
                 let ov = Id.New ()
-                Let (ov, o, MakeRef (FieldGet(Some (Var ov), t, f)) (fun value -> FieldSet(Some (Var ov), t, f, value)) (Some (ConcreteType t)))     
+                Let (ov, o, MakeRef (FieldGet(Some (Var ov), t, f)) (fun value -> FieldSet(Some (Var ov), t, f, value)) None)     
             | _ ->
-                MakeRef e (fun value -> FieldSet(None, t, f, value)) (Some (ConcreteType t)) 
+                MakeRef e (fun value -> FieldSet(None, t, f, value)) None 
         | Application(ItemGet (r, Value (String "get"), _), [], _) ->
             r
         | Call (thisOpt, typ, getter, args) ->
@@ -1001,15 +1007,26 @@ type RoslynTransformer(env: Environment) =
         let meth = Generic (sr.ReadMethod eSymbol) ma
         typ, meth
 
+    /// An override with a covariant return type is called as the overridden method: say the narrower type
+    let withCovariantReturn (symbol: IMethodSymbol) (call: Expression) =
+        match symbol.OverriddenMethod with
+        | null -> call
+        | o when SymbolEqualityComparer.Default.Equals(o.ReturnType, symbol.ReturnType) -> call
+        | o -> Coerce(call, sr.ReadType o.ReturnType, sr.ReadType symbol.ReturnType)
+
     let call (symbol: IMethodSymbol) thisOpt args =
         let typ, meth = getTypeAndMethod symbol
-        if symbol <> getExtensionOrigSymbol symbol && not symbol.IsStatic then
-            Call(None, typ, meth, Option.toList thisOpt @ args)
-        else
-            Call(thisOpt, typ, meth, args)
+        let res =
+            if symbol <> getExtensionOrigSymbol symbol && not symbol.IsStatic then
+                Call(None, typ, meth, Option.toList thisOpt @ args)
+            else
+                Call(thisOpt, typ, meth, args)
+        withCovariantReturn symbol res
 
     let trLocalId (s: ILocalSymbol) = 
-        Id.New(s.Name, not s.IsConst, typ = sr.ReadType(s.Type))
+        let t = sr.ReadType(s.Type)
+        // a ref local holds a reference object
+        Id.New(s.Name, not s.IsConst, typ = (if s.IsRef then ByRefType t else t))
 
     let tryGetImplicitConversionMethod (fromType: ITypeSymbol) (toType: ITypeSymbol) =
         let conversion = env.SemanticModel.Compilation.ClassifyConversion(fromType, toType)
@@ -1437,7 +1454,7 @@ type RoslynTransformer(env: Environment) =
         elif symbol <> eSymbol || symbol.IsStatic then
             Call(None, typ, meth, args)
         else        
-            Call(Some (List.head args), typ, meth, List.tail args)
+            Call(Some (List.head args), typ, meth, List.tail args) |> withCovariantReturn symbol
         |> fun call ->
             // a method returning by reference returns a reference object: read its value (`ref M()` takes the
             // reference back, see createRef)
@@ -1504,13 +1521,16 @@ type RoslynTransformer(env: Environment) =
     /// async bodies become native async functions or state machines,
     /// backward gotos are eliminated like in methods (forward ones become labeled breaks)
     member this.FunctionBody (symbol: IMethodSymbol, body: Statement) =
+        let returnType = sr.ReadType symbol.ReturnType
         let parameters =
             symbol.Parameters |> Seq.choose (fun p ->
                 match env.Parameters.TryGetValue(p) with
                 | true, (id, _) -> Some id
                 | _ -> None
             ) |> List.ofSeq
-        match Continuation.iteratorBody (sr.ReadType symbol.ReturnType) parameters body with
+        match Continuation.iteratorBody returnType parameters body with
+        // a local function has no signature in TypeScript output: say the type of the sequence
+        | Some (Return b) -> Return (Coerce(b, NonGenericType Definitions.Obj, returnType))
         | Some b -> b
         | None ->
         if symbol.IsAsync then this.AsyncBody(symbol, body) else
@@ -1554,7 +1574,16 @@ type RoslynTransformer(env: Environment) =
                 ]
             )
         else
-            Appl(ItemGet(e, Value (String "slice"), NonPure), [], NonPure, Some 0)
+            let copy = Appl(ItemGet(e, Value (String "slice"), NonPure), [], NonPure, Some 0)
+            // `slice()` is typed as an array in TypeScript: assert the tuple type, when it names no type parameter
+            // that could be out of scope
+            let rec isClosed (t: ITypeSymbol) =
+                match t with
+                | :? ITypeParameterSymbol -> false
+                | :? INamedTypeSymbol as n -> n.TypeArguments |> Seq.forall isClosed
+                | :? IArrayTypeSymbol as a -> isClosed a.ElementType
+                | _ -> true
+            if isClosed t then Coerce(copy, NonGenericType Definitions.Obj, sr.ReadType t) else copy
 
     /// The expression reads a tuple variable that is changed in place
     member this.ReadsMutatedTuple (node: ExpressionSyntax) =
@@ -1892,7 +1921,11 @@ type RoslynTransformer(env: Environment) =
         let b = this.FunctionBody(symbol, b)
  
         // TODO : generics?
-        funcFromLambda(id, None, true, parameterList |> List.map (fun p -> p.ParameterId), b, [])
+        // the type parameters of a generic local function, numbered after the enclosing ones
+        let generics =
+            let outer = outerTypeParameterCount symbol
+            symbol.TypeParameters |> Seq.map (fun t -> TSType.Param (outer + t.Ordinal)) |> List.ofSeq
+        funcFromLambda(id, None, true, parameterList |> List.map (fun p -> p.ParameterId), b, generics)
         |> withStatementSourcePos x.Node
 
     member this.TransformLocalDeclarationStatement (x: LocalDeclarationStatementData) : Statement =
@@ -3039,7 +3072,7 @@ type RoslynTransformer(env: Environment) =
                 let op = if meth.Entity.Value.MethodName = "op_Increment" then BinaryOperator.``+`` else BinaryOperator.``-``
                 id, id, (fun value ->
                     Appl(Global [ "String"; "fromCharCode" ],
-                        [ Binary(Appl(ItemGet(value, Value (String "charCodeAt"), Pure), [], Pure, None), op, Value (Int 1)) ], Pure, Some 1))
+                        [ Binary(Appl(ItemGet(value, Value (String "charCodeAt"), Pure), [ Value (Int 0) ], Pure, None), op, Value (Int 1)) ], Pure, Some 1))
             elif symbol.IsImplicitlyDeclared && not (numericTypes.Contains opTyp.Entity.Value.FullName) && opT.TypeKind <> TypeKind.Enum then
                 // synthetic method, try to find conversions
                 let realOpType =
@@ -3285,7 +3318,16 @@ type RoslynTransformer(env: Environment) =
         let dispose =
             match Option.ofObj info.DisposeMethod with
             | Some disposeMethod ->
-                let d = call (Var en) disposeMethod
+                let enTyp = info.GetEnumeratorMethod.ReturnType
+                // a non-generic IEnumerator is disposed as an IDisposable: say so for TypeScript
+                let enExpr =
+                    let dTyp = disposeMethod.ContainingType
+                    if SymbolEqualityComparer.Default.Equals(enTyp, dTyp) || enTyp.AllInterfaces |> Seq.exists (fun i -> SymbolEqualityComparer.Default.Equals(i, dTyp)) then
+                        Var en
+                    else
+                        let objTyp = NonGenericType Definitions.Obj
+                        Coerce(Coerce(Var en, sr.ReadType enTyp, objTyp), objTyp, sr.ReadType dTyp)
+                let d = call enExpr disposeMethod
                 ExprStatement <| if isAsync then Await d else d
             | None ->
                 Empty
@@ -3608,12 +3650,19 @@ type RoslynTransformer(env: Environment) =
                         NonGeneric (TypeDefinition { Assembly = "netstandard"; FullName = "System.InvalidCastException" }),
                         Constructor { CtorParameters = [ NonGenericType Definitions.String ] },
                         [ Value (String ("Unable to cast object to type '" + toSymbol.ToDisplayString() + "'.")) ])
-                Let(v, expression,
-                    Conditional((Var v ^== Value Null) ^|| TypeCheck(Var v, toTyp), Var v, StatementExpr(Throw invalidCast, None)))
+                let checkedExpr =
+                    Let(v, expression,
+                        Conditional((Var v ^== Value Null) ^|| TypeCheck(Var v, toTyp), Var v, StatementExpr(Throw invalidCast, None)))
+                // typed as the target type in TypeScript output
+                Coerce(checkedExpr, fromTyp, toTyp)
             else
             match fromTyp, toTyp with
             | ConcreteType { Generics = []; Entity = ft }, ConcreteType { Generics = []; Entity = tt } ->
-                NumericConversion ft tt expression
+                let converted = NumericConversion ft tt expression
+                // no conversion in JavaScript: keep the target type for TypeScript output
+                if obj.ReferenceEquals(converted, expression) then
+                    Coerce(expression, fromTyp, toTyp)
+                else converted
             | _ ->
                 Coerce(expression, fromTyp, toTyp)
         elif symbol.MethodKind = MethodKind.Constructor then
@@ -4315,6 +4364,35 @@ type RoslynTransformer(env: Environment) =
             | :? INamedTypeSymbol as nt -> Some (sr.ReadNamedType nt)
             | _ -> None
 
+        // an IEnumerable<T> or ReadOnlySpan<T> target is an array: build it as T[], then coerce to the target type
+        let arrayAsInterface =
+            match iocType, iocTypOpt with
+            | (:? INamedTypeSymbol as nt), Some t when (t.Entity = Definitions.SeqType || t.Entity = Definitions.ReadOnlySpanType) && nt.TypeArguments.Length = 1 ->
+                Some (ArrayType (sr.ReadType nt.TypeArguments[0], 1), ConcreteType t)
+            | _ -> None
+        let coll =
+            match arrayAsInterface with
+            | Some (arrTyp, _) -> Id.New(mut = false, typ = arrTyp)
+            | None -> coll
+        // the items of spread elements
+        let c =
+            match arrayAsInterface, iocType with
+            | Some (ArrayType (t, _), _), _ -> Id.New(mut = false, typ = t)
+            | _, (:? IArrayTypeSymbol as at) -> Id.New(mut = false, typ = sr.ReadType at.ElementType)
+            | _, (:? INamedTypeSymbol as nt) ->
+                // the element type of a collection type: the T of its IEnumerable<T>
+                let elemTyp =
+                    Seq.append [ nt ] nt.AllInterfaces
+                    |> Seq.tryPick (fun i ->
+                        if i.IsGenericType && i.ConstructedFrom.SpecialType = SpecialType.System_Collections_Generic_IEnumerable_T then
+                            Some i.TypeArguments[0]
+                        else None
+                    )
+                match elemTyp with
+                | Some t -> Id.New(mut = false, typ = sr.ReadType t)
+                | None -> c
+            | _ -> c
+
         let emptyColl, addItem, make =
             if iocType.TypeKind = TypeKind.Array || iocTypOpt |> Option.exists (fun t -> t.Entity = Definitions.SeqType || t.Entity = Definitions.ReadOnlySpanType) then
                 NewArray [],
@@ -4352,7 +4430,9 @@ type RoslynTransformer(env: Environment) =
                                     [ Lambda([c], None, addItem (Var c)); e ])
                             else
                                 addItem e
-                        Var coll
+                        match arrayAsInterface with
+                        | Some (arrTyp, iTyp) -> Coerce(Var coll, arrTyp, iTyp)
+                        | None -> Var coll
                     ]
                 )
         List.foldBack (fun (v, e) body -> Let(v, e, body)) (List.ofSeq bindings) result
