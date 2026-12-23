@@ -475,6 +475,7 @@ let compileMainWith (argv: string[]) tryGetMetadata (logger: LoggerBase) (config
         0
     with _ ->
         let intermediaryOutput = (!wsArgs).AssemblyFile
+        if not (isNull intermediaryOutput) then FileSystem.OutputFiles.Abandon intermediaryOutput
         if File.Exists intermediaryOutput then 
             let failedOutput = intermediaryOutput + ".failed"
             if File.Exists failedOutput then File.Delete failedOutput

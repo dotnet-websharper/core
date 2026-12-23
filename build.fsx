@@ -419,6 +419,28 @@ Target.create "RunTypeScriptCheckRelease" <| fun _ ->
 "RunTypeScriptCheckRelease"
     ==> "CI-Release"
 
+// Clean and rebuild steps of the F# and C# targets files (msbuild/), on small projects built with the Release compiler.
+Target.create "RunTargetsTestsRelease" <| fun _ ->
+    if Environment.environVarAsBoolOrDefault "SKIP_CORE_TESTING" false then
+        Trace.log "Targets tests skipped"
+    else
+
+    let node =
+        if System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform System.Runtime.InteropServices.OSPlatform.Windows then
+            @"C:\Program Files\nodejs\node.exe"
+        else
+            "node"
+    let res = Shell.Exec(node, "check.mjs", "tests/WebSharper.Targets.Tests")
+    if res <> 0 then
+        failwith "Targets tests failed, see tests/WebSharper.Targets.Tests/check.mjs"
+
+"WS-BuildRelease"
+    ?=> "RunTargetsTestsRelease"
+    ?=> "WS-Package"
+
+"RunTargetsTestsRelease"
+    ==> "CI-Release"
+
 Target.create "RunSPATestsRelease" <| fun _ ->
     if Environment.environVarAsBoolOrDefault "SKIP_CORE_TESTING" false then
         Trace.log "QUnit Puppeteer testing for SPA skipped"

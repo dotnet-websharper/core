@@ -36,8 +36,12 @@ module OutputFiles =
     /// Records a written file.
     val Add : path: string -> unit
 
-    /// Writes the list of recorded files next to the compiled assembly, or deletes it if there are none.
+    /// Writes the list of recorded files next to the compiled assembly (.websharper.files), and the list of files
+    /// that earlier compilations wrote and this one did not (.websharper.oldfiles), which the clean target deletes too.
     val Finish : assemblyFile: string -> unit
+
+    /// After a failed compilation: adds the recorded files to .websharper.oldfiles.
+    val Abandon : assemblyFile: string -> unit
 
 /// Represents binary content.
 [<Sealed>]

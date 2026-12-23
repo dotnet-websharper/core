@@ -123,12 +123,14 @@ let copyFile (source: string) (dest: string) =
         stdout.WriteLine("Copied {0} to {1}", source, dest)
     let getLastWriteTime p =
         File.GetLastWriteTimeUtc(p)
-    FileSystem.OutputFiles.Add dest
-    if File.Exists(dest) then
-        if getLastWriteTime dest < getLastWriteTime source then
+    // a source file listed with its own folder as destination is not an output
+    if not (String.Equals(Path.GetFullPath source, Path.GetFullPath dest, StringComparison.OrdinalIgnoreCase)) then
+        if not (File.Exists dest) || getLastWriteTime dest < getLastWriteTime source then
             doCopy ()
-    else
-        doCopy ()
+            FileSystem.OutputFiles.Add dest
+        // a copy has the time of its source, a newer file is an output only if it has the same contents
+        elif getLastWriteTime dest = getLastWriteTime source || File.ReadAllBytes dest = File.ReadAllBytes source then
+            FileSystem.OutputFiles.Add dest
 
 let rec copyDirectory (src: string) (dest: string) =
     // ensure destination directory exists

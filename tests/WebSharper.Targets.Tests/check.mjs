@@ -1,0 +1,434 @@
+// $begin{copyright}
+//
+// This file is part of WebSharper
+//
+// Copyright (c) 2008-2026 IntelliFactory
+//
+// Licensed under the Apache License, Version 2.0 (the "License"); you
+// may not use this file except in compliance with the License.  You may
+// obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
+// implied.  See the License for the specific language governing
+// permissions and limitations under the License.
+//
+// $end{copyright}
+
+// Tests of the clean and rebuild steps of WebSharper.FSharp.targets and WebSharper.CSharp.targets (msbuild/):
+// builds small projects with the Release compiler of this repository, and checks the files on disk.
+//
+//   node check.mjs              all tests, several at a time
+//   node check.mjs web          tests with "web" in their name
+//   node check.mjs --booster    compile F# with the booster service instead of standalone
+//   node check.mjs --keep       keep the projects in ./work
+//
+// Needs the output of `build.cmd WS-BuildRelease`.
+
+import { execFile } from "node:child_process";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { fileURLToPath } from "node:url";
+import * as http from "node:http";
+import assert from "node:assert/strict";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, "../..");
+const release = path.join(root, "build/Release");
+const work = path.join(here, "work");
+const args = process.argv.slice(2);
+const filters = args.filter(a => !a.startsWith("--"));
+const booster = args.includes("--booster");
+const parallel = Math.max(2, Math.min(8, os.availableParallelism() >> 1));
+
+const langs = {
+  fs: { proj: "fsproj", targets: "FSharp", tool: "FSharp/net11.0/wsfsc.dll", task: "FSharp/netstandard2.0/WebSharper.MSBuild.FSharp.dll" },
+  cs: { proj: "csproj", targets: "CSharp", tool: "CSharp/net11.0/wscsc.dll", task: "CSharp/netstandard2.0/WebSharper.MSBuild.CSharp.dll" },
+};
+
+const references =
+  ["Core", "Core.JavaScript", "JavaScript", "StdLib", "Web", "Sitelets", "InterfaceGenerator"]
+    .map(n => `    <Reference Include="${release}/netstandard2.0/WebSharper.${n}.dll" />`).join("\n");
+
+function projectFile(lang, { sdk = "Microsoft.NET.Sdk", frameworks = "net11.0", props = "", items = "", sources }) {
+  const l = langs[lang];
+  const multi = frameworks.includes(";") ? "s" : "";
+  return `<Project Sdk="${sdk}">
+  <Import Project="${root}/msbuild/WebSharper.${l.targets}.props" />
+  <PropertyGroup>
+    <TargetFramework${multi}>${frameworks}</TargetFramework${multi}>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <WebSharperToolPath>${release}/${l.tool}</WebSharperToolPath>
+    <WebSharperTaskAssembly>${release}/${l.task}</WebSharperTaskAssembly>
+    <WebSharperStandalone>${booster ? "False" : "True"}</WebSharperStandalone>
+    <LangVersion>latest</LangVersion>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    ${props}
+  </PropertyGroup>
+  <ItemGroup>
+${sources.map(s => `    <Compile Include="${s}" />`).join("\n")}
+${references}
+    ${items}
+  </ItemGroup>
+  <Import Project="${root}/msbuild/WebSharper.${l.targets}.targets" />
+</Project>
+`;
+}
+
+const client = {
+  fs: `namespace App
+open WebSharper
+open WebSharper.JavaScript
+[<JavaScript>]
+module Client =
+    let Hello (name: string) = Console.Log("Hello " + name)
+`,
+  cs: `using WebSharper;
+using WebSharper.JavaScript;
+namespace App;
+[JavaScript, JavaScriptExport]
+public static class Client { public static void Hello(string name) => Console.Log("Hello " + name); }
+`,
+};
+
+const spa = {
+  fs: `module App.Main
+open WebSharper
+[<SPAEntryPoint; JavaScript>]
+let Main () = App.Client.Hello "SPA"
+`,
+  cs: `using WebSharper;
+namespace App;
+[JavaScript]
+public static class Program { [SPAEntryPoint] public static void Main() => Client.Hello("SPA"); }
+`,
+};
+
+const site = {
+  fs: `module App.Site
+open WebSharper
+open WebSharper.Sitelets
+type Site() =
+    interface IWebsite<string> with
+        member this.Sitelet = Sitelet.Content "/home" "home" (fun _ -> Content.Text "home")
+        member this.Actions = [ "home" ]
+[<assembly: Website(typeof<Site>)>]
+do ()
+[<EntryPoint>]
+let main _ = 0
+`,
+  cs: `using System.Collections.Generic;
+using WebSharper.Sitelets;
+[assembly: Website(typeof(App.Site))]
+namespace App;
+public class Site : IWebsite<object>
+{
+    public IEnumerable<object> Actions => new object[] { "/home" };
+    public Sitelet<object> Sitelet => new SiteletBuilder().With("/home", ctx => Content.Text("home")).Install();
+}
+public static class Program { public static int Main() => 0; }
+`,
+};
+
+/** All files under a folder, as relative paths with forward slashes. */
+function files(dir, prefix = "") {
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap(e =>
+    e.isDirectory() ? files(path.join(dir, e.name), prefix + e.name + "/") : [prefix + e.name]).sort();
+}
+
+function folders(dir, prefix = "") {
+  return fs.readdirSync(dir, { withFileTypes: true }).filter(e => e.isDirectory())
+    .flatMap(e => [prefix + e.name, ...folders(path.join(dir, e.name), prefix + e.name + "/")]).sort();
+}
+
+class Project {
+  constructor(name, lang, contents, project) {
+    this.lang = lang;
+    this.dir = path.join(work, name);
+    for (const [f, text] of Object.entries(contents)) this.write(f, text);
+    this.configure(project);
+    // keeps the settings of this repository out
+    for (const f of ["Directory.Build.props", "Directory.Build.targets", "Directory.Packages.props"]) this.write(f, "<Project />\n");
+    this.initial = files(this.dir);
+    this.initialFolders = folders(this.dir);
+  }
+  path(f) { return path.join(this.dir, f); }
+  exists(f) { return fs.existsSync(this.path(f)); }
+  read(f) { return fs.readFileSync(this.path(f), "utf8"); }
+  write(f, text) { fs.mkdirSync(path.dirname(this.path(f)), { recursive: true }); fs.writeFileSync(this.path(f), text); }
+  configure(project) { this.project = project; this.write(`App.${langs[this.lang].proj}`, projectFile(this.lang, project)); }
+  /** Runs dotnet in the project folder. */
+  dotnet(...args) {
+    return new Promise((resolve, reject) =>
+      execFile("dotnet", [...args, "-nologo", "-v:n"], { cwd: this.dir, maxBuffer: 1 << 28, env: { ...process.env, MSBUILDDISABLENODEREUSE: "1" } }, (err, stdout, stderr) =>
+        err ? reject(new Error(`dotnet ${args.join(" ")} failed\n${(stdout + stderr).split("\n").filter(l => /error/i.test(l)).slice(0, 10).join("\n") || stdout.slice(-3000)}`)) : resolve(stdout)));
+  }
+  build(config = "Debug", ...args) { return this.dotnet("build", "-c", config, ...args); }
+  clean(config = "Debug", ...args) { return this.dotnet("clean", "-c", config, ...args); }
+  /** Output files outside obj and bin/<Configuration>. */
+  outputs() {
+    return files(this.dir).filter(f => !this.initial.includes(f) && !/^(obj\/|bin\/(Debug|Release)\/)/.test(f));
+  }
+  /** Nothing is left that WebSharper wrote. */
+  assertClean() {
+    assert.deepEqual(this.outputs(), [], "files left by clean");
+    assert.deepEqual(files(this.dir).filter(f => /^(obj|bin)\//.test(f) && /websharper|\.failed$/i.test(f)), [], "files left in obj and bin");
+    assert.deepEqual(folders(this.dir).filter(f => !this.initialFolders.includes(f) && !/^(obj|bin)(\/|$)/.test(f)), [], "folders left by clean");
+    assert.deepEqual(this.initial.filter(f => !this.exists(f)), [], "deleted source files");
+  }
+}
+
+function clientSources(lang, ...more) {
+  return [`Client.${lang}`, ...more];
+}
+
+const tests = {
+  // the outputs of both configurations are in wwwroot, next to the static files of the project
+  async web(name, lang) {
+    const p = new Project(name, lang, {
+      [`Client.${lang}`]: client[lang], [`Site.${lang}`]: site[lang],
+      "wsconfig.json": `{ "project": "web", "outputDir": "wwwroot", "sourceMap": true }`,
+      "wwwroot/user.js": "// by the user", "wwwroot/Scripts/user.js": "// by the user",
+      "assets/copied.css": "a {}", "extra.files": "assets/*.css\n",
+      // newer than the file of the same name that extra.files would copy there
+      "assets/edited.css": "a {}", "wwwroot/assets/edited.css": "b {}",
+    }, { sdk: "Microsoft.NET.Sdk.Web", sources: clientSources(lang, `Site.${lang}`) });
+    fs.utimesSync(p.path("assets/edited.css"), new Date(2020, 1, 1), new Date(2020, 1, 1));
+    await p.build();
+    // the log is not published
+    const outputs = p.outputs().filter(f => f !== "websharper.log");
+    assert(outputs.includes("wwwroot/assets/copied.css"), "extra.files copy");
+    assert(outputs.some(f => f.startsWith("wwwroot/Scripts/WebSharper/App/")), "scripts of the project");
+    await p.clean();
+    p.assertClean();
+
+    // rebuild has the deleted files among its items
+    await p.build();
+    await p.build("Debug", "-t:Rebuild");
+    assert.deepEqual(p.outputs().filter(f => f !== "websharper.log"), outputs, "outputs after a rebuild");
+    await p.build("Release", "-t:Rebuild");
+    await p.clean("Debug");
+    await p.clean("Release");
+    p.assertClean();
+
+    await p.dotnet("publish", "-c", "Release", "-o", "obj/published");
+    const published = files(p.path("obj/published/wwwroot"));
+    for (const f of [...outputs, "wwwroot/user.js"].map(f => f.replace("wwwroot/", "")))
+      assert(published.includes(f), `${f} is published after a clean`);
+    // deleted and written again in one MSBuild call
+    fs.rmSync(p.path("obj/published"), { recursive: true });
+    await p.build("Release", "-t:Rebuild;Publish", "-p:PublishDir=obj/published/");
+    for (const f of outputs.map(f => f.replace("wwwroot/", "")))
+      assert(files(p.path("obj/published/wwwroot")).includes(f), `${f} is published after a rebuild`);
+  },
+
+  // files that another tool writes from the output of WebSharper
+  async "clean-folder"(name, lang) {
+    const p = new Project(name, lang, {
+      [`Client.${lang}`]: client[lang], [`Main.${lang}`]: spa[lang],
+      "wsconfig.json": `{ "project": "bundleonly", "outputDir": "build" }`, "wwwroot/user.js": "// by the user",
+    }, {
+      sdk: "Microsoft.NET.Sdk.Web", sources: clientSources(lang, `Main.${lang}`),
+      items: `<WebSharperCleanFolder Include="wwwroot/Scripts;." />`,
+    });
+    await p.build();
+    const bundle = () => { p.write("wwwroot/Scripts/App.js", "// bundle"); p.write("wwwroot/Scripts/workers/worker.js", "// bundle"); };
+    bundle();
+    await p.build("Debug", "-t:Rebuild");
+    assert(!p.exists("wwwroot/Scripts") && p.exists("build/App.js"), "bundles after a rebuild");
+    bundle();
+    assert.match(await p.clean(), /contains the project/);
+    p.assertClean();
+  },
+
+  async spa(name, lang) {
+    const p = new Project(name, lang, {
+      [`Client.${lang}`]: client[lang], [`Main.${lang}`]: spa[lang],
+      "wsconfig.json": `{ "project": "bundleonly", "outputDir": "build", "jsOutput": "dist/app.js", "minJsOutput": "dist/app.min.js", "sourceMap": true }`,
+    }, { sources: clientSources(lang, `Main.${lang}`) });
+    await p.build();
+    const outputs = p.outputs();
+    for (const f of ["build/App.js", "build/App.js.map", "dist/app.js", "dist/app.min.js"]) assert(outputs.includes(f), f);
+    assert(outputs.some(f => f.startsWith("build/Source/")), "sources for the source map");
+    await p.clean();
+    p.assertClean();
+    await p.build();
+    await p.build("Debug", "-t:Rebuild");
+    assert.deepEqual(p.outputs(), outputs, "outputs after a rebuild");
+  },
+
+  async html(name, lang) {
+    const p = new Project(name, lang, {
+      [`Client.${lang}`]: client[lang], [`Site.${lang}`]: site[lang],
+      "wsconfig.json": `{ "project": "html", "outputDir": "bin/html" }`,
+    }, { sources: clientSources(lang, `Site.${lang}`) });
+    await p.build();
+    assert(p.outputs().some(f => /^bin\/html\/.*home/.test(f)), "page");
+    await p.clean();
+    p.assertClean();
+    assert(!p.exists("bin/html"), "bin/html is deleted");
+  },
+
+  async "library-multi-target"(name, lang) {
+    const p = new Project(name, lang, {
+      [`Client.${lang}`]: client[lang],
+      "wsconfig.json": `{ "project": "library", "jsOutput": "out/js" }`,
+    }, { frameworks: "netstandard2.0;net11.0", sources: clientSources(lang) });
+    await p.build();
+    assert(p.outputs().some(f => f.startsWith("out/js/")), "jsOutput");
+    assert(p.exists("obj/Debug/netstandard2.0/App.websharper") && p.exists("bin/Debug/net11.0/App.websharper"), "sidecar files");
+    await p.clean("Debug", "-f", "net11.0");
+    assert(p.exists("obj/Debug/netstandard2.0/App.websharper") && !p.exists("obj/Debug/net11.0/App.websharper"), "clean of one framework");
+    await p.clean();
+    p.assertClean();
+    await p.build();
+    assert(p.exists("bin/Debug/net11.0/App.websharper"), "sidecar after clean and build");
+  },
+
+  // resources downloaded from the web: a local server here
+  async download(name, lang) {
+    const server = http.createServer((_, res) => res.end("// downloaded")).listen(0, "127.0.0.1");
+    await new Promise(resolve => server.once("listening", resolve));
+    const url = `http://127.0.0.1:${server.address().port}/lib.js`;
+    const resource = {
+      fs: `namespace App\ntype Lib() =\n    inherit WebSharper.Core.Resources.BaseResource("${url}")\n`,
+      cs: `namespace App;\npublic class Lib : WebSharper.Core.Resources.BaseResource { public Lib() : base("${url}") { } }\n`,
+    };
+    try {
+      const p = new Project(name, lang, {
+        [`Client.${lang}`]: client[lang], [`Lib.${lang}`]: resource[lang], [`Site.${lang}`]: site[lang],
+        "wsconfig.json": `{ "project": "web", "outputDir": "wwwroot", "downloadResources": true }`,
+      }, { sdk: "Microsoft.NET.Sdk.Web", sources: clientSources(lang, `Lib.${lang}`, `Site.${lang}`) });
+      await p.build();
+      assert(p.outputs().some(f => f.endsWith("/lib.js")), `downloaded file: ${p.outputs()}`);
+      await p.clean();
+      p.assertClean();
+    } finally {
+      server.close();
+    }
+  },
+
+  // with "changeTracking", the output folder has changes made by the user
+  async "change-tracking"(name, lang) {
+    const p = new Project(name, lang, {
+      [`Client.${lang}`]: client[lang],
+      "wsconfig.json": `{ "project": "library", "javascriptExport": true, "dce": true, "outputDir": "build", "changeTracking": true }`,
+    }, { sources: clientSources(lang) });
+    await p.build();
+    const file = p.outputs().find(f => /^build\/.*Client\.js$/.test(f));
+    assert(file, `output: ${p.outputs()}`);
+    p.write(file, "// by the user\n" + p.read(file));
+    await p.clean();
+    assert(p.read(file).startsWith("// by the user"), "change of the user after a clean");
+    await p.build();
+    assert(p.read(file).startsWith("// by the user"), "change of the user after a build");
+  },
+
+  // files the clean must not delete, and files of earlier compilations
+  async "user-files"(name, lang) {
+    const other = `Other.${lang}`;
+    const text = client[lang].replace(/Client/g, "Other");
+    const project = { sources: clientSources(lang, other) };
+    const p = new Project(name, lang, {
+      [`Client.${lang}`]: client[lang], [other]: text,
+      "wsconfig.json": `{ "project": "library", "jsOutput": "out", "outputDir": "." , "dce": false }`,
+      // the source of the copy is its destination too
+      "keep.css": "a {}", "extra.files": "keep.css\n",
+    }, project);
+    await p.build();
+    const first = p.outputs();
+    const written = first.filter(f => /Other/.test(f) && f.startsWith("out/"));
+    assert(written.length > 0, `output for ${other}: ${first}`);
+    // the outputs of a removed source file are not written anymore
+    p.configure({ sources: clientSources(lang) });
+    await p.build();
+    assert(p.exists(written[0]), "output of the earlier compilation");
+    assert(p.read("obj/Debug/net11.0/App.websharper.oldfiles").includes(path.basename(written[0])));
+    const copy = path.join(work, name + "-copy");
+    fs.cpSync(p.dir, copy, { recursive: true });
+    await p.clean();
+    p.assertClean();
+
+    // the user has their own file at a path that WebSharper wrote earlier
+    p.configure(project);
+    await p.build();
+    p.configure({ sources: clientSources(lang) });
+    p.write(written[0], "// by the user");
+    fs.rmSync(p.path("out/App/App.Client.js"), { force: true }); // missing, so the project is compiled again
+    await p.build();
+    await p.clean();
+    assert.equal(p.read(written[0]), "// by the user");
+    fs.rmSync(p.path("out"), { recursive: true });
+
+    // a copied project has the list of files of the original
+    p.configure(project);
+    await p.build();
+    const outputs = files(p.dir);
+    await new Promise((resolve, reject) => execFile("dotnet", ["clean", "-nologo"], { cwd: copy, env: { ...process.env, MSBUILDDISABLENODEREUSE: "1" } }, (e, out) => e ? reject(new Error(out)) : resolve()));
+    assert.deepEqual(files(p.dir), outputs, "files of the original after a clean of its copy");
+
+    // the list is missing; and WebSharper is turned off
+    fs.rmSync(p.path("obj/Debug/net11.0/App.websharper.files"));
+    await p.clean();
+    await p.clean();
+    await p.build();
+    const all = p.outputs();
+    await p.dotnet("build", "-t:Compile", "-p:DesignTimeBuild=true", "-p:SkipCompilerExecution=true", "-p:ProvideCommandLineArgs=true");
+    assert.deepEqual(p.outputs(), all, "outputs after a design-time build");
+    await p.clean("Debug", "-p:WebSharperRunCompiler=False");
+    p.assertClean();
+  },
+
+  // the files written by a compilation that failed: the second page throws
+  async failed(name, lang) {
+    const second = {
+      fs: site.fs.replace(`Sitelet.Content "/home" "home" (fun _ -> Content.Text "home")`,
+        `Sitelet.Sum [ Sitelet.Content "/home" "home" (fun _ -> Content.Text "home"); Sitelet.Content "/second" "second" (fun _ -> failwith "no page") ]`)
+        .replace(`[ "home" ]`, `[ "home"; "second" ]`),
+      cs: site.cs.replace(`{ "/home" }`, `{ "/home", "/second" }`)
+        .replace(`.Install()`, `.With("/second", ctx => Fail()).Install()`)
+        .replace(`    public Sitelet`, `    static System.Threading.Tasks.Task<Content> Fail() => throw new System.Exception("no page");\n    public Sitelet`),
+    };
+    const p = new Project(name, lang, {
+      [`Client.${lang}`]: client[lang], [`Site.${lang}`]: second[lang],
+      "wsconfig.json": `{ "project": "html", "outputDir": "bin/html" }`,
+    }, { sources: clientSources(lang, `Site.${lang}`) });
+    await assert.rejects(p.build(), /no page/);
+    assert(p.outputs().some(f => /home/.test(f)), `the first page is written: ${p.outputs()}`);
+    await p.clean();
+    p.assertClean();
+  },
+};
+
+fs.rmSync(work, { recursive: true, force: true });
+const runs = Object.entries(tests).flatMap(([name, test]) => Object.keys(langs).map(lang => ({ name: `${name}-${lang}`, lang, test })))
+  .filter(r => filters.length === 0 || filters.some(f => r.name.includes(f)));
+let failed = 0;
+async function worker() {
+  for (let r; (r = runs.shift());) {
+    const start = Date.now();
+    try {
+      await r.test(r.name, r.lang);
+      console.log(`ok      ${r.name} (${Math.round((Date.now() - start) / 1000)} s)`);
+    } catch (e) {
+      failed++;
+      console.log(`FAILED  ${r.name}: ${e.message}`);
+    }
+  }
+}
+await Promise.all(Array.from({ length: parallel }, worker));
+if (failed === 0 && !args.includes("--keep")) {
+  try {
+    fs.rmSync(work, { recursive: true, force: true });
+  } catch (e) {
+    // the current folder of a running booster is the last project that it compiled
+    console.log(`${work} is not deleted: ${e.message}`);
+  }
+}
+console.log(failed === 0 ? "all targets tests passed" : `${failed} targets test(s) failed, see the projects in ${work}`);
+process.exit(failed === 0 ? 0 : 1);
