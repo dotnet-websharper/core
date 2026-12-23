@@ -2180,7 +2180,7 @@ module internal Geolocation =
         |> WithTSType "GeolocationPosition"
         |+> Instance [
             "coords" =? Coordinates
-            "timestamp" =? EcmaDate
+            "timestamp" =? T<float>
         ]
 
     let PositionError = 
