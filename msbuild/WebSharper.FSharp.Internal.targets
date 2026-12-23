@@ -66,15 +66,17 @@ $end{copyright}
     </ItemGroup>
   </Target>
   <!-- Files written by WebSharper can be outside of the output folders that MSBuild cleans, for example in wwwroot.
-       Runs before CoreClean, which deletes the list of files. -->
+       Runs before CoreClean, which deletes the list of files. Projects can add folders to delete as WebSharperCleanFolder
+       items, for files that other tools generate from the output of WebSharper, such as bundles written by esbuild. -->
   <UsingTask AssemblyFile="$(WebSharperTaskAssembly)" TaskName="WebSharper.MSBuild.WebSharperCleanTask" />
   <Target Name="WebSharperClean" BeforeTargets="CoreClean" Condition=" '$(DesignTimeBuild)' != 'true' AND Exists('$(WebSharperTaskAssembly)') ">
     <WebSharperCleanTask
       ProjectDirectory="$(MSBuildProjectDirectory)"
       ProjectFile="$(MSBuildProjectFullPath)"
       IntermediateAssembly="@(IntermediateAssembly->'%(FullPath)')"
+      Folders="@(WebSharperCleanFolder)"
       SourceFiles="@(Compile);@(EmbeddedResource)"
-      ProjectItems="@(Content);@(_ContentIncludedByDefault);@(None)">
+      ProjectItems="@(Content);@(_ContentIncludedByDefault);@(None);@(TypeScriptCompile)">
       <Output TaskParameter="DeletedItems" ItemName="_WebSharperCleanedItem" />
     </WebSharperCleanTask>
     <!-- in Rebuild, the build after the clean has the items of before: the .NET SDK fails on static files that do not exist -->
@@ -82,6 +84,7 @@ $end{copyright}
       <Content Remove="@(_WebSharperCleanedItem)" />
       <_ContentIncludedByDefault Remove="@(_WebSharperCleanedItem)" />
       <None Remove="@(_WebSharperCleanedItem)" />
+      <TypeScriptCompile Remove="@(_WebSharperCleanedItem)" />
     </ItemGroup>
   </Target>
   <UsingTask AssemblyFile="$(WebSharperTaskAssembly)" TaskName="WebSharper.MSBuild.FSharp.ReorderCompileItemsTask" Condition=" '$(DesignTimeBuild)' == 'true' " />

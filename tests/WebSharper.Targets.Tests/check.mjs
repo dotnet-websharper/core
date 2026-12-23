@@ -227,6 +227,25 @@ const tests = {
       assert(files(p.path("obj/published/wwwroot")).includes(f), `${f} is published after a rebuild`);
   },
 
+  // files that another tool writes from the output of WebSharper
+  async "clean-folder"(name, lang) {
+    const p = new Project(name, lang, {
+      [`Client.${lang}`]: client[lang], [`Main.${lang}`]: spa[lang],
+      "wsconfig.json": `{ "project": "bundleonly", "outputDir": "build" }`, "wwwroot/user.js": "// by the user",
+    }, {
+      sdk: "Microsoft.NET.Sdk.Web", sources: clientSources(lang, `Main.${lang}`),
+      items: `<WebSharperCleanFolder Include="wwwroot/Scripts;." />`,
+    });
+    await p.build();
+    const bundle = () => { p.write("wwwroot/Scripts/App.js", "// bundle"); p.write("wwwroot/Scripts/workers/worker.js", "// bundle"); };
+    bundle();
+    await p.build("Debug", "-t:Rebuild");
+    assert(!p.exists("wwwroot/Scripts") && p.exists("build/App.js"), "bundles after a rebuild");
+    bundle();
+    assert.match(await p.clean(), /contains the project/);
+    p.assertClean();
+  },
+
   async spa(name, lang) {
     const p = new Project(name, lang, {
       [`Client.${lang}`]: client[lang], [`Main.${lang}`]: spa[lang],
@@ -350,7 +369,7 @@ const tests = {
     p.configure(project);
     await p.build();
     const outputs = files(p.dir);
-    await new Promise((resolve, reject) => execFile("dotnet", ["clean", "-nologo"], { cwd: copy }, (e, out) => e ? reject(new Error(out)) : resolve()));
+    await new Promise((resolve, reject) => execFile("dotnet", ["clean", "-nologo"], { cwd: copy, env: { ...process.env, MSBUILDDISABLENODEREUSE: "1" } }, (e, out) => e ? reject(new Error(out)) : resolve()));
     assert.deepEqual(files(p.dir), outputs, "files of the original after a clean of its copy");
 
     // the list is missing; and WebSharper is turned off

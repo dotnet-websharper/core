@@ -45,6 +45,9 @@ namespace WebSharper.MSBuild
         /// Never deleted.
         public ITaskItem[] SourceFiles { get; set; } = new ITaskItem[0];
 
+        /// Folders whose whole contents are generated, for example bundles written by esbuild.
+        public ITaskItem[] Folders { get; set; } = new ITaskItem[0];
+
         /// Items that can contain deleted files.
         public ITaskItem[] ProjectItems { get; set; } = new ITaskItem[0];
 
@@ -109,11 +112,26 @@ namespace WebSharper.MSBuild
             }
         }
 
+        /// Files in a folder, without following links to other folders.
+        private static IEnumerable<string> FilesIn(string dir) =>
+            Directory.GetFiles(dir).Concat(
+                Directory.GetDirectories(dir)
+                    .Where(d => !File.GetAttributes(d).HasFlag(FileAttributes.ReparsePoint))
+                    .SelectMany(FilesIn));
+
+        /// The project folder and the folders that contain it.
+        private HashSet<string> ProjectFolders()
+        {
+            var res = new HashSet<string>(PathComparer);
+            for (var d = Path.GetFullPath(ProjectDirectory).TrimEnd(Path.DirectorySeparatorChar); d != null; d = Path.GetDirectoryName(d))
+                res.Add(d);
+            return res;
+        }
+
         private void DeleteEmptyDirectories(string objDir)
         {
-            var keep = new HashSet<string>(PathComparer) { objDir };
-            for (var d = Path.GetFullPath(ProjectDirectory).TrimEnd(Path.DirectorySeparatorChar); d != null; d = Path.GetDirectoryName(d))
-                keep.Add(d);
+            var keep = ProjectFolders();
+            keep.Add(objDir);
             foreach (var dir in deleted.Select(Path.GetDirectoryName).Distinct(PathComparer).ToArray())
             {
                 for (var d = dir; d != null && !keep.Contains(d) && Path.GetPathRoot(d) != d; d = Path.GetDirectoryName(d))
@@ -152,6 +170,16 @@ namespace WebSharper.MSBuild
                     Log.LogMessage("Not deleted: {0}", file);
                 else
                     Delete(file);
+            }
+
+            var projectFolders = ProjectFolders();
+            foreach (var folder in Folders.Select(i => Path.GetFullPath(i.GetMetadata("FullPath")).TrimEnd(Path.DirectorySeparatorChar)))
+            {
+                if (projectFolders.Contains(folder))
+                    Log.LogWarning("WebSharperCleanFolder {0} contains the project, it is not deleted", folder);
+                else if (Directory.Exists(folder))
+                    foreach (var file in FilesIn(folder).Where(f => !sources.Contains(f)).ToArray())
+                        Delete(file);
             }
 
             // files next to the intermediate assembly: the lists, inputs of the next compilation, and the output of a failed one
