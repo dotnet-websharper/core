@@ -144,6 +144,18 @@ and add a conditional to the project target:
   <Target Name="ESBuildBundle" AfterTargets="WebSharperCompile" Condition=" '$(Configuration)' == 'Release' ">
 ```
 
+Debug builds now write the generated code to `wwwroot`, which should not stay there in Release. Remove it in `esbuild.config.mjs` before bundling, by importing `rmSync` from `fs` too and adding:
+```javascript
+rmSync('./wwwroot/Scripts/WebSharper/', { recursive: true, force: true });
+```
+Also add this to the project file, as the .NET SDK lists the static files before the build changes them. Publishing includes the new files.
+```xml
+  <ItemGroup Condition=" '$(Configuration)' == 'Release' ">
+    <Content Remove="wwwroot/Scripts/WebSharper/**" />
+    <_ContentIncludedByDefault Remove="wwwroot/Scripts/WebSharper/**" />
+  </ItemGroup>
+```
+
 2. With above changes in Debug configuration, WebSharper will create one class per file readable `.js` files as output and there is no prebundling. 
 If you are not using any npm packages, your site could be fully functional with your browser interpreting module-based JavaScript.
 However, some tool like `vite` is needed to handle any npm packages if present.
