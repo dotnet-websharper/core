@@ -240,6 +240,9 @@ type Context =
 and IResource =
     abstract member Render : Context -> ((RenderLocation -> HtmlTextWriter) -> unit)
 
+/// While the compiler unpacks downloadable resources, set to the function that records the files written.
+let DownloadedFile = System.Threading.AsyncLocal<Action<string>>()
+
 type IDownloadableResource =
     abstract Unpack : path:string * writeLog:(string -> unit) -> unit    
     abstract member GetImports : unit -> string[]
@@ -476,6 +479,9 @@ type BaseResource(kind: Kind) as this =
                             if File.Exists localPath then
                                 File.Delete localPath
                             File.Move(tempLocalPath, localPath)
+                            match DownloadedFile.Value with
+                            | null -> ()
+                            | onDownloaded -> onDownloaded.Invoke localPath
                         writeLog ("Downloading " + url.ToString())
             match kind with
             | Basic spec ->

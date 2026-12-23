@@ -40,6 +40,7 @@ websharper.log
 /tests/Web/build
 /tests/WebSharper.CSharp.Conformance/Js/build
 /tests/WebSharper.FSharp.Conformance/Js/build
+/tests/WebSharper.Targets.Tests/work
 /tests/Web.FSharp/.websharper
 /build-output.txt
 .codex/config.toml

@@ -123,6 +123,9 @@ val mutable IsExternalWebResource : (System.Type -> string -> bool)
 val EmptyResource : IResource
 
 /// An interface for resources to execute custom unpack.
+/// While the compiler unpacks downloadable resources, set to the function that records the files written.
+val DownloadedFile : System.Threading.AsyncLocal<System.Action<string>>
+
 type IDownloadableResource =
 
     /// Gets the WebSharper output root directory.

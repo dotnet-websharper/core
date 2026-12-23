@@ -569,6 +569,7 @@ let Compile (config : WsConfig) (warnSettings: WarnSettings) (logger: LoggerBase
             try 
                 RunInterfaceGenerator aR config.KeyFile config logger
                 ReplaceReferenceAssembly logger config.ProjectDir config.CompilerArgs config.AssemblyFile
+                FileSystem.OutputFiles.Finish config.AssemblyFile
                 fullTime logger
                 0
             with e ->
@@ -1006,6 +1007,8 @@ let Compile (config : WsConfig) (warnSettings: WarnSettings) (logger: LoggerBase
 
     if exitCode = 0 then
         FileSystem.OutputFiles.Finish config.AssemblyFile
+    else
+        FileSystem.OutputFiles.Abandon config.AssemblyFile
     AgentSnapshot.Publish (fun () ->
         {
             Config = config

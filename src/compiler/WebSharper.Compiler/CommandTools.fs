@@ -442,10 +442,7 @@ module ExecuteCommands =
         sprintf "Unpacking into %s" webRoot
         |> logger.Out
         logger.EnterContext()
-        for d in ["Scripts/WebSharper"; "Content/WebSharper"] do
-            let dir = DirectoryInfo(Path.Combine(webRoot, d))
-            if not dir.Exists then
-                dir.Create()
+        Directory.CreateDirectory webRoot |> ignore
         let assemblies, currentAssembly =
             let dir =
                 match settings.OutputDir with

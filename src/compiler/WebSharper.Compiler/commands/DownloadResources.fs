@@ -62,7 +62,9 @@ module DownloadResources =
                     if isDownloadableResource then
                         try
                             let res = Activator.CreateInstance(t) :?> Re.IDownloadableResource
-                            res.Unpack(root, writeLog)
+                            Re.DownloadedFile.Value <- System.Action<string>(FileSystem.OutputFiles.Add)
+                            try res.Unpack(root, writeLog)
+                            finally Re.DownloadedFile.Value <- null
                         with e ->
                             errors.Add <| sprintf "Failed to unpack local resource: %s - %s" t.FullName (printError e)   
         with e ->
