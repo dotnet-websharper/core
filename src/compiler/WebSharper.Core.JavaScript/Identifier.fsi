@@ -33,8 +33,9 @@ val IsValid : string -> bool
 /// Replaces bad characters by underscore to make an identifier valid.
 val MakeValid : string -> string
 
-/// Constructs a compact numeric identifier formatter: it writes a non-negative
-/// number in base 64 (`a`-`z`, `A`-`Z`, `0`-`9`, `_`, `$`), so 0 is `a`, 63 is
-/// `$` and 64 is `ba`, then makes the result a valid, non-reserved identifier.
+/// Constructs a compact identifier formatter: it gives a different name for every
+/// non-negative number, the shortest names first, so 0 is `a`, 53 is `$` and 54 is
+/// `aa`. A name never starts with a digit, but it can be a reserved word such as
+/// `in`, to be left out by the caller, see `IsReserved`.
 /// The formatter is stateless, so one instance can be shared across threads.
 val MakeFormatter : unit -> (int -> string)

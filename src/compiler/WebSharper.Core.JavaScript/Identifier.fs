@@ -124,27 +124,28 @@ let MakeValid x =
     elif IsReserved x then x + "_1"
     else x
 
-// Names are the argument written in base 64, digits taken from `digits`: 0-63
-// give `a`-`$`, 64 gives `ba`, and so on. 64^5 = 2^30 < Int32.MaxValue < 64^6,
-// so a name never has more than 6 digits.
+// Names are numbered from the shortest: 0-53 give `a`-`$`, 54 gives `aa`, 3509
+// gives `$9`, 3510 gives `aaa`, and so on. A name cannot start with `0`-`9`, so
+// its first character is one of 54, the others are any of 64. There are more
+// than Int32.MaxValue names of up to 6 characters.
 //
 // The formatter keeps no state between calls: the JavaScript and TypeScript
 // writers share one instance across compilations, which run concurrently in
 // the booster service (and in any host compiling on several threads). Each call
-// builds its name in its own 6-char buffer; one-digit names are precomputed.
+// builds its name in its own 6-char buffer; one-character names are precomputed.
 let MakeFormatter () =
-    let digits = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_$"
-    let single = Array.init 64 (fun i -> MakeValid (string digits.[i]))
+    let chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_$0123456789"
+    let single = Array.init 54 (fun i -> string chars.[i])
     fun (x: int) ->
-        if x < 64 then single.[x]
+        if x < 54 then single.[x]
         else
             let buf = Array.zeroCreate<char> 6
             let mutable i = 6
             let mutable k = x
-            while k >= 64 do
+            while k >= 54 do
                 i <- i - 1
-                buf.[i] <- digits.[k % 64]
-                k <- k / 64
+                buf.[i] <- chars.[(k - 54) % 64]
+                k <- (k - 54) / 64
             i <- i - 1
-            buf.[i] <- digits.[k]
-            MakeValid (System.String(buf, i, 6 - i))
+            buf.[i] <- chars.[k]
+            System.String(buf, i, 6 - i)

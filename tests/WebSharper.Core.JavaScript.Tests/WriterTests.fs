@@ -89,4 +89,31 @@ let Run () =
         ws (S.ForDeclIn (S.LetDecl, S.Id.New("k", opt = true), v "o", S.Ignore (v "k"))) =? "for(let k in o)k;"
     }
 
+    Test "Short names are valid, different and in order of length" {
+        let name = WebSharper.Core.JavaScript.Identifier.MakeFormatter()
+        let valid = System.Text.RegularExpressions.Regex "^[A-Za-z_$][A-Za-z0-9_$]*$"
+        let names = Array.init 300000 name
+        names |> Array.filter (valid.IsMatch >> not) =? [||]
+        (Array.distinct names).Length =? names.Length
+        names |> Array.pairwise |> Array.exists (fun (a, b) -> a.Length > b.Length) =? false
+        [ 0; 53; 54; 3509; 3510 ] |> List.map name =? [ "a"; "$"; "aa"; "$9"; "aaa" ]
+        valid.IsMatch(name System.Int32.MaxValue) =? true
+    }
+
+    Test "Minified variables have no reserved or escaped names" {
+        let statements =
+            [
+                for i in 1 .. 3400 ->
+                    WebSharper.Core.AST.VarDeclaration(WebSharper.Core.AST.Id.New "x", WebSharper.Core.AST.Value (WebSharper.Core.AST.Int i))
+            ]
+        let program, _ = WebSharper.Compiler.JavaScriptWriter.transformProgram WebSharper.Core.JavaScript.JavaScript P.Compact statements
+        let names =
+            [
+                for m in System.Text.RegularExpressions.Regex.Matches(W.ProgramToString P.Compact program, @"([\w$]+)=\d+") -> m.Groups[1].Value
+            ]
+        names.Length =? 3400
+        names |> List.filter (fun n -> n.Length > 2 || WebSharper.Core.JavaScript.Identifier.IsReserved n) =? []
+        (List.distinct names).Length =? 3400
+    }
+
     Report ()

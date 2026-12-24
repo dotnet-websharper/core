@@ -149,7 +149,7 @@ let formatter = WebSharper.Core.JavaScript.Identifier.MakeFormatter()
 let getCompactName (env: Environment) =
     let mutable name = formatter env.CompactVars   
     env.CompactVars <- env.CompactVars + 1   
-    while env.ScopeNames |> Set.contains name || env.VisibleGlobals |> Set.contains name do
+    while I.IsReserved name || env.ScopeNames |> Set.contains name || env.VisibleGlobals |> Set.contains name do
         name <- formatter env.CompactVars   
         env.CompactVars <- env.CompactVars + 1   
     name
