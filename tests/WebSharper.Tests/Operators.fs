@@ -174,6 +174,9 @@ let DecimalNumber (n: float) = As<decimal> (decimalStandIn n)
 [<Inline "((s, e, d) => { const n = s * parseFloat(d[0] + (d[1] ? '.' + d[1] : '')); return Object.assign(Object.create({ comparedTo(o) { return n < o.toNumber() ? -1 : n > o.toNumber() ? 1 : 0 }, toNumber() { return n }, toString() { return String(n) } }), { s, e, d }) })($s, $e, $d)">]
 let DecimalJs (s: int) (e: int) (d: int[]) = X<System.IComparable>
 
+[<Inline>]
+let inline RangeOf (first: ^T) (step: ^T) (last: ^T) = [ first .. step .. last ]
+
 (* TODO: the coverage of the Operators module is far from complete. *)
 [<JavaScript>]
 let Tests =
@@ -392,6 +395,44 @@ let Tests =
             equal (s (seq { d 3. .. d -1. .. d 1. })) "3,2,1"
             equal (s (List.toSeq [ d 1. .. d 2. ])) "1,2"
             raises (seq { d 1. .. d 0. .. d 2. } |> Seq.length)
+        }
+
+        Test "Ranges of int64 and bigint" {
+            equal [ 1L .. 3L ] [ 1L; 2L; 3L ]
+            equal [ 3L .. -1L .. 1L ] [ 3L; 2L; 1L ]
+            equal [ 10L .. -4L .. -3L ] [ 10L; 6L; 2L; -2L ]
+            equal [ 1L .. -1L .. 3L ] []
+            equal [ 3L .. 1L .. 1L ] []
+            equal [| 1UL .. 2UL .. 6UL |] [| 1UL; 3UL; 5UL |]
+            equal [ 3I .. -1I .. 1I ] [ 3I; 2I; 1I ]
+            let loop () =
+                let items = ResizeArray()
+                for i in 9L .. -3L .. 1L do items.Add i
+                List.ofSeq items
+            equal (loop ()) [ 9L; 6L; 3L ]
+            equal (RangeOf 3L -1L 1L) [ 3L; 2L; 1L ]
+            equal (RangeOf 3 -1 1) [ 3; 2; 1 ]
+        }
+
+        Test "Ranges of chars" {
+            equal [ 'a' .. 'd' ] [ 'a'; 'b'; 'c'; 'd' ]
+            equal [ 'a' .. '\002' .. 'h' ] [ 'a'; 'c'; 'e'; 'g' ]
+            equal [ 'c' .. '\005' .. 'a' ] []
+        }
+
+        Test "Ranges of floats" {
+            equal [ 1.0 .. 3.5 ] [ 1.0; 2.0; 3.0 ]
+            equal [ 2.0 .. -0.5 .. 1.0 ] [ 2.0; 1.5; 1.0 ]
+            // whole number of steps: multiplied, otherwise added up
+            equal (List.item 8 [ 0.0 .. 0.1 .. 1.0 ]) 0.8
+            equal (List.item 8 [ 0.0 .. 0.1 .. 1.05 ]) 0.7999999999999999
+        }
+
+        Test "The step of a range cannot be zero" {
+            raises (seq { 1 .. 0 .. 3 } |> Seq.truncate 3 |> Seq.length)
+            raises (seq { 1L .. 0L .. 3L } |> Seq.truncate 3 |> Seq.length)
+            raises (seq { 1.0 .. 0.0 .. 3.0 } |> Seq.truncate 3 |> Seq.length)
+            raises (seq { 'a' .. '\000' .. 'c' } |> Seq.truncate 3 |> Seq.length)
         }
 
         Test "Type test of a decimal" {

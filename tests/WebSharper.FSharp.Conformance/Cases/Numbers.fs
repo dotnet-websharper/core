@@ -28,6 +28,11 @@ module Numbers =
     let private big () = Int32.MaxValue
     let private bigL () = Int64.MaxValue
     let private zero () = 0
+    let private n64 (x: int) = int64 x
+    [<Measure>]
+    type unit1
+    [<Inline>]
+    let inline private rangeOf (a: ^T) (step: ^T) (b: ^T) = [ a .. step .. b ]
     let private zeroF () = 0.0
     let private n (x: int) = x
 
@@ -127,5 +132,52 @@ module Numbers =
         C "char.arith" (fun () -> string (char (int 'a' + n 1)))
         C "range.step" (fun () -> Ji [ 10 .. -3 .. 0 ])
         C "range.float" (fun () -> J (List.map string [ 0.0 .. 0.5 .. 1.5 ]))
+        C "range.int64" (fun () -> J (Seq.map string [ 1L .. n64 3 ]))
+        C "range.int64.empty" (fun () -> J (Seq.map string [ 3L .. n64 1 ]))
+        C "range.int64.step" (fun () -> J (Seq.map string [ 1L .. 3L .. n64 11 ]))
+        C "range.int64.step.down" (fun () -> J (Seq.map string [ n64 3 .. -1L .. 1L ]))
+        C "range.int64.step.down.uneven" (fun () -> J (Seq.map string [ n64 10 .. -4L .. -3L ]))
+        C "range.int64.step.empty" (fun () -> J (Seq.map string (Seq.append [ n64 1 .. -1L .. 3L ] [ n64 3 .. 1L .. 1L ])))
+        C "range.int64.step.single" (fun () -> J (Seq.map string (Seq.append [ n64 2 .. -1L .. 2L ] [ n64 2 .. 5L .. 2L ])))
+        C "range.int64.limits" (fun () -> J (Seq.map string (Seq.append [ Int64.MaxValue - n64 1 .. Int64.MaxValue ] [ Int64.MinValue + n64 5 .. -3L .. Int64.MinValue ])))
+        C "range.int64.step.zero" (fun () -> J (Seq.map string (Seq.truncate 3 (seq { 1L .. n64 0 .. 3L }))))
+        C "range.int64.for" (fun () -> let mutable s = "" in (for i in n64 9 .. -3L .. 1L do s <- s + string i + ";"); s)
+        C "range.int64.array.seq" (fun () -> J (Seq.map string [| n64 3 .. -1L .. 1L |]) + J (Seq.map string (seq { n64 3 .. -1L .. 1L })))
+        C "range.uint64.step" (fun () -> J (Seq.map string [ 1UL .. 2UL .. uint64 (n 7) ]))
+        C "range.uint64.limit" (fun () -> J (Seq.map string [ UInt64.MaxValue - uint64 (n 3) .. 2UL .. UInt64.MaxValue ]))
+        C "range.bigint" (fun () -> J (Seq.map string [ 1I .. bigint (n 3) ]))
+        C "range.bigint.step" (fun () -> J (Seq.map string [ 1I .. 4I .. bigint (n 10) ]))
+        C "range.bigint.step.down" (fun () -> J (Seq.map string [ bigint (n 3) .. -1I .. 1I ]))
+        C "range.bigint.step.empty" (fun () -> J (Seq.map string (Seq.append [ bigint (n 1) .. -1I .. 3I ] [ bigint (n 3) .. 1I .. 1I ])))
+        C "range.bigint.step.zero" (fun () -> J (Seq.map string (Seq.truncate 3 (seq { 1I .. bigint (n 0) .. 3I }))))
+        C "range.char" (fun () -> J (Seq.map string [ 'a' .. char (n 100) ]))
+        C "range.char.empty" (fun () -> J (Seq.map string [ 'd' .. char (n 97) ]))
+        C "range.char.step" (fun () -> J (Seq.map string [ 'a' .. char (n 2) .. 'h' ]))
+        C "range.char.step.empty" (fun () -> J (Seq.map string [ 'h' .. char (n 2) .. 'a' ]))
+        C "range.char.step.close" (fun () -> J (Seq.map string [ 'c' .. char (n 5) .. 'a' ]))
+        C "range.char.step.zero" (fun () -> J (Seq.map string (Seq.truncate 3 (seq { 'a' .. char (n 0) .. 'c' }))))
+        C "range.step.zero" (fun () -> Ji (Seq.truncate 3 (seq { 1 .. n 0 .. 3 })))
+        C "range.step.empty" (fun () -> Ji [ 1 .. n -1 .. 3 ] + Ji [ 3 .. n 1 .. 1 ])
+        C "range.step.single" (fun () -> Ji [ 2 .. n -1 .. 2 ] + Ji [ 2 .. n 7 .. 2 ])
+        C "range.int.limits" (fun () -> Ji [ Int32.MaxValue - n 1 .. Int32.MaxValue ] + Ji [ Int32.MaxValue - n 4 .. 3 .. Int32.MaxValue ] + Ji [ Int32.MinValue + n 4 .. -3 .. Int32.MinValue ])
+        C "range.byte" (fun () -> J (Seq.map string (Seq.append [ byte (n 253) .. 255uy ] [ byte (n 250) .. 2uy .. 255uy ])))
+        C "range.sbyte.step.down" (fun () -> J (Seq.map string [ sbyte (n 5) .. -4y .. -5y ]))
+        C "range.uint32" (fun () -> J (Seq.map string [ uint32 (n 1) .. 2u .. 6u ]))
+        C "range.float.default" (fun () -> J (Seq.map string [ 1.0 .. float (n 3) + 0.5 ]))
+        C "range.float.default.empty" (fun () -> J (Seq.map string [ 1.0 .. float (n 0) + 0.5 ]))
+        C "range.float.step.down" (fun () -> J (Seq.map string [ float (n 2) .. -0.5 .. 0.0 ]))
+        C "range.float.step.whole" (fun () -> J (Seq.map string [ 0.0 .. 0.1 .. float (n 1) ]))
+        C "range.float.step.uneven" (fun () -> J (Seq.map string [ 0.0 .. 0.1 .. float (n 1) + 0.05 ]))
+        C "range.float.step.empty" (fun () -> J (Seq.map string [ 0.0 .. -0.1 .. float (n 1) ]))
+        C "range.float.step.zero" (fun () -> J (Seq.map string (Seq.truncate 3 (seq { 0.0 .. float (n 0) .. 1.0 }))))
+        C "range.float.start" (fun () -> J (Seq.map string [ 0.1 .. float (n 11) ]))
+        C "range.float.step.end" (fun () -> J (Seq.map string [ 0.0 .. 0.1 .. float (n 3) / 10.0 ]) + J (Seq.map string [ 0.0 .. 0.1 .. float (n 7) * 0.1 ]))
+        C "range.float.step.lost" (fun () -> string (Seq.length [ 1e16 .. 1.0 .. 1e16 + float (n 3) ]) + "," + string (Seq.length [ 1e17 .. 1.5 .. 1e17 + float (n 64) ]))
+        C "range.float.infinity" (fun () -> J (Seq.map string (Seq.truncate 3 (seq { float (n 1) .. infinity }))) + string (Seq.length [ infinity .. float (n 1) .. infinity ]) + string (Seq.length [ float (n 1) .. -infinity ]))
+        C "range.float32" (fun () -> J (Seq.map string [ 1.0f .. -0.25f .. float32 (n 0) ]))
+        C "range.seq.twice" (fun () -> let s = seq { n64 3 .. -1L .. 1L } in string (Seq.sum s) + "," + string (Seq.sum s))
+        C "range.float.nan" (fun () -> J (Seq.map string (Seq.truncate 3 (seq { float (n 0) .. nan }))))
+        C "range.generic" (fun () -> J (Seq.map string (rangeOf (n64 3) -1L 1L)) + J (Seq.map string (rangeOf (n 3) -1 1)))
+        C "range.measure" (fun () -> J (Seq.map string [ n64 3 * 1L<unit1> .. -1L<unit1> .. 1L<unit1> ]) + J (Seq.map string [ n 3 * 1<unit1> .. -1<unit1> .. 1<unit1> ]))
         C "incr.decr" (fun () -> let r = ref 0 in incr r; incr r; decr r; string r.Value)
     ]

@@ -273,6 +273,147 @@
   "range.float": {
     "status": "pass"
   },
+  "range.int64": {
+    "status": "pass"
+  },
+  "range.int64.empty": {
+    "status": "pass"
+  },
+  "range.int64.step": {
+    "status": "pass"
+  },
+  "range.int64.step.down": {
+    "status": "pass"
+  },
+  "range.int64.step.down.uneven": {
+    "status": "pass"
+  },
+  "range.int64.step.empty": {
+    "status": "pass"
+  },
+  "range.int64.step.single": {
+    "status": "pass"
+  },
+  "range.int64.limits": {
+    "status": "pass"
+  },
+  "range.int64.step.zero": {
+    "status": "pass"
+  },
+  "range.int64.for": {
+    "status": "pass"
+  },
+  "range.int64.array.seq": {
+    "status": "pass"
+  },
+  "range.uint64.step": {
+    "status": "pass"
+  },
+  "range.uint64.limit": {
+    "status": "pass"
+  },
+  "range.bigint": {
+    "status": "pass"
+  },
+  "range.bigint.step": {
+    "status": "pass"
+  },
+  "range.bigint.step.down": {
+    "status": "pass"
+  },
+  "range.bigint.step.empty": {
+    "status": "pass"
+  },
+  "range.bigint.step.zero": {
+    "status": "pass"
+  },
+  "range.char": {
+    "status": "pass"
+  },
+  "range.char.empty": {
+    "status": "pass"
+  },
+  "range.char.step": {
+    "status": "pass"
+  },
+  "range.char.step.empty": {
+    "status": "pass"
+  },
+  "range.char.step.close": {
+    "status": "pass"
+  },
+  "range.char.step.zero": {
+    "status": "pass"
+  },
+  "range.step.zero": {
+    "status": "pass"
+  },
+  "range.step.empty": {
+    "status": "pass"
+  },
+  "range.step.single": {
+    "status": "pass"
+  },
+  "range.int.limits": {
+    "status": "pass"
+  },
+  "range.byte": {
+    "status": "pass"
+  },
+  "range.sbyte.step.down": {
+    "status": "pass"
+  },
+  "range.uint32": {
+    "status": "pass"
+  },
+  "range.float.default": {
+    "status": "pass"
+  },
+  "range.float.default.empty": {
+    "status": "pass"
+  },
+  "range.float.step.down": {
+    "status": "pass"
+  },
+  "range.float.step.whole": {
+    "status": "pass"
+  },
+  "range.float.step.uneven": {
+    "status": "pass"
+  },
+  "range.float.step.empty": {
+    "status": "pass"
+  },
+  "range.float.step.zero": {
+    "status": "pass"
+  },
+  "range.float.start": {
+    "status": "pass"
+  },
+  "range.float.step.end": {
+    "status": "pass"
+  },
+  "range.float.step.lost": {
+    "status": "pass"
+  },
+  "range.float.infinity": {
+    "status": "pass"
+  },
+  "range.float32": {
+    "status": "pass"
+  },
+  "range.seq.twice": {
+    "status": "pass"
+  },
+  "range.float.nan": {
+    "status": "pass"
+  },
+  "range.generic": {
+    "status": "pass"
+  },
+  "range.measure": {
+    "status": "pass"
+  },
   "incr.decr": {
     "status": "pass"
   },

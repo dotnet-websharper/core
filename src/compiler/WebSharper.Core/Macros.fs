@@ -961,47 +961,34 @@ type Char() =
         | _ ->
             MacroError "charMacro error"
 
+/// F# ranges: types that are not JavaScript numbers have their own functions in WebSharper.Utils, named with the given
+/// suffix, and so do floats, which .NET does not step like integers. The fallback is for the other numeric types.
+let private translateRange (c: MacroCall) suffix =
+    let call prefix = utils c.Compilation (prefix + suffix) c.Arguments |> MacroOk
+    match c.Method.Generics with
+    | ConcreteType d :: _ ->
+        match d.Entity.Value.FullName with
+        | "System.Char" -> call "char"
+        | "System.Int64"
+        | "System.UInt64"
+        | "System.Numerics.BigInteger" -> call "bigint"
+        | "System.Decimal" -> call "decimal"
+        | "System.Double"
+        | "System.Single" -> call "float"
+        | _ -> MacroFallback
+    | t :: _ when t.IsParameter && c.IsInline -> MacroNeedsResolvedTypeArg t
+    | _ :: _ -> MacroFallback
+    | _ -> MacroError "Range macro error"
+
 [<Sealed>]
 type Range() =
     inherit Macro()
-    override this.TranslateCall(c) =
-        match c.Method.Generics with
-        | t :: _ ->
-            match t with
-            | ConcreteType d ->
-                match d.Entity.Value.FullName with
-                | "System.Char" -> 
-                    utils c.Compilation "charRange" c.Arguments |> MacroOk   
-                | "System.Int64"
-                | "System.UInt64"
-                | "System.Numerics.BigInteger" -> 
-                    utils c.Compilation "bigintRange" c.Arguments |> MacroOk   
-                | "System.Decimal" ->
-                    utils c.Compilation "decimalRange" c.Arguments |> MacroOk
-                | _ -> MacroFallback
-            | _ -> MacroFallback
-        | _ -> MacroError "Range macro error"
+    override this.TranslateCall(c) = translateRange c "Range"
 
 [<Sealed>]
 type Step() =
     inherit Macro()
-    override this.TranslateCall(c) =
-        match c.Method.Generics with
-        | t :: _ ->
-            match t with
-            | ConcreteType d ->
-                match d.Entity.Value.FullName with
-                | "System.Char" -> 
-                    utils c.Compilation "charStep" c.Arguments |> MacroOk   
-                | "System.Int64"
-                | "System.UInt64"
-                | "System.Numerics.BigInteger" -> 
-                    utils c.Compilation "bigintStep" c.Arguments |> MacroOk   
-                | "System.Decimal" ->
-                    utils c.Compilation "decimalStep" c.Arguments |> MacroOk
-                | _ -> MacroFallback
-            | _ -> MacroFallback
-        | _ -> MacroError "Range macro error"
+    override this.TranslateCall(c) = translateRange c "Step"
 
 [<Sealed>]
 type Conversion() =

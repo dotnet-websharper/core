@@ -42,6 +42,7 @@ let ( .. ) (min: 'T) (max: 'T) : seq<'T> =
 [<Macro(typeof<M.Step>)>]
 let ( .. .. ) (min: 'T1) (step: 'T2) (max: 'T1) : seq<'T1> =
     let s = float (sign (As<float> step))
+    if s = 0.0 then WebSharper.Utils.zeroStep ()
     Seq.initInfinite (fun k -> As<float> min + float k * As<float> step)
     |> Seq.takeWhile (fun k -> s * (As<float> max - k) >= 0.0)
     |> As
