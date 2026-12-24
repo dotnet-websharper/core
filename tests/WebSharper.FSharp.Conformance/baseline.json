@@ -2567,5 +2567,233 @@
     "reason": "No reflection: GetType() is not available in JavaScript. Use `nameof` for names, `:?` patterns for type tests, or WebSharper.JavaScript.Object.GetPrototypeOf for the JavaScript prototype.",
     "net": "Int32",
     "js": "WS-COMPILE-ERROR"
+  },
+  "overload.exception.nullmessage": {
+    "status": "pass"
+  },
+  "overload.exception.nullmessage.param": {
+    "status": "pass"
+  },
+  "overload.exception.nullparam": {
+    "status": "pass"
+  },
+  "overload.exception.paramname": {
+    "status": "pass"
+  },
+  "overload.exception.inner": {
+    "status": "pass"
+  },
+  "overload.exception.aggregate": {
+    "status": "pass"
+  },
+  "overload.inherit.argument": {
+    "status": "pass"
+  },
+  "overload.inherit.argument.derived": {
+    "status": "pass"
+  },
+  "overload.inherit.other": {
+    "status": "pass"
+  },
+  "overload.inherit.arguments": {
+    "status": "pass"
+  },
+  "overload.inherit.aggregate": {
+    "status": "pass"
+  },
+  "overload.inherit.catch": {
+    "status": "pass"
+  },
+  "overload.dictionary.capacity": {
+    "status": "pass"
+  },
+  "overload.dictionary.capacity.comparer": {
+    "status": "pass"
+  },
+  "overload.dictionary.capacity.effect": {
+    "status": "pass"
+  },
+  "overload.dictionary.copy": {
+    "status": "pass"
+  },
+  "overload.dictionary.copy.comparer": {
+    "status": "pass"
+  },
+  "overload.dictionary.pairs": {
+    "status": "pass"
+  },
+  "overload.dictionary.pairs.duplicate": {
+    "status": "pass"
+  },
+  "overload.dictionary.pairs.comparer": {
+    "status": "pass"
+  },
+  "overload.dictionary.inherit": {
+    "status": "pass"
+  },
+  "overload.dictionary.inherit.comparer": {
+    "status": "pass"
+  },
+  "overload.dictionary.inherit.copy": {
+    "status": "pass"
+  },
+  "overload.hashset.comparer": {
+    "status": "pass"
+  },
+  "overload.hashset.items.comparer": {
+    "status": "pass"
+  },
+  "overload.hashset.copyto": {
+    "status": "pass"
+  },
+  "overload.hashset.inherit": {
+    "status": "pass"
+  },
+  "overload.sorteddictionary": {
+    "status": "pass"
+  },
+  "overload.sorteddictionary.comparer": {
+    "status": "pass"
+  },
+  "overload.sortedset": {
+    "status": "pass"
+  },
+  "overload.linkedlist": {
+    "status": "pass"
+  },
+  "overload.linkedlist.inherit": {
+    "status": "pass"
+  },
+  "overload.comparer.inherit": {
+    "status": "pass"
+  },
+  "overload.equalitycomparer.inherit": {
+    "status": "pass"
+  },
+  "overload.stringcomparer": {
+    "status": "pass"
+  },
+  "overload.map.duplicates": {
+    "status": "pass"
+  },
+  "overload.map.constructor": {
+    "status": "pass"
+  },
+  "overload.set.constructor": {
+    "status": "pass"
+  },
+  "overload.set.operators": {
+    "status": "pass"
+  },
+  "overload.stringbuilder": {
+    "status": "pass"
+  },
+  "overload.enumerator": {
+    "status": "pass"
+  },
+  "overload.math": {
+    "status": "pass"
+  },
+  "overload.math.clamp": {
+    "status": "pass"
+  },
+  "overload.math.clamp.invalid": {
+    "status": "pass"
+  },
+  "overload.convert.base": {
+    "status": "pass"
+  },
+  "overload.linq.indexed": {
+    "status": "pass"
+  },
+  "overload.linq.default": {
+    "status": "pass"
+  },
+  "overload.linq.nullable": {
+    "status": "pass"
+  },
+  "overload.linq.group": {
+    "status": "pass"
+  },
+  "overload.linq.lookup": {
+    "status": "pass"
+  },
+  "overload.linq.thenby": {
+    "status": "pass"
+  },
+  "overload.linq.todictionary": {
+    "status": "pass"
+  },
+  "overload.linq.chunk": {
+    "status": "pass"
+  },
+  "overload.array.find": {
+    "status": "pass"
+  },
+  "overload.array.indexof": {
+    "status": "pass"
+  },
+  "overload.list.indexof": {
+    "status": "pass"
+  },
+  "overload.array.resize": {
+    "status": "pass"
+  },
+  "overload.array.length": {
+    "status": "pass"
+  },
+  "overload.array.length.invalid": {
+    "status": "pass"
+  },
+  "overload.dictionary.getvalueordefault": {
+    "status": "pass"
+  },
+  "overload.datetime.kind": {
+    "status": "pass"
+  },
+  "overload.datetime.kind.invalid": {
+    "status": "pass"
+  },
+  "overload.datetime.tryparse": {
+    "status": "pass"
+  },
+  "overload.dateonly": {
+    "status": "pass"
+  },
+  "overload.datetimeoffset": {
+    "status": "pass"
+  },
+  "overload.interlocked": {
+    "status": "pass"
+  },
+  "overload.option.map": {
+    "status": "pass"
+  },
+  "overload.result": {
+    "status": "pass"
+  },
+  "overload.replicate.tail": {
+    "status": "pass"
+  },
+  "overload.string.pad": {
+    "status": "pass"
+  },
+  "overload.string.trim": {
+    "status": "pass"
+  },
+  "overload.string.nullorempty": {
+    "status": "pass"
+  },
+  "overload.string.chararray": {
+    "status": "pass"
+  },
+  "overload.string.chararray.invalid": {
+    "status": "pass"
+  },
+  "overload.string.indexof": {
+    "status": "pass"
+  },
+  "overload.enum.flags": {
+    "status": "pass"
   }
 }

@@ -61,6 +61,7 @@ module Runner =
                 DefaultFields.Cases ()
                 Signature.Cases ()
                 Dates.Cases ()
+                StdLibOverloads.Cases ()
             ]
         [|
             for (name, f) in all ->

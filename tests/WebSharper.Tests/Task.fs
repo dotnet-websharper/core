@@ -20,6 +20,7 @@
 
 module WebSharper.Tests.Task
 
+open System.Threading
 open System.Threading.Tasks
 
 open WebSharper
@@ -106,6 +107,99 @@ let Tests =
             do! Async.AwaitTask task2
             isTrue task2.IsCompleted
             equal !state "AB"
+        }
+
+        Test "ContinueWith result, WhenAll, WhenAny" {
+            let task1 = Task.Run(fun () -> 1)
+            let! r1 = task1.ContinueWith(fun (t: Task<int>) -> t.Result + 1) |> Async.AwaitTask
+            equal r1 2
+            let task2 = Task.Run(fun () -> ())
+            let! r2 = task2.ContinueWith((fun (t: Task) -> if t.IsCompleted then "done" else "not"), CancellationToken.None) |> Async.AwaitTask
+            equal r2 "done"
+            let! all = Task.WhenAll(Task.FromResult 1, Task.Run(fun () -> 2)) |> Async.AwaitTask
+            equal all [| 1; 2 |]
+            let! any = Task.WhenAny([| Task.FromResult 5; Task.Delay(10000).ContinueWith(fun _ -> 6) |]) |> Async.AwaitTask
+            equal any.Result 5
+            let first = Task.FromResult 7 :> Task
+            let! anyUntyped = Task.WhenAny([| first; Task.Delay 10000 |]) |> Async.AwaitTask
+            isTrue (obj.ReferenceEquals(anyUntyped, first))
+            do! Task.WhenAll(Task.Run(fun () -> ()), Task.Delay 1) |> Async.AwaitTask
+        }
+
+        Test "Run with a function returning a task" {
+            let! r = Task.Run<int>(fun () -> Task.FromResult 4) |> Async.AwaitTask
+            equal r 4
+            let state = ref 0
+            do! Task.Run(fun () -> Task.Run(fun () -> state.Value <- 1)) |> Async.AwaitTask
+            equal state.Value 1
+        }
+
+        Test "FromException, FromCanceled" {
+            let failed = Task.FromException<int>(exn "a")
+            isTrue failed.IsFaulted
+            equal failed.Exception.InnerException.Message "a"
+            isTrue (Task.FromException(exn "a")).IsFaulted
+            let source = new CancellationTokenSource()
+            source.Cancel()
+            isTrue (Task.FromCanceled(source.Token)).IsCanceled
+            isTrue (Task.FromCanceled<int>(source.Token)).IsCanceled
+        }
+
+        Test "TaskCompletionSource" {
+            let source = TaskCompletionSource<int>()
+            isTrue (source.TrySetResult 3)
+            isFalse (source.TrySetResult 4)
+            let! r = Async.AwaitTask source.Task
+            equal r 3
+            let failing = TaskCompletionSource<int>()
+            failing.SetException [ exn "a"; exn "b" ]
+            isTrue failing.Task.IsFaulted
+            let failing2 = TaskCompletionSource<int>()
+            isTrue (failing2.TrySetException(exn "c"))
+            equal failing2.Task.Exception.InnerException.Message "c"
+            let canceled = TaskCompletionSource<int>()
+            isTrue (canceled.TrySetCanceled())
+            isTrue canceled.Task.IsCanceled
+        }
+
+        Test "CancellationTokenSource" {
+            let source = new CancellationTokenSource()
+            let count = ref 0
+            source.Token.Register(fun () -> count.Value <- count.Value + 1) |> ignore
+            let linked = CancellationTokenSource.CreateLinkedTokenSource(source.Token, CancellationToken.None)
+            isFalse linked.IsCancellationRequested
+            source.Cancel()
+            source.Cancel()
+            equal count.Value 1
+            isTrue source.IsCancellationRequested
+            isTrue linked.IsCancellationRequested
+            let failing = new CancellationTokenSource()
+            failing.Token.Register(fun () -> failwith "a") |> ignore
+            raises (failing.Cancel())
+            let failingFirst = new CancellationTokenSource()
+            failingFirst.Token.Register(fun () -> failwith "a") |> ignore
+            raises (failingFirst.Cancel(true))
+            let timed = new CancellationTokenSource()
+            timed.CancelAfter 10
+            do! Async.Sleep 100
+            isTrue timed.IsCancellationRequested
+        }
+
+        Test "Merging and disposing in task expressions" {
+            let log = ref ""
+            let t =
+                task {
+                    let! a = Task.FromResult 1
+                    and! b = Task.Run(fun () -> 2)
+                    let! c = async { return 3 }
+                    and! d = Task.FromResult 4
+                    use r = { new System.IAsyncDisposable with member this.DisposeAsync() = log.Value <- log.Value + "D"; ValueTask.CompletedTask }
+                    log.Value <- log.Value + "B"
+                    return a + b + c + d
+                }
+            let! sum = Async.AwaitTask t
+            equal sum 10
+            equal log.Value "BD"
         }
 
         Test "Task computation expression" {

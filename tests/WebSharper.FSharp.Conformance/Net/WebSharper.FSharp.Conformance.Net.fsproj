@@ -26,6 +26,7 @@
     <Compile Include="..\Cases\Signature.fsi" />
     <Compile Include="..\Cases\Signature.fs" />
     <Compile Include="..\Cases\Dates.fs" />
+    <Compile Include="..\Cases\StdLibOverloads.fs" />
     <Compile Include="..\Cases\Runner.fs" />
     <Compile Include="Program.fs" />
     <None Include="paket.references" />

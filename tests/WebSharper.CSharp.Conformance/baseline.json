@@ -1420,5 +1420,56 @@
   },
   "order.linq.to.list": {
     "status": "pass"
+  },
+  "overload.inherit.argument": {
+    "status": "pass"
+  },
+  "overload.inherit.arguments": {
+    "status": "pass"
+  },
+  "overload.inherit.inner": {
+    "status": "pass"
+  },
+  "overload.inherit.catch": {
+    "status": "pass"
+  },
+  "overload.dictionary.inherit": {
+    "status": "pass"
+  },
+  "overload.dictionary.capacity": {
+    "status": "pass"
+  },
+  "overload.dictionary.pairs": {
+    "status": "pass"
+  },
+  "overload.hashset.inherit": {
+    "status": "pass"
+  },
+  "overload.comparer.inherit": {
+    "status": "pass"
+  },
+  "overload.equalitycomparer.inherit": {
+    "status": "pass"
+  },
+  "overload.name.constructor": {
+    "status": "pass"
+  },
+  "overload.linq": {
+    "status": "pass"
+  },
+  "overload.linq.grouping": {
+    "status": "pass"
+  },
+  "overload.linq.nullable": {
+    "status": "pass"
+  },
+  "overload.dictionary.getvalueordefault": {
+    "status": "pass"
+  },
+  "overload.datetime.tryparse": {
+    "status": "pass"
+  },
+  "overload.interlocked": {
+    "status": "pass"
   }
 }
