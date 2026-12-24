@@ -888,7 +888,7 @@ let SortWith f (s: seq<_>) =
         Array.sortInPlaceWith f a
         Seq.ofArray a)
 
-[<Name "tail">]
+[<Inline>]
 let Tail<'T> (s : seq<'T>) : seq<'T> =
     Seq.skip 1 s
 

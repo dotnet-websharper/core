@@ -26,45 +26,43 @@ open WebSharper.JavaScript
 
 module M = WebSharper.Core.Macros
 
-let Compare (x: string) (y: string) = compare x y
-
 let CopyTo (s: string) (o: int) (d: char []) (off: int) (ct: int) =
     Array.blit (s.ToCharArray()) o d off ct
 
 [<Direct "$x.substring($x.length - $s.length) == $s">]
 let EndsWith (x: string) (s: string) = X<bool>
 
-[<Direct "$s.indexOf($c,$i)">]
+[<Inline "$s.indexOf($c, $i)">]
 let IndexOf (s: string) (c: char) (i: int) = X<int>
 
-[<Direct "$x.substring(0,$index-1)+$s+$x.substring($index)">]
-let Insert (x: string) (index: int) (s: string) = X<string>
-
+// not inlined as `!$x`: the type check of the TypeScript output rejects it for a constant argument
 [<Direct "$x == null || $x == ''">]
 let IsNullOrEmpty (x: string) = X<bool>
 
 [<Direct """$x == null || /^\s*$/.test($x)""">]
 let IsNullOrWhiteSpace (x: string) = X<bool>
 
-[<Direct "$s.lastIndexOf($c,$i)">]
+[<Inline "$s.lastIndexOf($c, $i)">]
 let LastIndexOf (s: string) (c: char) (i: int) = X<int>
 
-[<Direct "$n>$s.length?Array($n-$s.length+1).join($c)+$s:$s">]
+[<Inline "$s.padStart($n, $c)">]
 let PadLeftWith (s: string) (n: int) (c: char) = X<string>
 
+[<Inline>]
 let PadLeft (s: string) (n: int) =
     PadLeftWith s n ' '
 
-[<Direct "$n>$s.length?$s+Array($n-$s.length+1).join($c):$s">]
+[<Inline "$s.padEnd($n, $c)">]
 let PadRightWith (s: string) (n: int) (c: char) = X<string>
 
+[<Inline>]
 let PadRight (s: string) (n: int) =
     PadRightWith s n ' '
 
 [<Direct "$x.substring(0,$ix) + $x.substring($ix+$ct)">]
 let Remove (x: string) (ix: int) (ct: int) = X<string>
 
-[<Direct "$string.replace($search,$replace)">]
+[<Inline "$string.replace($search, $replace)">]
 let ReplaceOnce (string: string) (search: obj) (replace: obj) = X<string>
 
 let Replace (subject: string) (search: string) (replace: string) =
@@ -78,10 +76,11 @@ let Replace (subject: string) (search: string) (replace: string) =
         else subj
     replaceLoop subject
 
+[<Inline>]
 let ReplaceChar (s: string) (oldC: char) (newC: char) =
     Replace s (string oldC) (string newC)
 
-[<Direct "$s.substr($ix,$ct)">]
+[<Inline "$s.slice($ix, $ix + $ct)">]
 let Substring (s: string) (ix: int) (ct: int) = X<string>
 
 /// String.Substring(startIndex, length): out of range arguments throw, like .NET
@@ -92,15 +91,17 @@ let SubstringChecked (s: string) (ix: int) (ct: int) =
 [<Direct "$t.substring(0,$s.length) == $s">]
 let StartsWith (t: string) (s: string) = X<bool>
 
-let ToCharArray (s: string) = Array.init s.Length (fun x -> s.[x])
+[<Inline "$s.split('')">]
+let ToCharArray (s: string) = X<char[]>
 
+[<Inline>]
 let ToCharArrayRange (s: string) (startIndex: int) (length: int) =
-    Array.init length (fun i -> s.[startIndex + i])
+    ToCharArray (SubstringChecked s startIndex length)
 
-[<Direct @"$s.replace(/^\s+/,'').replace(/\s+$/,'')">]
+[<Inline "$s.trim()">]
 let Trim (s: string) = X<string>
 
-[<Direct @"$s.replace(/^\s+/,'')">]
+[<Inline "$s.trimStart()">]
 let TrimStartWS (s: string) = X<string>
 
 let TrimStart (s: string) (t: char[]) =
@@ -116,7 +117,7 @@ let TrimStart (s: string) (t: char[]) =
             else go <- false
         s.Substring(i)
 
-[<Direct @"$s.replace(/\s+$/,'')">]
+[<Inline "$s.trimEnd()">]
 let TrimEndWS (s: string) = X<string>
 
 let TrimEnd (s: string) (t: char[]) =
@@ -132,10 +133,10 @@ let TrimEnd (s: string) (t: char[]) =
             else go <- false
         s.Substring(0, i + 1)
 
-[<Direct "$values.join($sep)">]
+[<Inline "$values.join($sep)">]
 let Join (sep: string) (values: string []) = X<string>
 
-[<Direct "$str.split($pat)">]
+[<Inline "$str.split($pat)">]
 let SplitWith (str: string) (pat: obj) = X<string[]>
 
 [<Inline "new RegExp($pat)">]
@@ -540,7 +541,7 @@ type private StringProxy =
     member this.Trim(t: char[]) = TrimEnd (TrimStart (As this) t) t
 
     [<Inline>]
-    member this.TrimStart() = TrimStart (As this) null
+    member this.TrimStart() = TrimStartWS (As this)
 
     [<Inline>]
     member this.TrimStart(t: char) = TrimStart (As this) [| t |]
@@ -549,7 +550,7 @@ type private StringProxy =
     member this.TrimStart(t: char[]) = TrimStart (As this) t
 
     [<Inline>]
-    member this.TrimEnd() = TrimEnd (As this) null
+    member this.TrimEnd() = TrimEndWS (As this)
 
     [<Inline>]
     member this.TrimEnd(t: char) = TrimEnd (As this) [| t |]

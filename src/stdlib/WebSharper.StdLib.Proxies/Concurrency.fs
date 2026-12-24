@@ -298,7 +298,7 @@ let AwaitTask (t: System.Threading.Tasks.Task) : C<unit> =
     )
 
 [<JavaScript; Pure>]
-let AwaitTask1 (t: System.Threading.Tasks.Task<'T>) : C<'T> =
+let AwaitTaskResult (t: System.Threading.Tasks.Task<'T>) : C<'T> =
     FromContinuations (fun (ok, err, cc) ->
         if t.Status = System.Threading.Tasks.TaskStatus.Created then
             t.Start()

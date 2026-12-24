@@ -105,6 +105,35 @@ module ArrayProxy =
             items.JS.[j] <- v
         sortInternal keys index length comp swap
 
+    /// The predicate of IndexOf and LastIndexOf
+    [<Name "equalsTo">]
+    let equalsTo (needle: 'T) : Predicate<'T> =
+        if isNull (box needle) then Predicate(fun x -> isNull (box x)) else Predicate(fun x -> needle.Equals(x))
+
+    /// The default value depends on the type argument, so the Inline members pass it
+    [<Name "findOrDefault">]
+    let findOrDefault (array: 'T[]) (predicate: 'T -> bool) (defaultValue: 'T) : 'T =
+        defaultArg (Array.tryFind predicate array) defaultValue
+
+    [<Name "findBackOrDefault">]
+    let findBackOrDefault (array: 'T[]) (predicate: 'T -> bool) (defaultValue: 'T) : 'T =
+        defaultArg (Array.tryFindBack predicate array) defaultValue
+
+    [<Name "resize">]
+    let resize (array: 'T[]) (newSize: int) (defaultValue: 'T) : 'T[] =
+        let res = Array.create newSize defaultValue
+        if not (isNull array) then
+            Array.blit array 0 res 0 (min newSize array.Length)
+        res
+
+    /// a T[,] is an array of row arrays with dims = 2 (like F#'s Array2D)
+    [<Name "getLength">]
+    let getLength (array: System.Array) (dimension: int) : int =
+        if dimension = 0 then
+            (if JS.Inline("$0.dims", array) = 2 then F.GetArray2DLength1 (As array) else (As<obj[]> array).Length)
+        elif dimension = 1 && JS.Inline("$0.dims", array) = 2 then F.GetArray2DLength2 (As array)
+        else raise (System.IndexOutOfRangeException("Index was outside the bounds of the array."))
+
 [<Proxy(typeof<System.Array>)>]
 [<Type "Array">]
 type private ArrayProxy =
@@ -197,7 +226,7 @@ type private ArrayProxy =
 
     [<Inline>]
     static member Find<'T>(array: 'T[], predicate: Predicate<'T>) : 'T =
-        defaultArg (Array.tryFind predicate.Invoke array) Unchecked.defaultof<'T>
+        findOrDefault array predicate.Invoke Unchecked.defaultof<'T>
 
     [<Inline>]
     static member FindAll<'T>(array: 'T[], predicate: Predicate<'T>) : 'T[] =
@@ -228,7 +257,7 @@ type private ArrayProxy =
 
     [<Inline>]
     static member FindLast<'T>(array: 'T[], predicate: Predicate<'T>) : 'T =
-        defaultArg (Array.tryFindBack predicate.Invoke array) Unchecked.defaultof<'T>
+        findBackOrDefault array predicate.Invoke Unchecked.defaultof<'T>
 
     [<Name "findLastIndexBound">]
     static member FindLastIndex<'T>(array: 'T[], startIndex: int, count: int, predicate: Predicate<'T>) : int =
@@ -263,70 +292,55 @@ type private ArrayProxy =
 
     [<Inline>]
     static member IndexOf(haystack: System.Array, needle: obj, startIndex: int, count:  int) : int =
-        let predicate = if isNull needle then isNull else needle.Equals
-        System.Array.FindIndex(As<obj[]> haystack, startIndex, count, Predicate(predicate))
+        System.Array.FindIndex(As<obj[]> haystack, startIndex, count, equalsTo needle)
 
     [<Inline>]
     static member IndexOf(haystack: System.Array, needle: obj, startIndex: int) : int =
-        let predicate = if isNull needle then isNull else needle.Equals
-        System.Array.FindIndex(As<obj[]> haystack, startIndex, Predicate(predicate))
+        System.Array.FindIndex(As<obj[]> haystack, startIndex, equalsTo needle)
 
     [<Inline>]
     static member IndexOf(haystack: System.Array, needle: obj) : int =
-        let predicate = if isNull needle then isNull else needle.Equals
-        System.Array.FindIndex(As<obj[]> haystack, Predicate(predicate))
+        System.Array.FindIndex(As<obj[]> haystack, equalsTo needle)
 
     [<Inline>]
     static member IndexOf<'T when 'T : null and 'T : equality>(haystack: 'T[], needle: 'T, startIndex: int, count:  int) : int =
-        let predicate = if isNull needle then isNull else needle.Equals
-        System.Array.FindIndex(haystack, startIndex, count, Predicate(predicate))
+        System.Array.FindIndex(haystack, startIndex, count, equalsTo needle)
 
     [<Inline>]
     static member IndexOf<'T when 'T : null and 'T : equality>(haystack: 'T[], needle: 'T, startIndex: int) : int =
-        let predicate = if isNull needle then isNull else needle.Equals
-        System.Array.FindIndex(haystack, startIndex, Predicate(predicate))
+        System.Array.FindIndex(haystack, startIndex, equalsTo needle)
 
     [<Inline>]
     static member IndexOf<'T when 'T : null and 'T : equality>(haystack: 'T[], needle: 'T) : int =
-        let predicate = if isNull needle then isNull else needle.Equals
-        System.Array.FindIndex(haystack, Predicate(predicate))
+        System.Array.FindIndex(haystack, equalsTo needle)
 
     [<Inline>]
     static member LastIndexOf(haystack: System.Array, needle: obj, startIndex: int, count:  int) : int =
-        let predicate = if isNull needle then isNull else needle.Equals
-        System.Array.FindLastIndex(As<obj[]> haystack, startIndex, count, Predicate(predicate))
+        System.Array.FindLastIndex(As<obj[]> haystack, startIndex, count, equalsTo needle)
 
     [<Inline>]
     static member LastIndexOf(haystack: System.Array, needle: obj, startIndex: int) : int =
-        let predicate = if isNull needle then isNull else needle.Equals
-        System.Array.FindLastIndex(As<obj[]> haystack, startIndex, Predicate(predicate))
+        System.Array.FindLastIndex(As<obj[]> haystack, startIndex, equalsTo needle)
 
     [<Inline>]
     static member LastIndexOf(haystack: System.Array, needle: obj) : int =
-        let predicate = if isNull needle then isNull else needle.Equals
-        System.Array.FindLastIndex(As<obj[]> haystack, Predicate(predicate))
+        System.Array.FindLastIndex(As<obj[]> haystack, equalsTo needle)
 
     [<Inline>]
     static member LastIndexOf<'T when 'T : null and 'T : equality>(haystack: 'T[], needle: 'T, startIndex: int, count:  int) : int =
-        let predicate = if isNull needle then isNull else needle.Equals
-        System.Array.FindLastIndex(haystack, startIndex, count, Predicate(predicate))
+        System.Array.FindLastIndex(haystack, startIndex, count, equalsTo needle)
 
     [<Inline>]
     static member LastIndexOf<'T when 'T : null and 'T : equality>(haystack: 'T[], needle: 'T, startIndex: int) : int =
-        let predicate = if isNull needle then isNull else needle.Equals
-        System.Array.FindLastIndex(haystack, startIndex, Predicate(predicate))
+        System.Array.FindLastIndex(haystack, startIndex, equalsTo needle)
 
     [<Inline>]
     static member LastIndexOf<'T when 'T : null and 'T : equality>(haystack: 'T[], needle: 'T) : int =
-        let predicate = if isNull needle then isNull else needle.Equals
-        System.Array.FindLastIndex(haystack, Predicate(predicate))
+        System.Array.FindLastIndex(haystack, equalsTo needle)
 
     [<Inline>]
     static member Resize<'T>(array: byref<'T[]>, newSize: int) =
-        let a = Array.zeroCreate newSize
-        if not (isNull array) then
-            Array.blit array 0 a 0 (min newSize array.Length)
-        array <- a
+        array <- resize array newSize Unchecked.defaultof<'T>
 
     [<Inline "$array.reverse()">]
     static member Reverse(array: System.Array) = X<unit>
@@ -428,13 +442,10 @@ type private ArrayProxy =
 
     [<Inline>]
     member this.GetLength(dimension: int) : int =
-        if dimension = 0 then
-            (if JS.Inline("$0.dims", this) = 2 then F.GetArray2DLength1 (As this) else (As<obj[]> this).Length)
-        elif dimension = 1 && JS.Inline("$0.dims", this) = 2 then F.GetArray2DLength2 (As this)
-        else raise (System.IndexOutOfRangeException("Index was outside the bounds of the array."))
+        getLength (As<System.Array> this) dimension
 
     [<Inline>]
-    member this.GetUpperBound(dimension: int) : int = this.GetLength(dimension) - 1
+    member this.GetUpperBound(dimension: int) : int = getLength (As<System.Array> this) dimension - 1
 
     [<Inline>]
     member this.GetLowerBound(dimension: int) : int = 0

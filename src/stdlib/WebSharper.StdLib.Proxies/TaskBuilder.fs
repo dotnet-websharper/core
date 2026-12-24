@@ -30,6 +30,33 @@ open System
 #nowarn "3501" // Invalid resumable code
 #nowarn "1204" // This construct is for use by compiled F# code
 
+[<JavaScript; Name "TaskBuilderUtil">]
+module internal TaskBuilderHelpers =
+    let UsingAsync (resource: IAsyncDisposable) (body: unit -> Async<'T>) : Async<'T> =
+        async {
+            let! result =
+                async {
+                    try
+                        let! r = body ()
+                        return Choice1Of2 r
+                    with e ->
+                        return Choice2Of2 e
+                }
+            if not (isNull (box resource)) then
+                do! resource.DisposeAsync().AsTask() |> Async.AwaitTask
+            match result with
+            | Choice1Of2 r -> return r
+            | Choice2Of2 e -> return raise e
+        }
+
+    let MergeTasks (task1: Task<'T1>, task2: Task<'T2>) : Task<struct ('T1 * 'T2)> =
+        async {
+            let! r1 = Async.AwaitTask task1
+            let! r2 = Async.AwaitTask task2
+            return struct (r1, r2)
+        }
+        |> Async.StartAsTask
+
 [<Proxy(typeof<TaskBuilderBase>); Name "TaskBuilderBase">]
 type internal TaskBuilderBaseProxy() =
     
@@ -77,21 +104,7 @@ type internal TaskBuilderBaseProxy() =
 
     [<Inline>]
     member x.Using<'TResource, 'TOverall, 'T when 'TResource :> IAsyncDisposable>(resource: 'TResource, body: 'TResource -> ResumableCode<TaskStateMachineData<'TOverall>, 'T>) =
-        async {
-            let! result =
-                async {
-                    try
-                        let! r = As<Async<'T>> (body resource)
-                        return Choice1Of2 r
-                    with e ->
-                        return Choice2Of2 e
-                }
-            if not (isNull (box resource)) then
-                do! resource.DisposeAsync().AsTask() |> Async.AwaitTask
-            match result with
-            | Choice1Of2 r -> return r
-            | Choice2Of2 e -> return raise e
-        }
+        TaskBuilderHelpers.UsingAsync resource (fun () -> As<Async<'T>> (body resource))
         |> As<ResumableCode<TaskStateMachineData<'TOverall>, 'T>>
 
 [<Proxy(typeof<TaskBuilder>); Name "TaskBuilder">]
@@ -128,12 +141,7 @@ module internal TaskBuilderExtensionsHighPriorityProxy =
     [<Inline>]
     let ``TaskBuilder.MergeSources``<'TResult1, 'TResult2>
         (_: TaskBuilder, task1: Task<'TResult1>, task2: Task<'TResult2>) =
-            async {
-                let! r1 = Async.AwaitTask task1
-                let! r2 = Async.AwaitTask task2
-                return struct (r1, r2)
-            }
-            |> Async.StartAsTask
+            TaskBuilderHelpers.MergeTasks(task1, task2)
 
 [<Name "TaskBuilderExtensions">]
 [<Proxy "Microsoft.FSharp.Control.TaskBuilderExtensions.MediumPriority, FSharp.Core">]
@@ -152,36 +160,17 @@ module internal TaskBuilderExtensionsMediumPriorityProxy =
     [<Inline; CompiledName "TaskBuilder.MergeSources">]
     let TaskBuilderMergeSourcesAsyncTask<'TResult1, 'TResult2>
         (_: TaskBuilder, computation1: Async<'TResult1>, task2: Task<'TResult2>) =
-            let task1 = Async.StartAsTask computation1
-            async {
-                let! r1 = Async.AwaitTask task1
-                let! r2 = Async.AwaitTask task2
-                return struct (r1, r2)
-            }
-            |> Async.StartAsTask
+            TaskBuilderHelpers.MergeTasks(Async.StartAsTask computation1, task2)
 
     [<Inline; CompiledName "TaskBuilder.MergeSources">]
     let TaskBuilderMergeSourcesTaskAsync<'TResult1, 'TResult2>
         (_: TaskBuilder, task1: Task<'TResult1>, computation2: Async<'TResult2>) =
-            let task2 = Async.StartAsTask computation2
-            async {
-                let! r1 = Async.AwaitTask task1
-                let! r2 = Async.AwaitTask task2
-                return struct (r1, r2)
-            }
-            |> Async.StartAsTask
+            TaskBuilderHelpers.MergeTasks(task1, Async.StartAsTask computation2)
 
     [<Inline; CompiledName "TaskBuilder.MergeSources">]
     let TaskBuilderMergeSourcesAsyncAsync<'TResult1, 'TResult2>
         (_: TaskBuilder, computation1: Async<'TResult1>, computation2: Async<'TResult2>) =
-            let task1 = Async.StartAsTask computation1
-            let task2 = Async.StartAsTask computation2
-            async {
-                let! r1 = Async.AwaitTask task1
-                let! r2 = Async.AwaitTask task2
-                return struct (r1, r2)
-            }
-            |> Async.StartAsTask
+            TaskBuilderHelpers.MergeTasks(Async.StartAsTask computation1, Async.StartAsTask computation2)
 
 [<Name "TaskBuilderExtensions">]
 [<Proxy "Microsoft.FSharp.Control.TaskBuilderExtensions.LowPriority, FSharp.Core">]

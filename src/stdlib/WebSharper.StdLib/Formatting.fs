@@ -88,8 +88,8 @@ let private isNaN (x: float) = X<bool>
 [<Inline "Object.is($x, -0)">]
 let private isNegZero (x: float) = X<bool>
 
-let private padStart (s: string) (n: int) (c: string) =
-    if len s >= n then s else repeat c (n - len s) + s
+[<Inline "$s.padStart($n, $c)">]
+let private padStart (s: string) (n: int) (c: string) = X<string>
 
 /// Inserts "," group separators into a string of integer digits.
 let private group (digits: string) =
@@ -284,7 +284,7 @@ let FormatValue (x: obj) (format: string) : string =
         | "string" -> As<string> x
         | _ -> str x
 
-[<Inline "(() => { const r = []; for (let i = 0; i < $names.length; i += 2) r.push([$names[i], $names[i + 1]]); return r.sort((a, b) => Number(b[0]) - Number(a[0])); })()">]
+[<Direct "const r = []; for (let i = 0; i < $names.length; i += 2) r.push([$names[i], $names[i + 1]]); return r.sort((a, b) => Number(b[0]) - Number(a[0]))">]
 let private flagPairs (names: obj[]) = X<obj[][]>
 
 [<Inline "$parts.join(', ')">]

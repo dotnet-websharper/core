@@ -82,9 +82,11 @@ type internal FSharpSet<'T when 'T : comparison>
         member this.GetEnumerator() =
             (T.Ascend tree).GetEnumerator()
 
+        [<Inline>]
         static member (+) (x, y) : Set<'T> =
             Set.union x y        
 
+        [<Inline>]
         static member (-) (x, y) : Set<'T> =
             Set.difference x y        
 

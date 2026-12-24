@@ -195,20 +195,23 @@ type private MathProxy =
         else
             JS.Inline("Number(Math.abs($0).toFixed($1)) * Math.sign($0)", a, digits)
 
+    /// `<` and `>` work for all number types and bigint
+    [<Name "Clamp">]
+    static member private ClampAny<'T>(value: 'T, min: 'T, max: 'T) : 'T =
+        if min >. max then raise (System.ArgumentException("min must be less than or equal to max"))
+        elif value <. min then min elif value >. max then max else value
+
     [<Inline>]
     static member Clamp(value: int, min: int, max: int) =
-        if min > max then raise (System.ArgumentException("min must be less than or equal to max"))
-        elif value < min then min elif value > max then max else value
+        MathProxy.ClampAny<int>(value, min, max)
 
     [<Inline>]
     static member Clamp(value: double, min: double, max: double) =
-        if min > max then raise (System.ArgumentException("min must be less than or equal to max"))
-        elif value < min then min elif value > max then max else value
+        MathProxy.ClampAny<double>(value, min, max)
 
     [<Inline>]
     static member Clamp(value: int64, min: int64, max: int64) =
-        if min > max then raise (System.ArgumentException("min must be less than or equal to max"))
-        elif value < min then min elif value > max then max else value
+        MathProxy.ClampAny<int64>(value, min, max)
 
     [<Inline>]
     static member Sign(value: sbyte) = sign value

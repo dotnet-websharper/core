@@ -29,6 +29,7 @@ open WebSharper.JavaScript
 
 [<Proxy(typeof<IGrouping<_, _>>)>]
 type internal IGroupingProxy<'K, 'T> =
+    [<Name "Key">]
     abstract Key : 'K
 
 [<JavaScript>]
@@ -51,6 +52,7 @@ type internal Grouping<'K, 'T> (k: 'K, v: ResizeArray<'T>) =
 [<Proxy(typeof<IOrderedEnumerable<_>>)>]
 type internal IOrderedEnumerableProxy<'T> =
     inherit seq<'T>
+    [<Name "CreateOrderedEnumerable">]
     abstract CreateOrderedEnumerable<'K>
         : keySelector: Func<'T, 'K>
         * comparer: IComparer<'K>
@@ -105,8 +107,11 @@ type internal OrderedEnumerable<'T>(source: seq<'T>, primary: IComparer<'T>) =
 [<Proxy(typeof<ILookup<_, _>>)>]
 type internal ILookupProxy<'K, 'E> =
     inherit seq<IGrouping<'K, 'E>>
+    [<Name "Item">]
     abstract Item : 'K -> seq<'E> with get
+    [<Name "Count">]
     abstract Count : int with get
+    [<Name "Contains">]
     abstract Contains : 'K -> bool
 
 /// ToLookup's result: the groups in first-occurrence order, an empty sequence for a missing key
@@ -175,23 +180,22 @@ module internal LinqErrors =
 [<JavaScript>]
 type private LinqProxy =
 
-    [<Inline>]
     static member Chunk<'T>(source: seq<'T>, size: int) : seq<'T[]> =
         if isNull source then raise (ArgumentNullException("source"))
         if size < 1 then raise (ArgumentOutOfRangeException("size"))
         Seq.chunkBySize size source
 
     [<Inline>]
-    static member Aggregate<'T>(this: seq<'T>, func: Func<'T, 'T, 'T>) : 'T =
-        Seq.reduce (fun x y -> func.Invoke(x, y)) this
+    static member Aggregate<'T>(source: seq<'T>, func: Func<'T, 'T, 'T>) : 'T =
+        Seq.reduce (fun x y -> func.Invoke(x, y)) source
 
     [<Inline>]
-    static member Aggregate<'T, 'U>(this: seq<'T>, seed: 'U, func: Func<'U, 'T, 'U>) : 'U =
-        Seq.fold (fun x y -> func.Invoke(x, y)) seed this
+    static member Aggregate<'T, 'U>(source: seq<'T>, seed: 'U, func: Func<'U, 'T, 'U>) : 'U =
+        Seq.fold (fun x y -> func.Invoke(x, y)) seed source
 
     [<Inline>]
-    static member Aggregate<'T, 'U, 'R>(this: seq<'T>, seed: 'U, func: Func<'U, 'T, 'U>, resultSelector: Func<'U, 'R>) : 'R =
-        resultSelector.Invoke(Seq.fold (fun x y -> func.Invoke(x, y)) seed this)
+    static member Aggregate<'T, 'U, 'R>(source: seq<'T>, seed: 'U, func: Func<'U, 'T, 'U>, resultSelector: Func<'U, 'R>) : 'R =
+        resultSelector.Invoke(Seq.fold (fun x y -> func.Invoke(x, y)) seed source)
 
     [<Name "AggregateBy">]
     static member AggregateByImpl<'T,'K,'A>(source: seq<'T>, keySelector: Func<'T, 'K>, seedSelector: Func<'K,'A>, func: Func<'A,'T,'A>, keyComparer: IEqualityComparer<'K>) : seq<KeyValuePair<'K,'A>> =
@@ -211,33 +215,33 @@ type private LinqProxy =
         LinqProxy.AggregateByImpl(source, keySelector, (fun _ -> seed), func, keyComparer)
 
     [<Inline>]
-    static member All<'T>(this: seq<'T>, predicate: Func<'T, bool>) : bool =
-        Seq.forall predicate.Invoke this
+    static member All<'T>(source: seq<'T>, predicate: Func<'T, bool>) : bool =
+        Seq.forall predicate.Invoke source
 
     [<Inline>]
-    static member Any<'T>(this: seq<'T>) : bool =
-        not (Seq.isEmpty this)
+    static member Any<'T>(source: seq<'T>) : bool =
+        not (Seq.isEmpty source)
 
     [<Inline>]
-    static member Any<'T>(this: seq<'T>, predicate: Func<'T, bool>) : bool =
-        Seq.exists predicate.Invoke this
+    static member Any<'T>(source: seq<'T>, predicate: Func<'T, bool>) : bool =
+        Seq.exists predicate.Invoke source
 
     [<Inline>]
-    static member AsEnumerable<'T>(this: seq<'T>) : seq<'T> =
-        this
+    static member AsEnumerable<'T>(source: seq<'T>) : seq<'T> =
+        source
 
     [<Inline>]
-    static member Average(this: seq<Nullable<int>>) : Nullable<float> =
-        LinqProxy.Average(Seq.cast<Nullable<float>> this)
+    static member Average(source: seq<Nullable<int>>) : Nullable<float> =
+        LinqProxy.Average(Seq.cast<Nullable<float>> source)
 
     [<Inline>]
-    static member Average(this: seq<Nullable<int64>>) : Nullable<float> =
-        LinqProxy.Average(Seq.cast<Nullable<float>> this)
+    static member Average(source: seq<Nullable<int64>>) : Nullable<float> =
+        LinqProxy.Average(Seq.cast<Nullable<float>> source)
 
     [<Name "AverageNullable">]
-    static member Average(this: seq<Nullable<float>>) : Nullable<float> =
+    static member Average(source: seq<Nullable<float>>) : Nullable<float> =
         let mutable x = [||]
-        use e = this.GetEnumerator()
+        use e = source.GetEnumerator()
         while e.MoveNext() do
             if e.Current.HasValue then
                 x.JS.Push e.Current.Value |> ignore
@@ -247,67 +251,67 @@ type private LinqProxy =
             Nullable(Seq.sum x / float x.Length)
 
     [<Inline>]
-    static member Average(this: seq<float>) : float =
-        Seq.average (LinqErrors.nonEmpty this)
+    static member Average(source: seq<float>) : float =
+        Seq.average (LinqErrors.nonEmpty source)
 
     [<Inline>]
-    static member Average(this: seq<int64>) : float =
-        Seq.average (LinqErrors.nonEmpty (Seq.cast<float> this))
+    static member Average(source: seq<int64>) : float =
+        Seq.average (LinqErrors.nonEmpty (Seq.cast<float> source))
 
     [<Inline>]
-    static member Average(this: seq<int>) : float =
-        Seq.average (LinqErrors.nonEmpty (Seq.cast<float> this))
+    static member Average(source: seq<int>) : float =
+        Seq.average (LinqErrors.nonEmpty (Seq.cast<float> source))
 
     [<Name "AverageNullableDecimal">]
-    static member Average(this: seq<Nullable<decimal>>) : Nullable<decimal> =
+    static member Average(source: seq<Nullable<decimal>>) : Nullable<decimal> =
         let mutable sum = Nullable<decimal>()
         let mutable count = 0
-        for x in this do
+        for x in source do
             if x.HasValue then
                 sum <- if count = 0 then x else Nullable(LinqDecimals.add sum.Value x.Value)
                 count <- count + 1
         if count = 0 then sum else Nullable(LinqDecimals.divideByInt sum.Value count)
 
     [<Name "AverageDecimal">]
-    static member Average(this: seq<decimal>) : decimal =
-        let res = LinqProxy.Average(Seq.cast<Nullable<decimal>> this)
+    static member Average(source: seq<decimal>) : decimal =
+        let res = LinqProxy.Average(Seq.cast<Nullable<decimal>> source)
         if res.HasValue then res.Value else LinqErrors.noElements ()
 
     [<Inline>]
-    static member Average<'T>(this: seq<'T>, selector: Func<'T, Nullable<decimal>>) : Nullable<decimal> =
-        LinqProxy.Average (Seq.map selector.Invoke this)
+    static member Average<'T>(source: seq<'T>, selector: Func<'T, Nullable<decimal>>) : Nullable<decimal> =
+        LinqProxy.Average (Seq.map selector.Invoke source)
 
     [<Inline>]
-    static member Average<'T>(this: seq<'T>, selector: Func<'T, decimal>) : decimal =
-        LinqProxy.Average (Seq.map selector.Invoke this)
+    static member Average<'T>(source: seq<'T>, selector: Func<'T, decimal>) : decimal =
+        LinqProxy.Average (Seq.map selector.Invoke source)
 
     [<Inline>]
-    static member Average<'T>(this: seq<'T>, selector: Func<'T, Nullable<int64>>) : Nullable<float> =
-        LinqProxy.Average (Seq.cast<Nullable<float>> (Seq.map selector.Invoke this))
+    static member Average<'T>(source: seq<'T>, selector: Func<'T, Nullable<int64>>) : Nullable<float> =
+        LinqProxy.Average (Seq.cast<Nullable<float>> (Seq.map selector.Invoke source))
 
     [<Inline>]
-    static member Average<'T>(this: seq<'T>, selector: Func<'T, int64>) : float =
-        Seq.average (Seq.cast<float> (Seq.map selector.Invoke this))
+    static member Average<'T>(source: seq<'T>, selector: Func<'T, int64>) : float =
+        Seq.average (Seq.cast<float> (Seq.map selector.Invoke source))
 
     [<Inline>]
-    static member Average<'T>(this: seq<'T>, selector: Func<'T, Nullable<int>>) : Nullable<float> =
-        LinqProxy.Average (Seq.cast<Nullable<float>> (Seq.map selector.Invoke this))
+    static member Average<'T>(source: seq<'T>, selector: Func<'T, Nullable<int>>) : Nullable<float> =
+        LinqProxy.Average (Seq.cast<Nullable<float>> (Seq.map selector.Invoke source))
 
     [<Inline>]
-    static member Average<'T>(this: seq<'T>, selector: Func<'T, Nullable<float>>) : Nullable<float> =
-        LinqProxy.Average (Seq.map selector.Invoke this)
+    static member Average<'T>(source: seq<'T>, selector: Func<'T, Nullable<float>>) : Nullable<float> =
+        LinqProxy.Average (Seq.map selector.Invoke source)
 
     [<Inline>]
-    static member Average<'T>(this: seq<'T>, selector: Func<'T, float>) : float =
-        Seq.average (Seq.map selector.Invoke this)
+    static member Average<'T>(source: seq<'T>, selector: Func<'T, float>) : float =
+        Seq.average (Seq.map selector.Invoke source)
 
     [<Inline>]
-    static member Average<'T>(this: seq<'T>, selector: Func<'T, int>) : float =
-        Seq.average (Seq.cast<float> (Seq.map selector.Invoke this))
+    static member Average<'T>(source: seq<'T>, selector: Func<'T, int>) : float =
+        Seq.average (Seq.cast<float> (Seq.map selector.Invoke source))
 
     [<Inline>]
-    static member Cast<'T>(this: IEnumerable) : seq<'T> =
-        Seq.cast this
+    static member Cast<'T>(source: IEnumerable) : seq<'T> =
+        Seq.cast source
 
     /// Enumerable.Cast<T> for a T the C# compiler can test (numbers, bool, string, classes), see CodeReader:
     /// each item is checked when enumerated, null passes, and a value of another type throws InvalidCastException
@@ -318,53 +322,53 @@ type private LinqProxy =
             else raise (System.InvalidCastException("Unable to cast object to type '" + typeName + "'."))))
 
     [<Inline>]
-    static member Concat<'T>(this: seq<'T>, second: seq<'T>) : seq<'T> =
-        Seq.append this second
+    static member Concat<'T>(source: seq<'T>, second: seq<'T>) : seq<'T> =
+        Seq.append source second
 
     [<Inline>]
-    static member Contains<'T>(this: seq<'T>, value: 'T) : bool =
-        LinqProxy.Contains(this, value, EqualityComparer.Default)
+    static member Contains<'T>(source: seq<'T>, value: 'T) : bool =
+        LinqProxy.Contains(source, value, EqualityComparer.Default)
 
     [<Inline>]
-    static member Contains<'T>(this: seq<'T>, value: 'T, comparer: IEqualityComparer<'T>) : bool =
-        Seq.exists (fun x -> comparer.Equals(value, x)) this
+    static member Contains<'T>(source: seq<'T>, value: 'T, comparer: IEqualityComparer<'T>) : bool =
+        Seq.exists (fun x -> comparer.Equals(value, x)) source
 
     [<Inline>]
-    static member Count<'T>(this: seq<'T>) : int =
-        Seq.length this
+    static member Count<'T>(source: seq<'T>) : int =
+        Seq.length source
 
     [<Inline>]
-    static member Count<'T>(this: seq<'T>, predicate: Func<'T, bool>) : int =
-        Seq.length (Seq.filter predicate.Invoke this)
+    static member Count<'T>(source: seq<'T>, predicate: Func<'T, bool>) : int =
+        Seq.length (Seq.filter predicate.Invoke source)
 
     [<Name "CountBy">]
-    static member CountByImpl<'T, 'K>(this: seq<'T>, keySelector: Func<'T, 'K>, keyComparer: IEqualityComparer<'K>) : seq<KeyValuePair<'K, int>> =
-        this.GroupBy(keySelector, keyComparer)
+    static member CountByImpl<'T, 'K>(source: seq<'T>, keySelector: Func<'T, 'K>, keyComparer: IEqualityComparer<'K>) : seq<KeyValuePair<'K, int>> =
+        source.GroupBy(keySelector, keyComparer)
         |> Seq.map (fun g ->
             KeyValuePair(g.Key, As<Grouping<'K, 'T>>(g).AsArray().Length)
         )
 
     [<Inline>]
-    static member CountBy<'T, 'K>(this: seq<'T>, keySelector: Func<'T, 'K>, keyComparer: IEqualityComparer<'K>) : seq<KeyValuePair<'K, int>> =
+    static member CountBy<'T, 'K>(source: seq<'T>, keySelector: Func<'T, 'K>, keyComparer: IEqualityComparer<'K>) : seq<KeyValuePair<'K, int>> =
         let keyComparer = if isNull keyComparer then EqualityComparer.Default :> IEqualityComparer<'K> else keyComparer
-        LinqProxy.CountByImpl(this, keySelector, keyComparer)
+        LinqProxy.CountByImpl(source, keySelector, keyComparer)
 
     [<Inline>]
-    static member DefaultIfEmpty<'T>(this: seq<'T>) : seq<'T> =
-        LinqProxy.DefaultIfEmpty(this, Unchecked.defaultof<'T>)
+    static member DefaultIfEmpty<'T>(source: seq<'T>) : seq<'T> =
+        LinqProxy.DefaultIfEmpty(source, Unchecked.defaultof<'T>)
 
-    static member DefaultIfEmpty<'T>(this: seq<'T>, defaultValue: 'T) : seq<'T> =
-        if Seq.isEmpty this then
+    static member DefaultIfEmpty<'T>(source: seq<'T>, defaultValue: 'T) : seq<'T> =
+        if Seq.isEmpty source then
             Seq.singleton defaultValue
-        else this
+        else source
 
     [<Inline>]
-    static member Distinct<'T>(this: seq<'T>) : seq<'T> =
-        LinqProxy.Distinct(this, EqualityComparer.Default)
+    static member Distinct<'T>(source: seq<'T>) : seq<'T> =
+        LinqProxy.Distinct(source, EqualityComparer.Default)
 
-    static member Distinct<'T>(this: seq<'T>, comparer: IEqualityComparer<'T>) : seq<'T> =
+    static member Distinct<'T>(source: seq<'T>, comparer: IEqualityComparer<'T>) : seq<'T> =
         seq {
-            use e = this.GetEnumerator()
+            use e = source.GetEnumerator()
             let tbl = HashSet(comparer)
             while e.MoveNext() do
                 if tbl.Add(e.Current) then
@@ -372,16 +376,16 @@ type private LinqProxy =
         }
 
     [<Inline>]
-    static member ElementAt<'T>(this: seq<'T>, index: int): 'T =
-        Seq.item index this
+    static member ElementAt<'T>(source: seq<'T>, index: int): 'T =
+        Seq.item index source
 
     [<Inline>]
-    static member ElementAtOrDefault<'T>(this: seq<'T>, index: int) =
-        LinqProxy.JSElementAtOrDefault(this, index, Unchecked.defaultof<'T>)
+    static member ElementAtOrDefault<'T>(source: seq<'T>, index: int) =
+        LinqProxy.JSElementAtOrDefault(source, index, Unchecked.defaultof<'T>)
 
     [<Name "ElementAtOrDefault">]
-    static member JSElementAtOrDefault<'T>(this: seq<'T>, index: int, defaultValue: 'T) : 'T =
-        try Seq.item index this
+    static member JSElementAtOrDefault<'T>(source: seq<'T>, index: int, defaultValue: 'T) : 'T =
+        try Seq.item index source
         with _ -> defaultValue
 
     [<Inline>]
@@ -389,65 +393,65 @@ type private LinqProxy =
         Seq.empty
 
     [<Inline>]
-    static member Except<'T>(this: seq<'T>, second: seq<'T>) : seq<'T> =
-        LinqProxy.Except(this, second, EqualityComparer.Default)
+    static member Except<'T>(source: seq<'T>, second: seq<'T>) : seq<'T> =
+        LinqProxy.Except(source, second, EqualityComparer.Default)
 
-    static member Except<'T>(this: seq<'T>, second: seq<'T>, comparer: IEqualityComparer<'T>) : seq<'T> =
-        let tbl = HashSet(this, comparer)
+    static member Except<'T>(source: seq<'T>, second: seq<'T>, comparer: IEqualityComparer<'T>) : seq<'T> =
+        let tbl = HashSet(source, comparer)
         for x in second do tbl.Remove(x) |> ignore
         tbl :> _
 
-    static member First<'T>(this: seq<'T>) : 'T =
-        use e = this.GetEnumerator()
+    static member First<'T>(source: seq<'T>) : 'T =
+        use e = source.GetEnumerator()
         if e.MoveNext() then e.Current else LinqErrors.noElements ()
 
     [<Inline>]
-    static member First<'T>(this: seq<'T>, predicate: Func<'T, bool>) : 'T =
-        Seq.find predicate.Invoke this
+    static member First<'T>(source: seq<'T>, predicate: Func<'T, bool>) : 'T =
+        Seq.find predicate.Invoke source
 
     [<Inline>]
-    static member FirstOrDefault<'T>(this: seq<'T>) : 'T =
-        LinqProxy.JSFirstOrDefault(this, Unchecked.defaultof<'T>)
+    static member FirstOrDefault<'T>(source: seq<'T>) : 'T =
+        LinqProxy.JSFirstOrDefault(source, Unchecked.defaultof<'T>)
 
     [<Name "FirstOrDefault">]
-    static member JSFirstOrDefault<'T>(this: seq<'T>, defaultValue: 'T) : 'T =
-        use e = this.GetEnumerator()
+    static member JSFirstOrDefault<'T>(source: seq<'T>, defaultValue: 'T) : 'T =
+        use e = source.GetEnumerator()
         if e.MoveNext() then e.Current else defaultValue
 
     [<Inline>]
-    static member FirstOrDefault<'T>(this: seq<'T>, predicate: Func<'T, bool>) : 'T =
-        LinqProxy.JSFirstOrDefault(this, predicate, Unchecked.defaultof<'T>)
+    static member FirstOrDefault<'T>(source: seq<'T>, predicate: Func<'T, bool>) : 'T =
+        LinqProxy.JSFirstOrDefault(source, predicate, Unchecked.defaultof<'T>)
 
     [<Name "FirstOrDefaultWhere">]
-    static member JSFirstOrDefault<'T>(this: seq<'T>, predicate: Func<'T, bool>, defaultValue: 'T) : 'T =
-        match Seq.tryFind predicate.Invoke this with
+    static member JSFirstOrDefault<'T>(source: seq<'T>, predicate: Func<'T, bool>, defaultValue: 'T) : 'T =
+        match Seq.tryFind predicate.Invoke source with
         | Some x -> x
         | None -> defaultValue
 
     [<Inline>]
-    static member GroupBy<'T, 'K when 'K : equality>(this: seq<'T>, keySelector: Func<'T, 'K>) : seq<IGrouping<'K, 'T>> =
-        LinqProxy.GroupBy(this, keySelector, EqualityComparer.Default)
+    static member GroupBy<'T, 'K when 'K : equality>(source: seq<'T>, keySelector: Func<'T, 'K>) : seq<IGrouping<'K, 'T>> =
+        LinqProxy.GroupBy(source, keySelector, EqualityComparer.Default)
 
     [<Inline>]
-    static member GroupBy<'T, 'K when 'K : equality>(this: seq<'T>, keySelector: Func<'T, 'K>, comparer: IEqualityComparer<'K>) : seq<IGrouping<'K, 'T>> =
-        LinqProxy.GroupBy(this, keySelector, (fun x -> x), comparer)
+    static member GroupBy<'T, 'K when 'K : equality>(source: seq<'T>, keySelector: Func<'T, 'K>, comparer: IEqualityComparer<'K>) : seq<IGrouping<'K, 'T>> =
+        LinqProxy.GroupBy(source, keySelector, (fun x -> x), comparer)
 
     [<Inline>]
-    static member GroupBy<'T, 'K, 'R when 'K : equality>(this: seq<'T>, keySelector: Func<'T, 'K>, resultSelector: Func<'K, seq<'T>, 'R>) : seq<'R> =
-        LinqProxy.GroupBy(this, keySelector, resultSelector, EqualityComparer.Default)
+    static member GroupBy<'T, 'K, 'R when 'K : equality>(source: seq<'T>, keySelector: Func<'T, 'K>, resultSelector: Func<'K, seq<'T>, 'R>) : seq<'R> =
+        LinqProxy.GroupBy(source, keySelector, resultSelector, EqualityComparer.Default)
 
     [<Inline>]
-    static member GroupBy<'T, 'K, 'E when 'K : equality>(this: seq<'T>, keySelector: Func<'T, 'K>, elementSelector: Func<'T, 'E>) : seq<IGrouping<'K, 'E>> =
-        LinqProxy.GroupBy(this, keySelector, elementSelector, EqualityComparer.Default)
+    static member GroupBy<'T, 'K, 'E when 'K : equality>(source: seq<'T>, keySelector: Func<'T, 'K>, elementSelector: Func<'T, 'E>) : seq<IGrouping<'K, 'E>> =
+        LinqProxy.GroupBy(source, keySelector, elementSelector, EqualityComparer.Default)
 
-    static member GroupBy<'T, 'K, 'E when 'K : equality>(this: seq<'T>, keySelector: Func<'T, 'K>, elementSelector: Func<'T, 'E>, comparer: IEqualityComparer<'K>) : seq<IGrouping<'K, 'E>> =
+    static member GroupBy<'T, 'K, 'E when 'K : equality>(source: seq<'T>, keySelector: Func<'T, 'K>, elementSelector: Func<'T, 'E>, comparer: IEqualityComparer<'K>) : seq<IGrouping<'K, 'E>> =
         Seq.delay (fun () ->
             // Using an array instead of a seq is important here: the returned groupings
             // use a ResizeArray that is filled here, so this enumeration must be finished
             // before the user can enumerate any of the groupings.
             [|
                 let t = Dictionary<'K, ResizeArray<'E>>(comparer)
-                for x in this do
+                for x in source do
                     let k = keySelector.Invoke x
                     let e = elementSelector.Invoke x
                     match t.TryGetValue k with
@@ -461,16 +465,16 @@ type private LinqProxy =
         )
 
     [<Inline>]
-    static member GroupBy<'T, 'K, 'R when 'K : equality>(this: seq<'T>, keySelector: Func<'T, 'K>, resultSelector: Func<'K, seq<'T>, 'R>, comparer: IEqualityComparer<'K>) : seq<'R> =
-        LinqProxy.GroupBy(this, keySelector, (fun x -> x), resultSelector, comparer)
+    static member GroupBy<'T, 'K, 'R when 'K : equality>(source: seq<'T>, keySelector: Func<'T, 'K>, resultSelector: Func<'K, seq<'T>, 'R>, comparer: IEqualityComparer<'K>) : seq<'R> =
+        LinqProxy.GroupBy(source, keySelector, (fun x -> x), resultSelector, comparer)
 
     [<Inline>]
-    static member GroupBy<'T, 'K, 'E, 'R when 'K : equality>(this: seq<'T>, keySelector: Func<'T, 'K>, elementSelector: Func<'T, 'E>, resultSelector: Func<'K, seq<'E>, 'R>) : seq<'R> =
-        LinqProxy.GroupBy(this, keySelector, elementSelector, resultSelector, EqualityComparer.Default)
+    static member GroupBy<'T, 'K, 'E, 'R when 'K : equality>(source: seq<'T>, keySelector: Func<'T, 'K>, elementSelector: Func<'T, 'E>, resultSelector: Func<'K, seq<'E>, 'R>) : seq<'R> =
+        LinqProxy.GroupBy(source, keySelector, elementSelector, resultSelector, EqualityComparer.Default)
 
     [<Name "GroupByResult">]
-    static member GroupBy<'T, 'K, 'E, 'R when 'K : equality>(this: seq<'T>, keySelector: Func<'T, 'K>, elementSelector: Func<'T, 'E>, resultSelector: Func<'K, seq<'E>, 'R>, comparer: IEqualityComparer<'K>) : seq<'R> =
-        LinqProxy.GroupBy(this, keySelector, elementSelector, comparer)
+    static member GroupBy<'T, 'K, 'E, 'R when 'K : equality>(source: seq<'T>, keySelector: Func<'T, 'K>, elementSelector: Func<'T, 'E>, resultSelector: Func<'K, seq<'E>, 'R>, comparer: IEqualityComparer<'K>) : seq<'R> =
+        LinqProxy.GroupBy(source, keySelector, elementSelector, comparer)
         |> Seq.map (fun g -> resultSelector.Invoke(g.Key, g))
 
     [<Inline>]
@@ -501,22 +505,22 @@ type private LinqProxy =
         )
 
     [<Inline>]
-    static member Index<'T>(this: seq<'T>) : seq<struct (int * 'T)> =
-        this |> Seq.mapi (fun i x -> struct (i, x))
+    static member Index<'T>(source: seq<'T>) : seq<struct (int * 'T)> =
+        source |> Seq.mapi (fun i x -> struct (i, x))
 
     [<Inline>]
     static member InfiniteSequence<'T when 'T :> System.Numerics.INumber<'T>>(start: 'T, step: 'T) : seq<'T> =
         Seq.unfold (fun s -> Some (s, s + step)) start
 
     [<Inline>]
-    static member Intersect<'T>(this: seq<'T>, second: seq<'T>) : seq<'T> =
-        LinqProxy.Intersect(this, second, EqualityComparer.Default)
+    static member Intersect<'T>(source: seq<'T>, second: seq<'T>) : seq<'T> =
+        LinqProxy.Intersect(source, second, EqualityComparer.Default)
 
-    static member Intersect<'T>(this: seq<'T>, second: seq<'T>, comparer: IEqualityComparer<'T>) : seq<'T> =
+    static member Intersect<'T>(source: seq<'T>, second: seq<'T>, comparer: IEqualityComparer<'T>) : seq<'T> =
         // in the order of the first sequence, like .NET
         seq {
             let t2 = HashSet(second, comparer)
-            for x in this do
+            for x in source do
                 if t2.Remove(x) then
                     yield x
         }
@@ -550,209 +554,209 @@ type private LinqProxy =
             |] :> _
         )
 
-    static member Last<'T>(this: seq<'T>) : 'T =
-        let a = LinqErrors.nonEmpty this
+    static member Last<'T>(source: seq<'T>) : 'T =
+        let a = LinqErrors.nonEmpty source
         a.[a.Length - 1]
 
-    static member LastPred(this: seq<'T>, predicate: Func<'T, bool>) : option<'T> =
-        (None, this)
+    static member LastPred(source: seq<'T>, predicate: Func<'T, bool>) : option<'T> =
+        (None, source)
         ||> Seq.fold (fun acc elt ->
             if predicate.Invoke elt then Some elt else acc)
 
     [<Name "LastWhere">]
-    static member Last<'T>(this: seq<'T>, predicate: Func<'T, bool>) : 'T =
-        match LinqProxy.LastPred(this, predicate) with
+    static member Last<'T>(source: seq<'T>, predicate: Func<'T, bool>) : 'T =
+        match LinqProxy.LastPred(source, predicate) with
         | Some x -> x
         | None -> invalidOp "Sequence contains no matching element"
 
     [<Inline>]
-    static member LastOrDefault<'T>(this: seq<'T>) : 'T =
-        Enumerable.LastOrDefault(this, fun _ -> true)
+    static member LastOrDefault<'T>(source: seq<'T>) : 'T =
+        Enumerable.LastOrDefault(source, fun _ -> true)
 
     [<Inline>]
-    static member LastOrDefault<'T>(this: seq<'T>, predicate: Func<'T, bool>) : 'T =
-        LinqProxy.JSLastOrDefault(this, predicate, Unchecked.defaultof<'T>)
+    static member LastOrDefault<'T>(source: seq<'T>, predicate: Func<'T, bool>) : 'T =
+        LinqProxy.JSLastOrDefault(source, predicate, Unchecked.defaultof<'T>)
 
     [<Name "LastOrDefault">]
-    static member JSLastOrDefault<'T>(this: seq<'T>, predicate: Func<'T, bool>, defaultValue: 'T) : 'T =
-        match LinqProxy.LastPred(this, predicate) with
+    static member JSLastOrDefault<'T>(source: seq<'T>, predicate: Func<'T, bool>, defaultValue: 'T) : 'T =
+        match LinqProxy.LastPred(source, predicate) with
         | Some x -> x
         | None -> defaultValue
 
     [<Inline>]
-    static member LongCount<'T>(this: seq<'T>) : int64 =
-        int64 (Enumerable.Count(this))
+    static member LongCount<'T>(source: seq<'T>) : int64 =
+        int64 (Enumerable.Count(source))
 
     [<Inline>]
-    static member LongCount<'T>(this: seq<'T>, predicate: Func<'T, bool>) : int64 =
-        int64 (Enumerable.Count(this, predicate))
+    static member LongCount<'T>(source: seq<'T>, predicate: Func<'T, bool>) : int64 =
+        int64 (Enumerable.Count(source, predicate))
 
     [<Inline>]
-    static member Max(this: seq<Nullable<int>>) : Nullable<int> =
-        As(LinqProxy.Max(Seq.cast<Nullable<float>> this))
+    static member Max(source: seq<Nullable<int>>) : Nullable<int> =
+        As(LinqProxy.Max(Seq.cast<Nullable<float>> source))
 
     [<Inline>]
-    static member Max(this: seq<float>) : float =
-        Seq.max (LinqErrors.nonEmpty this)
+    static member Max(source: seq<float>) : float =
+        Seq.max (LinqErrors.nonEmpty source)
 
     [<Inline>]
-    static member Max(this: seq<Nullable<int64>>) : Nullable<int64> =
-        As(LinqProxy.Max(Seq.cast<Nullable<float>> this))
+    static member Max(source: seq<Nullable<int64>>) : Nullable<int64> =
+        As(LinqProxy.Max(Seq.cast<Nullable<float>> source))
 
     [<Inline>]
-    static member Max(this: seq<int64>) : int64 =
-        Seq.max (LinqErrors.nonEmpty this)
+    static member Max(source: seq<int64>) : int64 =
+        Seq.max (LinqErrors.nonEmpty source)
 
     [<Name "MaxNullable">]
-    static member Max(this: seq<Nullable<float>>) : Nullable<float> =
-        let s = this |> Seq.choose (fun x -> if x.HasValue then Some x.Value else None)
+    static member Max(source: seq<Nullable<float>>) : Nullable<float> =
+        let s = source |> Seq.choose (fun x -> if x.HasValue then Some x.Value else None)
         if Seq.isEmpty s then Nullable() else Nullable(Seq.max s)
 
     [<Inline>]
-    static member Max(this: seq<int>) : int =
-        Seq.max (LinqErrors.nonEmpty this)
+    static member Max(source: seq<int>) : int =
+        Seq.max (LinqErrors.nonEmpty source)
 
     [<Inline>]
-    static member Max<'T when 'T : comparison>(this: seq<'T>) : 'T =
-        Seq.max (LinqErrors.nonEmpty this)
+    static member Max<'T when 'T : comparison>(source: seq<'T>) : 'T =
+        Seq.max (LinqErrors.nonEmpty source)
 
     [<Name "MaxNullableDecimal">]
-    static member Max(this: seq<Nullable<decimal>>) : Nullable<decimal> =
-        let s = this |> Seq.choose (fun x -> if x.HasValue then Some x.Value else None)
+    static member Max(source: seq<Nullable<decimal>>) : Nullable<decimal> =
+        let s = source |> Seq.choose (fun x -> if x.HasValue then Some x.Value else None)
         if Seq.isEmpty s then Nullable() else Nullable(Seq.max s)
 
     [<Inline>]
-    static member Max(this: seq<decimal>) : decimal =
-        Seq.max (LinqErrors.nonEmpty this)
+    static member Max(source: seq<decimal>) : decimal =
+        Seq.max (LinqErrors.nonEmpty source)
 
     [<Inline>]
-    static member Max<'T>(this: seq<'T>, selector: Func<'T, Nullable<decimal>>) : Nullable<decimal> =
-        LinqProxy.Max(Seq.map selector.Invoke this)
+    static member Max<'T>(source: seq<'T>, selector: Func<'T, Nullable<decimal>>) : Nullable<decimal> =
+        LinqProxy.Max(Seq.map selector.Invoke source)
 
     [<Inline>]
-    static member Max<'T>(this: seq<'T>, selector: Func<'T, decimal>) : decimal =
-        LinqProxy.Max(Seq.map selector.Invoke this)
+    static member Max<'T>(source: seq<'T>, selector: Func<'T, decimal>) : decimal =
+        LinqProxy.Max(Seq.map selector.Invoke source)
 
     [<Inline>]
-    static member Max<'T>(this: seq<'T>, selector: Func<'T, int64>) : int64 =
-        LinqProxy.Max(Seq.map selector.Invoke this)
+    static member Max<'T>(source: seq<'T>, selector: Func<'T, int64>) : int64 =
+        LinqProxy.Max(Seq.map selector.Invoke source)
 
     [<Inline>]
-    static member Max<'T>(this: seq<'T>, selector: Func<'T, float>) : float =
-        LinqProxy.Max(Seq.map selector.Invoke this)
+    static member Max<'T>(source: seq<'T>, selector: Func<'T, float>) : float =
+        LinqProxy.Max(Seq.map selector.Invoke source)
 
     [<Inline>]
-    static member Max<'T>(this: seq<'T>, selector: Func<'T, Nullable<float>>) : Nullable<float> =
-        LinqProxy.Max(Seq.map selector.Invoke this)
+    static member Max<'T>(source: seq<'T>, selector: Func<'T, Nullable<float>>) : Nullable<float> =
+        LinqProxy.Max(Seq.map selector.Invoke source)
 
     [<Inline>]
-    static member Max<'T>(this: seq<'T>, selector: Func<'T, Nullable<int64>>) : Nullable<int64> =
-        LinqProxy.Max(Seq.map selector.Invoke this)
+    static member Max<'T>(source: seq<'T>, selector: Func<'T, Nullable<int64>>) : Nullable<int64> =
+        LinqProxy.Max(Seq.map selector.Invoke source)
 
     [<Inline>]
-    static member Max<'T>(this: seq<'T>, selector: Func<'T, Nullable<int>>) : Nullable<int> =
-        LinqProxy.Max(Seq.map selector.Invoke this)
+    static member Max<'T>(source: seq<'T>, selector: Func<'T, Nullable<int>>) : Nullable<int> =
+        LinqProxy.Max(Seq.map selector.Invoke source)
 
     [<Inline>]
-    static member Max<'T>(this: seq<'T>, selector: Func<'T, int>) : int =
-        LinqProxy.Max(Seq.map selector.Invoke this)
+    static member Max<'T>(source: seq<'T>, selector: Func<'T, int>) : int =
+        LinqProxy.Max(Seq.map selector.Invoke source)
 
     [<Inline>]
-    static member Max<'T, 'R when 'R : comparison>(this: seq<'T>, selector: Func<'T, 'R>) : 'R =
-        LinqProxy.Max(Seq.map selector.Invoke this)
+    static member Max<'T, 'R when 'R : comparison>(source: seq<'T>, selector: Func<'T, 'R>) : 'R =
+        LinqProxy.Max(Seq.map selector.Invoke source)
 
     [<Inline>]
-    static member Min(this: seq<Nullable<int>>) : Nullable<int> =
-        As(LinqProxy.Min(Seq.cast<Nullable<float>> this))
+    static member Min(source: seq<Nullable<int>>) : Nullable<int> =
+        As(LinqProxy.Min(Seq.cast<Nullable<float>> source))
 
     [<Inline>]
-    static member Min(this: seq<float>) : float =
-        Seq.min (LinqErrors.nonEmpty this)
+    static member Min(source: seq<float>) : float =
+        Seq.min (LinqErrors.nonEmpty source)
 
     [<Inline>]
-    static member Min(this: seq<Nullable<int64>>) : Nullable<int64> =
-        As(LinqProxy.Min(Seq.cast<Nullable<float>> this))
+    static member Min(source: seq<Nullable<int64>>) : Nullable<int64> =
+        As(LinqProxy.Min(Seq.cast<Nullable<float>> source))
 
     [<Inline>]
-    static member Min(this: seq<int64>) : int64 =
-        Seq.min (LinqErrors.nonEmpty this)
+    static member Min(source: seq<int64>) : int64 =
+        Seq.min (LinqErrors.nonEmpty source)
 
     [<Name "MinNullable">]
-    static member Min(this: seq<Nullable<float>>) : Nullable<float> =
-        let s = this |> Seq.choose (fun x -> if x.HasValue then Some x.Value else None)
+    static member Min(source: seq<Nullable<float>>) : Nullable<float> =
+        let s = source |> Seq.choose (fun x -> if x.HasValue then Some x.Value else None)
         if Seq.isEmpty s then Nullable() else Nullable(Seq.min s)
 
     [<Inline>]
-    static member Min(this: seq<int>) : int =
-        Seq.min (LinqErrors.nonEmpty this)
+    static member Min(source: seq<int>) : int =
+        Seq.min (LinqErrors.nonEmpty source)
 
     [<Inline>]
-    static member Min<'T when 'T : comparison>(this: seq<'T>) : 'T =
-        Seq.min (LinqErrors.nonEmpty this)
+    static member Min<'T when 'T : comparison>(source: seq<'T>) : 'T =
+        Seq.min (LinqErrors.nonEmpty source)
 
     [<Name "MinNullableDecimal">]
-    static member Min(this: seq<Nullable<decimal>>) : Nullable<decimal> =
-        let s = this |> Seq.choose (fun x -> if x.HasValue then Some x.Value else None)
+    static member Min(source: seq<Nullable<decimal>>) : Nullable<decimal> =
+        let s = source |> Seq.choose (fun x -> if x.HasValue then Some x.Value else None)
         if Seq.isEmpty s then Nullable() else Nullable(Seq.min s)
 
     [<Inline>]
-    static member Min(this: seq<decimal>) : decimal =
-        Seq.min (LinqErrors.nonEmpty this)
+    static member Min(source: seq<decimal>) : decimal =
+        Seq.min (LinqErrors.nonEmpty source)
 
     [<Inline>]
-    static member Min<'T>(this: seq<'T>, selector: Func<'T, Nullable<decimal>>) : Nullable<decimal> =
-        LinqProxy.Min(Seq.map selector.Invoke this)
+    static member Min<'T>(source: seq<'T>, selector: Func<'T, Nullable<decimal>>) : Nullable<decimal> =
+        LinqProxy.Min(Seq.map selector.Invoke source)
 
     [<Inline>]
-    static member Min<'T>(this: seq<'T>, selector: Func<'T, decimal>) : decimal =
-        LinqProxy.Min(Seq.map selector.Invoke this)
+    static member Min<'T>(source: seq<'T>, selector: Func<'T, decimal>) : decimal =
+        LinqProxy.Min(Seq.map selector.Invoke source)
 
     [<Inline>]
-    static member Min<'T>(this: seq<'T>, selector: Func<'T, int64>) : int64 =
-        LinqProxy.Min(Seq.map selector.Invoke this)
+    static member Min<'T>(source: seq<'T>, selector: Func<'T, int64>) : int64 =
+        LinqProxy.Min(Seq.map selector.Invoke source)
 
     [<Inline>]
-    static member Min<'T>(this: seq<'T>, selector: Func<'T, float>) : float =
-        LinqProxy.Min(Seq.map selector.Invoke this)
+    static member Min<'T>(source: seq<'T>, selector: Func<'T, float>) : float =
+        LinqProxy.Min(Seq.map selector.Invoke source)
 
     [<Inline>]
-    static member Min<'T>(this: seq<'T>, selector: Func<'T, Nullable<float>>) : Nullable<float> =
-        LinqProxy.Min(Seq.map selector.Invoke this)
+    static member Min<'T>(source: seq<'T>, selector: Func<'T, Nullable<float>>) : Nullable<float> =
+        LinqProxy.Min(Seq.map selector.Invoke source)
 
     [<Inline>]
-    static member Min<'T>(this: seq<'T>, selector: Func<'T, Nullable<int64>>) : Nullable<int64> =
-        LinqProxy.Min(Seq.map selector.Invoke this)
+    static member Min<'T>(source: seq<'T>, selector: Func<'T, Nullable<int64>>) : Nullable<int64> =
+        LinqProxy.Min(Seq.map selector.Invoke source)
 
     [<Inline>]
-    static member Min<'T>(this: seq<'T>, selector: Func<'T, Nullable<int>>) : Nullable<int> =
-        LinqProxy.Min(Seq.map selector.Invoke this)
+    static member Min<'T>(source: seq<'T>, selector: Func<'T, Nullable<int>>) : Nullable<int> =
+        LinqProxy.Min(Seq.map selector.Invoke source)
 
     [<Inline>]
-    static member Min<'T>(this: seq<'T>, selector: Func<'T, int>) : int =
-        LinqProxy.Min(Seq.map selector.Invoke this)
+    static member Min<'T>(source: seq<'T>, selector: Func<'T, int>) : int =
+        LinqProxy.Min(Seq.map selector.Invoke source)
 
     [<Inline>]
-    static member Min<'T, 'R when 'R : comparison>(this: seq<'T>, selector: Func<'T, 'R>) : 'R =
-        LinqProxy.Min(Seq.map selector.Invoke this)
+    static member Min<'T, 'R when 'R : comparison>(source: seq<'T>, selector: Func<'T, 'R>) : 'R =
+        LinqProxy.Min(Seq.map selector.Invoke source)
 
     [<Inline>]
-    static member OfType<'T>(this: IEnumerable) : seq<'T> =
+    static member OfType<'T>(source: IEnumerable) : seq<'T> =
         // a type test on 'T: needs the type argument, resolved where OfType is inlined
-        Seq.cast<obj> this |> Seq.filter (fun x -> x :? 'T) |> Seq.cast<'T>
+        Seq.cast<obj> source |> Seq.filter (fun x -> x :? 'T) |> Seq.cast<'T>
 
     [<Inline>]
-    static member OrderBy<'T, 'K>(this: seq<'T>, keySelector: Func<'T, 'K>) : IOrderedEnumerable<'T> =
-        LinqProxy.OrderBy(this, keySelector, Comparer<'K>.Default)
+    static member OrderBy<'T, 'K>(source: seq<'T>, keySelector: Func<'T, 'K>) : IOrderedEnumerable<'T> =
+        LinqProxy.OrderBy(source, keySelector, Comparer<'K>.Default)
 
-    static member OrderBy<'T, 'K>(this: seq<'T>, keySelector: Func<'T, 'K>, comparer: IComparer<'K>) : IOrderedEnumerable<'T> =
-        OrderedEnumerable(this, ProjectionComparer(comparer, keySelector)) :> _
+    static member OrderBy<'T, 'K>(source: seq<'T>, keySelector: Func<'T, 'K>, comparer: IComparer<'K>) : IOrderedEnumerable<'T> =
+        OrderedEnumerable(source, ProjectionComparer(comparer, keySelector)) :> _
 
     [<Inline>]
-    static member OrderByDescending<'T, 'K>(this: seq<'T>, keySelector: Func<'T, 'K>) : IOrderedEnumerable<'T> =
-        LinqProxy.OrderByDescending(this, keySelector, Comparer<'K>.Default)
+    static member OrderByDescending<'T, 'K>(source: seq<'T>, keySelector: Func<'T, 'K>) : IOrderedEnumerable<'T> =
+        LinqProxy.OrderByDescending(source, keySelector, Comparer<'K>.Default)
 
-    static member OrderByDescending<'T, 'K>(this: seq<'T>, keySelector: Func<'T, 'K>, comparer: IComparer<'K>) : IOrderedEnumerable<'T> =
-        OrderedEnumerable(this, ReverseComparer(comparer, keySelector)) :> _
+    static member OrderByDescending<'T, 'K>(source: seq<'T>, keySelector: Func<'T, 'K>, comparer: IComparer<'K>) : IOrderedEnumerable<'T> =
+        OrderedEnumerable(source, ReverseComparer(comparer, keySelector)) :> _
 
     static member Range(start: int, count: int) : seq<int> =
         if count < 0 then raise (ArgumentOutOfRangeException("count"))
@@ -761,38 +765,38 @@ type private LinqProxy =
     static member Repeat<'T>(element: 'T, count: int) : seq<'T> =
         Seq.init count (fun _ -> element)
 
-    static member Reverse<'T>(this: seq<'T>) : seq<'T> =
-        Array.rev (Array.ofSeq this) :> _
+    static member Reverse<'T>(source: seq<'T>) : seq<'T> =
+        Array.rev (Array.ofSeq source) :> _
 
     [<Inline>]
-    static member Reverse<'T>(this: 'T[]) : seq<'T> =
-        Array.rev this :> _
+    static member Reverse<'T>(source: 'T[]) : seq<'T> =
+        Array.rev source :> _
 
     [<Name "SelectIndexed">]
-    static member Select<'T, 'R>(this: seq<'T>, selector: Func<'T, int, 'R>) : seq<'R> =
-        Seq.mapi (fun i x -> selector.Invoke(x, i)) this
+    static member Select<'T, 'R>(source: seq<'T>, selector: Func<'T, int, 'R>) : seq<'R> =
+        Seq.mapi (fun i x -> selector.Invoke(x, i)) source
 
     [<Inline>]
-    static member Select<'T, 'R>(this: seq<'T>, selector: Func<'T, 'R>) : seq<'R> =
-        Seq.map selector.Invoke this
+    static member Select<'T, 'R>(source: seq<'T>, selector: Func<'T, 'R>) : seq<'R> =
+        Seq.map selector.Invoke source
 
     [<Name "SelectManyIndexed">]
-    static member SelectMany<'T, 'R>(this: seq<'T>, selector: Func<'T, int, seq<'R>>) : seq<'R> =
-        Seq.mapi (fun i x -> selector.Invoke(x, i)) this |> Seq.concat
+    static member SelectMany<'T, 'R>(source: seq<'T>, selector: Func<'T, int, seq<'R>>) : seq<'R> =
+        Seq.mapi (fun i x -> selector.Invoke(x, i)) source |> Seq.concat
 
     [<Inline>]
-    static member SelectMany<'T, 'R>(this: seq<'T>, selector: Func<'T, seq<'R>>) : seq<'R> =
-        Seq.collect selector.Invoke this
+    static member SelectMany<'T, 'R>(source: seq<'T>, selector: Func<'T, seq<'R>>) : seq<'R> =
+        Seq.collect selector.Invoke source
 
-    static member SelectMany<'T, 'C, 'R>(this: seq<'T>, selector: Func<'T, seq<'C>>, collectionSelector: Func<'T, 'C, 'R>) : seq<'R> =
-        this
+    static member SelectMany<'T, 'C, 'R>(source: seq<'T>, selector: Func<'T, seq<'C>>, collectionSelector: Func<'T, 'C, 'R>) : seq<'R> =
+        source
         |> Seq.map (fun t -> t, selector.Invoke t)
         |> Seq.collect (fun (t, cs) ->
             cs |> Seq.map (fun c -> collectionSelector.Invoke(t, c)))
 
     [<Inline>]
-    static member SelectMany<'T, 'C, 'R>(this: seq<'T>, selector: Func<'T, int, seq<'C>>, collectionSelector: Func<'T, 'C, 'R>) : seq<'R> =
-        LinqProxy.SelectMany(this, Func<'T, int, seq<'R>>(fun t i ->
+    static member SelectMany<'T, 'C, 'R>(source: seq<'T>, selector: Func<'T, int, seq<'C>>, collectionSelector: Func<'T, 'C, 'R>) : seq<'R> =
+        LinqProxy.SelectMany(source, Func<'T, int, seq<'R>>(fun t i ->
             Seq.map (fun c -> collectionSelector.Invoke(t, c)) (selector.Invoke(t, i))))
 
     [<Inline>]
@@ -800,13 +804,13 @@ type private LinqProxy =
         seq { start .. step .. endInclusive }
 
     [<Inline>]
-    static member SequenceEqual<'T>(this: seq<'T>, second: seq<'T>) : bool =
-        LinqProxy.SequenceEqualImpl(this, second, EqualityComparer.Default)
+    static member SequenceEqual<'T>(source: seq<'T>, second: seq<'T>) : bool =
+        LinqProxy.SequenceEqualImpl(source, second, EqualityComparer.Default)
 
     [<Name "SequenceEqual">]
-    static member SequenceEqualImpl<'T>(this: seq<'T>, second: seq<'T>, comparer: IEqualityComparer<'T>) : bool =
-        use e1 = this.GetEnumerator()
-        use e2 = this.GetEnumerator()
+    static member SequenceEqualImpl<'T>(source: seq<'T>, second: seq<'T>, comparer: IEqualityComparer<'T>) : bool =
+        use e1 = source.GetEnumerator()
+        use e2 = source.GetEnumerator()
         let rec go() =
             if e1.MoveNext() then
                 e2.MoveNext() && comparer.Equals(e1.Current, e2.Current) && go()
@@ -815,20 +819,20 @@ type private LinqProxy =
         go()
 
     [<Inline>]
-    static member SequenceEqual<'T>(this: seq<'T>, second: seq<'T>, comparer: IEqualityComparer<'T>) : bool =
+    static member SequenceEqual<'T>(source: seq<'T>, second: seq<'T>, comparer: IEqualityComparer<'T>) : bool =
         let comparer = if isNull comparer then EqualityComparer.Default :> IEqualityComparer<'T> else comparer
-        LinqProxy.SequenceEqualImpl(this, second, comparer)
+        LinqProxy.SequenceEqualImpl(source, second, comparer)
 
-    static member Single<'T>(this: seq<'T>) : 'T =
-        use e = this.GetEnumerator()
+    static member Single<'T>(source: seq<'T>) : 'T =
+        use e = source.GetEnumerator()
         if not (e.MoveNext()) then LinqErrors.noElements () else
         let x = e.Current
         if e.MoveNext() then raise (InvalidOperationException "Sequence contains more than one element") else x
 
     [<Name "SingleWhere">]
-    static member Single<'T>(this: seq<'T>, predicate: Func<'T, bool>) : 'T =
+    static member Single<'T>(source: seq<'T>, predicate: Func<'T, bool>) : 'T =
         let x =
-            (None, this)
+            (None, source)
             ||> Seq.fold (fun state cur ->
                 if predicate.Invoke cur then
                     if state.IsSome then
@@ -841,16 +845,16 @@ type private LinqProxy =
         | Some x -> x
 
     [<Inline>]
-    static member SingleOrDefault<'T>(this: seq<'T>) : 'T =
-        LinqProxy.SingleOrDefault(this, fun _ -> true)
+    static member SingleOrDefault<'T>(source: seq<'T>) : 'T =
+        LinqProxy.SingleOrDefault(source, fun _ -> true)
 
     [<Inline>]
-    static member SingleOrDefault<'T>(this: seq<'T>, predicate: Func<'T, bool>) : 'T =
-        LinqProxy.JSSingleOrDefault(this, predicate, Unchecked.defaultof<'T>)
+    static member SingleOrDefault<'T>(source: seq<'T>, predicate: Func<'T, bool>) : 'T =
+        LinqProxy.JSSingleOrDefault(source, predicate, Unchecked.defaultof<'T>)
 
     [<Name "SingleOrDefault">]
-    static member JSSingleOrDefault<'T>(this: seq<'T>, predicate: Func<'T, bool>, defaultValue: 'T) : 'T =
-        use e = this.GetEnumerator()
+    static member JSSingleOrDefault<'T>(source: seq<'T>, predicate: Func<'T, bool>, defaultValue: 'T) : 'T =
+        use e = source.GetEnumerator()
         let mutable found = None
         while e.MoveNext() do
             if predicate.Invoke e.Current then
@@ -861,18 +865,18 @@ type private LinqProxy =
         | Some x -> x
         | None -> defaultValue
 
-    static member Skip<'T>(this: seq<'T>, count: int) : seq<'T> =
+    static member Skip<'T>(source: seq<'T>, count: int) : seq<'T> =
         seq {
-            use e = this.GetEnumerator()
+            use e = source.GetEnumerator()
             let mutable i = 0
             while i < count && e.MoveNext() do i <- i + 1
             while e.MoveNext() do yield e.Current
         }
 
     [<Name "SkipWhileIndexed">]
-    static member SkipWhile<'T>(this: seq<'T>, predicate: Func<'T, int, bool>) : seq<'T> =
+    static member SkipWhile<'T>(source: seq<'T>, predicate: Func<'T, int, bool>) : seq<'T> =
         seq {
-            use e = this.GetEnumerator()
+            use e = source.GetEnumerator()
             let mutable i = 0
             let mutable predWasTrue = true
             while predWasTrue && e.MoveNext() do
@@ -885,9 +889,9 @@ type private LinqProxy =
                 while e.MoveNext() do yield e.Current
         }
 
-    static member SkipWhile<'T>(this: seq<'T>, predicate: Func<'T, bool>) : seq<'T> =
+    static member SkipWhile<'T>(source: seq<'T>, predicate: Func<'T, bool>) : seq<'T> =
         seq {
-            use e = this.GetEnumerator()
+            use e = source.GetEnumerator()
             let mutable predWasTrue = true
             while predWasTrue && e.MoveNext() do
                 if not (predicate.Invoke e.Current) then
@@ -899,82 +903,82 @@ type private LinqProxy =
 
     /// checked like .NET: OverflowException when the sum leaves the Int64 range
     [<Name "SumInt64">]
-    static member Sum(this: seq<int64>) : int64 =
-        let s = Seq.sum this
+    static member Sum(source: seq<int64>) : int64 =
+        let s = Seq.sum source
         if JS.Inline("$0 > 9223372036854775807n || $0 < -9223372036854775808n", s) then
             raise (System.OverflowException("Arithmetic operation resulted in an overflow."))
         s
 
     [<Inline>]
-    static member Sum(this: seq<Nullable<int64>>) : Nullable<int64> =
-        As(LinqProxy.Sum(Seq.cast<Nullable<float>> this))
+    static member Sum(source: seq<Nullable<int64>>) : Nullable<int64> =
+        As(LinqProxy.Sum(Seq.cast<Nullable<float>> source))
 
     [<Inline>]
-    static member Sum(this: seq<float>) : float =
-        Seq.sum this
+    static member Sum(source: seq<float>) : float =
+        Seq.sum source
 
     [<Name "SumNullable">]
-    static member Sum(this: seq<Nullable<float>>) : Nullable<float> =
-        let s = this |> Seq.choose (fun x -> if x.HasValue then Some x.Value else None)
+    static member Sum(source: seq<Nullable<float>>) : Nullable<float> =
+        let s = source |> Seq.choose (fun x -> if x.HasValue then Some x.Value else None)
         if Seq.isEmpty s then Nullable() else Nullable(Seq.sum s)
 
     [<Inline>]
-    static member Sum(this: seq<Nullable<int>>) : Nullable<int> =
-        As(LinqProxy.Sum(Seq.cast<Nullable<float>> this))
+    static member Sum(source: seq<Nullable<int>>) : Nullable<int> =
+        As(LinqProxy.Sum(Seq.cast<Nullable<float>> source))
 
     /// checked like .NET: OverflowException when the sum leaves the Int32 range
-    static member Sum(this: seq<int>) : int =
-        let s = Seq.fold (fun (acc: float) (x: int) -> acc + float x) 0.0 this
+    static member Sum(source: seq<int>) : int =
+        let s = Seq.fold (fun (acc: float) (x: int) -> acc + float x) 0.0 source
         if s > 2147483647.0 || s < -2147483648.0 then
             raise (System.OverflowException("Arithmetic operation resulted in an overflow."))
         As<int> s
 
     [<Inline>]
-    static member Sum(this: seq<decimal>) : decimal =
-        LinqDecimals.sum LanguagePrimitives.GenericZero<decimal> this
+    static member Sum(source: seq<decimal>) : decimal =
+        LinqDecimals.sum LanguagePrimitives.GenericZero<decimal> source
 
     /// nulls are skipped, the sum of no items is 0
     [<Inline>]
-    static member Sum(this: seq<Nullable<decimal>>) : Nullable<decimal> =
-        Nullable(LinqDecimals.sumNullable LanguagePrimitives.GenericZero<decimal> this)
+    static member Sum(source: seq<Nullable<decimal>>) : Nullable<decimal> =
+        Nullable(LinqDecimals.sumNullable LanguagePrimitives.GenericZero<decimal> source)
 
     [<Inline>]
-    static member Sum<'T>(this: seq<'T>, selector: Func<'T, decimal>) : decimal =
-        LinqDecimals.sum LanguagePrimitives.GenericZero<decimal> (Seq.map selector.Invoke this)
+    static member Sum<'T>(source: seq<'T>, selector: Func<'T, decimal>) : decimal =
+        LinqDecimals.sum LanguagePrimitives.GenericZero<decimal> (Seq.map selector.Invoke source)
 
     [<Inline>]
-    static member Sum<'T>(this: seq<'T>, selector: Func<'T, Nullable<decimal>>) : Nullable<decimal> =
-        Nullable(LinqDecimals.sumNullable LanguagePrimitives.GenericZero<decimal> (Seq.map selector.Invoke this))
+    static member Sum<'T>(source: seq<'T>, selector: Func<'T, Nullable<decimal>>) : Nullable<decimal> =
+        Nullable(LinqDecimals.sumNullable LanguagePrimitives.GenericZero<decimal> (Seq.map selector.Invoke source))
 
     [<Inline>]
-    static member Sum<'T>(this: seq<'T>, selector: Func<'T, int64>) : int64 =
-        LinqProxy.Sum(Seq.map selector.Invoke this)
+    static member Sum<'T>(source: seq<'T>, selector: Func<'T, int64>) : int64 =
+        LinqProxy.Sum(Seq.map selector.Invoke source)
 
     [<Inline>]
-    static member Sum<'T>(this: seq<'T>, selector: Func<'T, float>) : float =
-        LinqProxy.Sum(Seq.map selector.Invoke this)
+    static member Sum<'T>(source: seq<'T>, selector: Func<'T, float>) : float =
+        LinqProxy.Sum(Seq.map selector.Invoke source)
 
     [<Inline>]
-    static member Sum<'T>(this: seq<'T>, selector: Func<'T, Nullable<float>>) : Nullable<float> =
-        LinqProxy.Sum(Seq.map selector.Invoke this)
+    static member Sum<'T>(source: seq<'T>, selector: Func<'T, Nullable<float>>) : Nullable<float> =
+        LinqProxy.Sum(Seq.map selector.Invoke source)
 
     [<Inline>]
-    static member Sum<'T>(this: seq<'T>, selector: Func<'T, Nullable<int64>>) : Nullable<int64> =
-        LinqProxy.Sum(Seq.map selector.Invoke this)
+    static member Sum<'T>(source: seq<'T>, selector: Func<'T, Nullable<int64>>) : Nullable<int64> =
+        LinqProxy.Sum(Seq.map selector.Invoke source)
 
     [<Inline>]
-    static member Sum<'T>(this: seq<'T>, selector: Func<'T, Nullable<int>>) : Nullable<int> =
-        LinqProxy.Sum(Seq.map selector.Invoke this)
+    static member Sum<'T>(source: seq<'T>, selector: Func<'T, Nullable<int>>) : Nullable<int> =
+        LinqProxy.Sum(Seq.map selector.Invoke source)
 
     [<Inline>]
-    static member Sum<'T>(this: seq<'T>, selector: Func<'T, int>) : int =
-        LinqProxy.Sum(Seq.map selector.Invoke this)
+    static member Sum<'T>(source: seq<'T>, selector: Func<'T, int>) : int =
+        LinqProxy.Sum(Seq.map selector.Invoke source)
 
     /// Take(Range): the items in the range, clamped to the sequence like .NET (never throws)
     [<Name "TakeRange">]
-    static member Take<'T>(this: seq<'T>, range: Range) : seq<'T> =
+    static member Take<'T>(source: seq<'T>, range: Range) : seq<'T> =
         Seq.delay (fun () ->
-            let a = Array.ofSeq this
+            let a = Array.ofSeq source
             let n = a.Length
             let clamp i = if i < 0 then 0 elif i > n then n else i
             let st = clamp (if range.Start.IsFromEnd then n - range.Start.Value else range.Start.Value)
@@ -982,28 +986,28 @@ type private LinqProxy =
             if en <= st then Seq.empty else Array.sub a st (en - st) :> seq<'T>)
 
     [<Inline>]
-    static member ToLookup<'T, 'K when 'K : equality>(this: seq<'T>, keySelector: Func<'T, 'K>) : ILookup<'K, 'T> =
-        LinqProxy.ToLookup(this, keySelector, (fun x -> x), EqualityComparer.Default)
+    static member ToLookup<'T, 'K when 'K : equality>(source: seq<'T>, keySelector: Func<'T, 'K>) : ILookup<'K, 'T> =
+        LinqProxy.ToLookup(source, keySelector, (fun x -> x), EqualityComparer.Default)
 
     [<Inline>]
-    static member ToLookup<'T, 'K when 'K : equality>(this: seq<'T>, keySelector: Func<'T, 'K>, comparer: IEqualityComparer<'K>) : ILookup<'K, 'T> =
-        LinqProxy.ToLookup(this, keySelector, (fun x -> x), comparer)
+    static member ToLookup<'T, 'K when 'K : equality>(source: seq<'T>, keySelector: Func<'T, 'K>, comparer: IEqualityComparer<'K>) : ILookup<'K, 'T> =
+        LinqProxy.ToLookup(source, keySelector, (fun x -> x), comparer)
 
     [<Inline>]
-    static member ToLookup<'T, 'K, 'E when 'K : equality>(this: seq<'T>, keySelector: Func<'T, 'K>, elementSelector: Func<'T, 'E>) : ILookup<'K, 'E> =
-        LinqProxy.ToLookup(this, keySelector, elementSelector, EqualityComparer.Default)
+    static member ToLookup<'T, 'K, 'E when 'K : equality>(source: seq<'T>, keySelector: Func<'T, 'K>, elementSelector: Func<'T, 'E>) : ILookup<'K, 'E> =
+        LinqProxy.ToLookup(source, keySelector, elementSelector, EqualityComparer.Default)
 
-    static member ToLookup<'T, 'K, 'E when 'K : equality>(this: seq<'T>, keySelector: Func<'T, 'K>, elementSelector: Func<'T, 'E>, comparer: IEqualityComparer<'K>) : ILookup<'K, 'E> =
+    static member ToLookup<'T, 'K, 'E when 'K : equality>(source: seq<'T>, keySelector: Func<'T, 'K>, elementSelector: Func<'T, 'E>, comparer: IEqualityComparer<'K>) : ILookup<'K, 'E> =
         let d = Dictionary<'K, ResizeArray<'E>>(comparer)
-        for x in this do
+        for x in source do
             let k = keySelector.Invoke x
             let e = elementSelector.Invoke x
             if d.ContainsKey k then d.[k].Add e else d.[k] <- ResizeArray [| e |]
         Lookup(d) :> ILookup<'K, 'E>
 
-    static member Take<'T>(this: seq<'T>, count: int) =
+    static member Take<'T>(source: seq<'T>, count: int) =
         seq {
-            use e = this.GetEnumerator()
+            use e = source.GetEnumerator()
             let mutable i = 0
             while i < count && e.MoveNext() do
                 i <- i + 1
@@ -1011,62 +1015,62 @@ type private LinqProxy =
         }
 
     [<Name "TakeWhileIndexed">]
-    static member TakeWhile<'T>(this: seq<'T>, predicate: Func<'T, int, bool>) : seq<'T> =
+    static member TakeWhile<'T>(source: seq<'T>, predicate: Func<'T, int, bool>) : seq<'T> =
         seq {
-            use e = this.GetEnumerator()
+            use e = source.GetEnumerator()
             let mutable i = 0
             while e.MoveNext() && predicate.Invoke(e.Current, i) do
                 i <- i + 1
                 yield e.Current
         }
 
-    static member TakeWhile<'T>(this: seq<'T>, predicate: Func<'T, bool>) : seq<'T> =
+    static member TakeWhile<'T>(source: seq<'T>, predicate: Func<'T, bool>) : seq<'T> =
         seq {
-            use e = this.GetEnumerator()
+            use e = source.GetEnumerator()
             while e.MoveNext() && predicate.Invoke(e.Current) do
                 yield e.Current
         }
 
     [<Inline>]
-    static member ThenBy<'T, 'K>(this: IOrderedEnumerable<'T>, keySelector: Func<'T, 'K>) : IOrderedEnumerable<'T> =
-        this.CreateOrderedEnumerable(keySelector, Comparer<_>.Default, false)
+    static member ThenBy<'T, 'K>(source: IOrderedEnumerable<'T>, keySelector: Func<'T, 'K>) : IOrderedEnumerable<'T> =
+        source.CreateOrderedEnumerable(keySelector, Comparer<_>.Default, false)
 
     [<Inline>]
-    static member ThenBy<'T, 'K>(this: IOrderedEnumerable<'T>, keySelector: Func<'T, 'K>, comparer: IComparer<'K>) : IOrderedEnumerable<'T> =
-        this.CreateOrderedEnumerable(keySelector, comparer, false)
+    static member ThenBy<'T, 'K>(source: IOrderedEnumerable<'T>, keySelector: Func<'T, 'K>, comparer: IComparer<'K>) : IOrderedEnumerable<'T> =
+        source.CreateOrderedEnumerable(keySelector, comparer, false)
 
     [<Inline>]
-    static member ThenByDescending<'T, 'K>(this: IOrderedEnumerable<'T>, keySelector: Func<'T, 'K>) : IOrderedEnumerable<'T> =
-        this.CreateOrderedEnumerable(keySelector, Comparer<_>.Default, true)
+    static member ThenByDescending<'T, 'K>(source: IOrderedEnumerable<'T>, keySelector: Func<'T, 'K>) : IOrderedEnumerable<'T> =
+        source.CreateOrderedEnumerable(keySelector, Comparer<_>.Default, true)
 
     [<Inline>]
-    static member ThenByDescending<'T, 'K>(this: IOrderedEnumerable<'T>, keySelector: Func<'T, 'K>, comparer: IComparer<'K>) : IOrderedEnumerable<'T> =
-        this.CreateOrderedEnumerable(keySelector, comparer, true)
+    static member ThenByDescending<'T, 'K>(source: IOrderedEnumerable<'T>, keySelector: Func<'T, 'K>, comparer: IComparer<'K>) : IOrderedEnumerable<'T> =
+        source.CreateOrderedEnumerable(keySelector, comparer, true)
 
     [<Inline>]
-    static member ToArray<'T>(this: seq<'T>) : 'T[] =
-        Seq.toArray this
+    static member ToArray<'T>(source: seq<'T>) : 'T[] =
+        Seq.toArray source
 
     [<Inline>]
-    static member ToDictionary<'T, 'K> (this: seq<'T>, keySelector: Func<'T, 'K>) : Dictionary<'K, 'T> =
-        LinqProxy.ToDictionary(this, keySelector, (fun x -> x), EqualityComparer.Default)
+    static member ToDictionary<'T, 'K> (source: seq<'T>, keySelector: Func<'T, 'K>) : Dictionary<'K, 'T> =
+        LinqProxy.ToDictionary(source, keySelector, (fun x -> x), EqualityComparer.Default)
 
     [<Inline>]
-    static member ToDictionary<'T, 'K> (this: seq<'T>, keySelector: Func<'T, 'K>, comparer: IEqualityComparer<'K>) : Dictionary<'K, 'T> =
-        LinqProxy.ToDictionary(this, keySelector, (fun x -> x), comparer)
+    static member ToDictionary<'T, 'K> (source: seq<'T>, keySelector: Func<'T, 'K>, comparer: IEqualityComparer<'K>) : Dictionary<'K, 'T> =
+        LinqProxy.ToDictionary(source, keySelector, (fun x -> x), comparer)
 
     [<Inline>]
-    static member ToDictionary<'T, 'K, 'E> (this: seq<'T>, keySelector: Func<'T, 'K>, elementSelector: Func<'T, 'E>) : Dictionary<'K, 'E> =
-        LinqProxy.ToDictionary(this, keySelector, elementSelector, EqualityComparer.Default)
+    static member ToDictionary<'T, 'K, 'E> (source: seq<'T>, keySelector: Func<'T, 'K>, elementSelector: Func<'T, 'E>) : Dictionary<'K, 'E> =
+        LinqProxy.ToDictionary(source, keySelector, elementSelector, EqualityComparer.Default)
 
-    static member ToDictionary<'T, 'K, 'E> (this: seq<'T>, keySelector: Func<'T, 'K>, elementSelector: Func<'T, 'E>, comparer: IEqualityComparer<'K>) : Dictionary<'K, 'E> =
+    static member ToDictionary<'T, 'K, 'E> (source: seq<'T>, keySelector: Func<'T, 'K>, elementSelector: Func<'T, 'E>, comparer: IEqualityComparer<'K>) : Dictionary<'K, 'E> =
         let d = Dictionary(comparer)
-        Seq.iter (fun x -> d.Add(keySelector.Invoke x, elementSelector.Invoke x)) this
+        Seq.iter (fun x -> d.Add(keySelector.Invoke x, elementSelector.Invoke x)) source
         d
 
     [<Inline>]
-    static member ToList<'T>(this: seq<'T>) : List<'T> =
-        List<'T>(this)
+    static member ToList<'T>(source: seq<'T>) : List<'T> =
+        List<'T>(source)
 
     //[<Macro(typeof<LinqMacro>)>]
 //    static member ToLookup<'T, 'K>(this: seq<'T>, keySelector: Func<'T, 'K>) : ILookup<'K, 'T> =
@@ -1084,10 +1088,10 @@ type private LinqProxy =
 //    static member ToLookup<'T, 'K, 'E>(this: seq<'T>, keySelector: Func<'T, 'K>, elementSelector: Func<'T, 'E>, comparer: IEqualityComparer<'K>) : ILookup<'K, 'E> =
 //        Lookup<'K, 'T, 'E>(this, keySelector, elementSelector, comparer) :> _
 
-    static member TryGetNonEnumeratedCount(this: seq<'T>, count: outref<int>) : bool =
-        match box this with
+    static member TryGetNonEnumeratedCount(source: seq<'T>, count: outref<int>) : bool =
+        match box source with
         | null ->
-            raise (ArgumentNullException("this"))
+            raise (ArgumentNullException("source"))
         | :? System.Array as a -> 
             count <- a.Length
             true
@@ -1105,18 +1109,18 @@ type private LinqProxy =
             false
 
     [<Inline>]
-    static member Union<'T>(this: seq<'T>, second: seq<'T>) : seq<'T> =
-        LinqProxy.Union(this, second, EqualityComparer<'T>.Default)
+    static member Union<'T>(source: seq<'T>, second: seq<'T>) : seq<'T> =
+        LinqProxy.Union(source, second, EqualityComparer<'T>.Default)
 
-    static member Union<'T>(this: seq<'T>, second: seq<'T>, comparer: IEqualityComparer<'T>) : seq<'T> =
-        let tbl = HashSet(this, comparer)
+    static member Union<'T>(source: seq<'T>, second: seq<'T>, comparer: IEqualityComparer<'T>) : seq<'T> =
+        let tbl = HashSet(source, comparer)
         for e in second do tbl.Add(e) |> ignore
         tbl :> _
 
     [<Name "WhereIndexed">]
-    static member Where<'T>(this: seq<'T>, predicate: Func<'T, int, bool>) : seq<'T> =
+    static member Where<'T>(source: seq<'T>, predicate: Func<'T, int, bool>) : seq<'T> =
         seq {
-            use e = this.GetEnumerator()
+            use e = source.GetEnumerator()
             let mutable i = 0
             while e.MoveNext() do
                 if predicate.Invoke(e.Current, i) then
@@ -1125,51 +1129,51 @@ type private LinqProxy =
         }
 
     [<Inline>]
-    static member Where<'T>(this: seq<'T>, predicate: Func<'T, bool>) : seq<'T> =
-        Seq.filter predicate.Invoke this
+    static member Where<'T>(source: seq<'T>, predicate: Func<'T, bool>) : seq<'T> =
+        Seq.filter predicate.Invoke source
 
     [<Inline>]
-    static member Zip<'T, 'U, 'R>(this: seq<'T>, second: seq<'U>, resultSelector: Func<'T, 'U, 'R>) : seq<'R> =
-        Seq.map2 (fun x y -> resultSelector.Invoke(x, y)) this second
+    static member Zip<'T, 'U, 'R>(source: seq<'T>, second: seq<'U>, resultSelector: Func<'T, 'U, 'R>) : seq<'R> =
+        Seq.map2 (fun x y -> resultSelector.Invoke(x, y)) source second
 
     /// Zip without a selector: (first, second) tuples, as long as the shorter sequence
     [<Inline>]
-    static member Zip<'T, 'U>(this: seq<'T>, second: seq<'U>) : seq<struct ('T * 'U)> =
-        Seq.map2 (fun x y -> struct (x, y)) this second
+    static member Zip<'T, 'U>(source: seq<'T>, second: seq<'U>) : seq<struct ('T * 'U)> =
+        Seq.map2 (fun x y -> struct (x, y)) source second
 
     [<Inline>]
-    static member Append<'T>(this: seq<'T>, element: 'T) : seq<'T> =
-        Seq.append this [| element |]
+    static member Append<'T>(source: seq<'T>, element: 'T) : seq<'T> =
+        Seq.append source [| element |]
 
     [<Inline>]
-    static member Prepend<'T>(this: seq<'T>, element: 'T) : seq<'T> =
-        Seq.append [| element |] this
+    static member Prepend<'T>(source: seq<'T>, element: 'T) : seq<'T> =
+        Seq.append [| element |] source
 
     [<Inline>]
-    static member ToHashSet<'T>(this: seq<'T>) : HashSet<'T> =
-        HashSet<'T>(this)
+    static member ToHashSet<'T>(source: seq<'T>) : HashSet<'T> =
+        HashSet<'T>(source)
 
-    static member TakeLast<'T>(this: seq<'T>, count: int) : seq<'T> =
-        let a = Array.ofSeq this
+    static member TakeLast<'T>(source: seq<'T>, count: int) : seq<'T> =
+        let a = Array.ofSeq source
         if count <= 0 then Seq.empty
         elif count >= a.Length then a :> _
         else Array.sub a (a.Length - count) count :> _
 
-    static member SkipLast<'T>(this: seq<'T>, count: int) : seq<'T> =
-        let a = Array.ofSeq this
+    static member SkipLast<'T>(source: seq<'T>, count: int) : seq<'T> =
+        let a = Array.ofSeq source
         if count <= 0 then a :> _
         elif count >= a.Length then Seq.empty
         else Array.sub a 0 (a.Length - count) :> _
 
-    static member DistinctBy<'T, 'K>(this: seq<'T>, keySelector: Func<'T, 'K>) : seq<'T> =
+    static member DistinctBy<'T, 'K>(source: seq<'T>, keySelector: Func<'T, 'K>) : seq<'T> =
         seq {
             let seen = HashSet<'K>()
-            for x in this do
+            for x in source do
                 if seen.Add(keySelector.Invoke x) then yield x
         }
 
-    static member MinBy<'T, 'K>(this: seq<'T>, keySelector: Func<'T, 'K>) : 'T =
-        let a = Array.ofSeq this
+    static member MinBy<'T, 'K>(source: seq<'T>, keySelector: Func<'T, 'K>) : 'T =
+        let a = Array.ofSeq source
         if a.Length = 0 then raise (InvalidOperationException "Sequence contains no elements")
         let mutable best = a.[0]
         let mutable bestKey = keySelector.Invoke best
@@ -1180,8 +1184,8 @@ type private LinqProxy =
                 bestKey <- k
         best
 
-    static member MaxBy<'T, 'K>(this: seq<'T>, keySelector: Func<'T, 'K>) : 'T =
-        let a = Array.ofSeq this
+    static member MaxBy<'T, 'K>(source: seq<'T>, keySelector: Func<'T, 'K>) : 'T =
+        let a = Array.ofSeq source
         if a.Length = 0 then raise (InvalidOperationException "Sequence contains no elements")
         let mutable best = a.[0]
         let mutable bestKey = keySelector.Invoke best
@@ -1193,17 +1197,17 @@ type private LinqProxy =
         best
 
     [<Inline>]
-    static member Order<'T>(this: seq<'T>) : IOrderedEnumerable<'T> =
-        LinqProxy.OrderBy(this, Func<'T, 'T>(id), Comparer<'T>.Default)
+    static member Order<'T>(source: seq<'T>) : IOrderedEnumerable<'T> =
+        LinqProxy.OrderBy(source, Func<'T, 'T>(id), Comparer<'T>.Default)
 
     [<Inline>]
-    static member OrderDescending<'T>(this: seq<'T>) : IOrderedEnumerable<'T> =
-        LinqProxy.OrderByDescending(this, Func<'T, 'T>(id), Comparer<'T>.Default)
+    static member OrderDescending<'T>(source: seq<'T>) : IOrderedEnumerable<'T> =
+        LinqProxy.OrderByDescending(source, Func<'T, 'T>(id), Comparer<'T>.Default)
 
     [<Inline>]
-    static member FirstOrDefault<'T>(this: seq<'T>, defaultValue: 'T) : 'T =
-        LinqProxy.JSFirstOrDefault(this, defaultValue)
+    static member FirstOrDefault<'T>(source: seq<'T>, defaultValue: 'T) : 'T =
+        LinqProxy.JSFirstOrDefault(source, defaultValue)
 
     [<Inline>]
-    static member FirstOrDefault<'T>(this: seq<'T>, predicate: Func<'T, bool>, defaultValue: 'T) : 'T =
-        LinqProxy.JSFirstOrDefault(this, predicate, defaultValue)
+    static member FirstOrDefault<'T>(source: seq<'T>, predicate: Func<'T, bool>, defaultValue: 'T) : 'T =
+        LinqProxy.JSFirstOrDefault(source, predicate, defaultValue)

@@ -466,17 +466,14 @@ type internal Dictionary<'K,'V when 'K : equality>
 [<Proxy "System.Collections.Generic.CollectionExtensions, netstandard">]
 type internal CollectionExtensionsProxy =
 
-    [<Inline>]
     static member GetValueOrDefault<'K, 'V>(dictionary: IReadOnlyDictionary<'K, 'V>, key: 'K, defaultValue: 'V) : 'V =
-        match dictionary.TryGetValue key with
-        | true, v -> v
-        | _ -> defaultValue
+        // the default value of 'V is not known here, so the variable starts as `defaultValue`
+        let mutable res = defaultValue
+        if dictionary.TryGetValue(key, &res) then res else defaultValue
 
     [<Inline>]
     static member GetValueOrDefault<'K, 'V>(dictionary: IReadOnlyDictionary<'K, 'V>, key: 'K) : 'V =
-        match dictionary.TryGetValue key with
-        | true, v -> v
-        | _ -> As<'V> null
+        CollectionExtensionsProxy.GetValueOrDefault(dictionary, key, Unchecked.defaultof<'V>)
 
     static member TryAdd<'K, 'V>(dictionary: IDictionary<'K, 'V>, key: 'K, value: 'V) : bool =
         if dictionary.ContainsKey key then false

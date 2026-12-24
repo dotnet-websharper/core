@@ -219,10 +219,10 @@ let adjustSigned (number: obj) (length: int) =
     else
         number
 
-[<JavaScript>]
+[<Inline>]
 let plusForPosSignAdjusted s =
     "+" + s     
 
-[<JavaScript>]
+[<Inline>]
 let spaceForPosSignAdjusted s =
     " " + s

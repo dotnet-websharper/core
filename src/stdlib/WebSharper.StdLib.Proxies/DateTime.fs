@@ -88,6 +88,16 @@ module private DateTimeHelpers =
             None
         else Some d
 
+    /// DateTime.TryParse, the out value is DateTime.MinValue when parsing fails
+    let TryParseTo (s: string, res: byref<D>) =
+        match TryParse s with
+        | Some d ->
+            res <- As<D> d
+            true
+        | _ ->
+            res <- D.MinValue
+            false
+
     let Parse (s: string) =
         match TryParse s with
         | Some d -> d
@@ -126,6 +136,23 @@ module private DateTimeHelpers =
         Validate(y, mo, d, h, m, s, ms)
         CreateUnchecked(y, mo, d, h, m, s, ms)
 
+    [<Direct "var d = new Date(Date.UTC($y, $mo - 1, $d, $h, $m, $s)); if ($y < 100) d.setUTCFullYear($y); return d.getTime()">]
+    let CreateUtcUnchecked(y: int, mo: int, d: int, h: int, m: int, s: int) = X<DateTime>
+
+    /// DateTimeKind.Utc: the components are UTC; otherwise local, like the constructor without a kind
+    let CreateWithKind(y: int, mo: int, d: int, h: int, m: int, s: int, kind: System.DateTimeKind) =
+        if kind = System.DateTimeKind.Utc then
+            Validate(y, mo, d, h, m, s, 0)
+            CreateUtcUnchecked(y, mo, d, h, m, s)
+        else Create(y, mo, d, h, m, s, 0)
+
+    [<Direct "var d = new Date($t); return Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(d.getFullYear(), 0, 1)) / 864e5) + 1">]
+    let DayOfYear (t: DateTime) = X<int>
+
+    /// by calendar day, so a DST change doesn't move the time of day
+    [<Direct "var d = new Date($t); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + $days).getTime()">]
+    let AddCalendarDays (t: DateTime, days: int) = X<DateTime>
+
     /// .NET ticks count 100 ns intervals of the wall-clock time from 0001-01-01; the value here is a UTC epoch of
     /// the local time, so shift by the local offset first.
     [<Direct "var t = $d - new Date($d).getTimezoneOffset() * 60000 + 62135596800000; return BigInt(Math.trunc(t)) * 10000n + BigInt(Math.round((t - Math.trunc(t)) * 1E4))">]
@@ -153,13 +180,9 @@ type private DateTimeProxy =
     static member CtorProxy (y: int, mo: int, d: int, h: int, m: int, s: int, ms: int) = 
         DateTimeHelpers.Create(y, mo, d, h, m, s, ms)
 
-    /// DateTimeKind.Utc: the components are UTC; otherwise local, like the constructor without a kind
     [<Inline; Pure>]
     static member CtorProxy (y: int, mo: int, d: int, h: int, m: int, s: int, kind: System.DateTimeKind) = 
-        if kind = System.DateTimeKind.Utc then
-            DateTimeHelpers.Validate(y, mo, d, h, m, s, 0)
-            As<D> (JS.Inline("(function (d) { if ($0 < 100) d.setUTCFullYear($0); return d.getTime(); })(new Date(Date.UTC($0, $1 - 1, $2, $3, $4, $5)))", y, mo, d, h, m, s))
-        else DateTimeHelpers.Create(y, mo, d, h, m, s, 0)
+        DateTimeHelpers.CreateWithKind(y, mo, d, h, m, s, kind)
     
     static member Now
         with [<Inline "Date.now()">] get() = X<D>
@@ -207,7 +230,7 @@ type private DateTimeProxy =
         with [<Inline; JavaScript>] get() = As<System.DayOfWeek>(Date(As<float> this).GetDay())
 
     member this.DayOfYear
-        with [<Inline "(d => Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(d.getFullYear(), 0, 1)) / 864e5) + 1)(new Date($this))">] get() = X<int>
+        with [<Inline; JavaScript>] get() = DateTimeHelpers.DayOfYear(As<DateTime> this)
 
     member this.Ticks
         with [<Inline; JavaScript>] get() = DateTimeHelpers.Ticks(As<DateTime> this)
@@ -268,11 +291,7 @@ type private DateTimeProxy =
 
     [<Inline; JavaScript>]
     static member TryParse(s, [<Out>] res: byref<D>) =
-        match DateTimeHelpers.TryParse s with
-        | Some d ->
-            res <- As<D> d   
-            true
-        | _ -> false    
+        DateTimeHelpers.TryParseTo(s, &res)
 
     /// 9999-12-31 23:59:59.999 local time (the server sends DateTime.MaxValue as that local time too)
     static member MaxValue
@@ -329,7 +348,8 @@ type private DateTimeOffsetProxy [<Inline "{d: $d, o: $o}">] (d: D, o: int) =
     [<Inline>]
     new (d: D) = DateTimeOffsetProxy(d, 0) 
 
-    member this.DateTime = d
+    [<Inline "$this.d">]
+    member this.DateTime = X<D>
 
     [<Inline "$this.o * 60000">]
     member this.Offset = X<TS>
@@ -457,9 +477,8 @@ type private DateOnlyProxy =
     member this.Day with [<Inline; JavaScript>] get() = (As<D> this).Day
     member this.DayOfWeek with [<Inline; JavaScript>] get() = (As<D> this).DayOfWeek
     member this.DayOfYear with [<Inline; JavaScript>] get() = (As<D> this).DayOfYear
-    // by calendar day, so a DST change doesn't move the time of day
-    [<Inline "(d => new Date(d.getFullYear(), d.getMonth(), d.getDate() + $days).getTime())(new Date($this))">]
-    member this.AddDays(days: int) = X<System.DateOnly>
+    [<Inline>]
+    member this.AddDays(days: int) : System.DateOnly = As (DateTimeHelpers.AddCalendarDays(As this, days))
 
     [<Inline>]
     member this.AddMonths(months: int) : System.DateOnly = As ((As<D> this).AddMonths months)

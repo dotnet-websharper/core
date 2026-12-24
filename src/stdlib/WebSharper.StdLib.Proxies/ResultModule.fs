@@ -37,11 +37,13 @@ let MapError f r =
     | Ok x -> Ok x
     | Error e -> Error (f e)    
 
+[<Inline>]
 let IsOk result =
     match result with
     | Ok _ -> true
     | Error _ -> false
 
+[<Inline>]
 let IsError result =
     match result with
     | Ok _ -> false

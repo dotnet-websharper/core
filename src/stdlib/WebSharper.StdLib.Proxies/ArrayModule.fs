@@ -708,7 +708,7 @@ let Pairwise (a: 'T []) : ('T * 'T) [] =
     Seq.pairwise (Array.toSeq a)
     |> Seq.toArray
 
-[<Name "replicate">]
+[<Inline>]
 let Replicate size value =
     Array.create size value
 
@@ -734,7 +734,7 @@ let SkipWhile<'T> (predicate : 'T -> bool) (ar : 'T []) : 'T [] =
         i <- i + 1
     ar.JS.Slice(i)
 
-[<Name "tail">]
+[<Inline>]
 let Tail<'T> (ar : 'T []) : 'T [] =
     Skip 1 ar
 

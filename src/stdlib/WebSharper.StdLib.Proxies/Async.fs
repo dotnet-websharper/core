@@ -72,7 +72,7 @@ type private AsyncProxy =
 
     [<Inline>]
     static member AwaitTask(t : System.Threading.Tasks.Task<'T>) : Async<'T> =
-        As (C.AwaitTask1 t)
+        As (C.AwaitTaskResult t)
 
     [<Inline>]
     static member StartChild(a: Async<'T>, ?timeOut: int) : Async<Async<'T>> =

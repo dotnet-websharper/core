@@ -112,17 +112,26 @@ let Map f x =
     | Some x -> Some (f x)
     | None -> None
 
-[<Inline>]
+[<Name "map2">]
 let Map2 f x y =
-    match x, y with
-    | Some x, Some y -> Some (f x y)
-    | _ -> None
+    match x with
+    | None -> None
+    | Some x ->
+        match y with
+        | None -> None
+        | Some y -> Some (f x y)
 
-[<Inline>]
+[<Name "map3">]
 let Map3 f x y z =
-    match x, y, z with
-    | Some x, Some y, Some z -> Some (f x y z)
-    | _ -> None
+    match x with
+    | None -> None
+    | Some x ->
+        match y with
+        | None -> None
+        | Some y ->
+            match z with
+            | None -> None
+            | Some z -> Some (f x y z)
 
 [<Name "ofNullable">]
 let OfNullable (o: System.Nullable<'T>) =

@@ -109,7 +109,7 @@ let private makeHeaders(headers: (string * string) []) =
     |> New
     
 
-[<JavaScript>]
+[<Inline>]
 let private makePayload (data: obj []) =
     Json.Stringify data
 
