@@ -146,6 +146,29 @@ module ExtensionOperators =
 
 open ExtensionOperators
 
+/// A stand-in for a decimal on a JavaScript number, with the methods of decimal.js that ranges and type tests use
+[<JavaScript>]
+type DecimalStandIn =
+    {
+        n: float
+        plus: obj -> DecimalStandIn
+        comparedTo: obj -> int
+        toString: unit -> string
+    }
+
+[<JavaScript>]
+let rec private decimalStandIn (n: float) : DecimalStandIn =
+    let value (x: obj) = if x :? float then As<float> x else (As<DecimalStandIn> x).n
+    {
+        n = n
+        plus = fun x -> decimalStandIn (n + value x)
+        comparedTo = fun x -> sign (n - value x)
+        toString = fun () -> string n
+    }
+
+[<JavaScript>]
+let DecimalNumber (n: float) = As<decimal> (decimalStandIn n)
+
 /// An object with the fields and the methods of a decimal.js number: its sign,
 /// exponent and digits, seven in each item.
 [<Inline "((s, e, d) => { const n = s * parseFloat(d[0] + (d[1] ? '.' + d[1] : '')); return Object.assign(Object.create({ comparedTo(o) { return n < o.toNumber() ? -1 : n > o.toNumber() ? 1 : 0 }, toNumber() { return n }, toString() { return String(n) } }), { s, e, d }) })($s, $e, $d)">]
@@ -357,6 +380,26 @@ let Tests =
         Test "custom trigonometric function" {
             let u1 = IntWithAdd(5)
             equal (sin u1).Value 3
+        }
+
+        Test "Ranges of decimals" {
+            let s (x: seq<decimal>) = x |> Seq.map string |> String.concat ","
+            let d = DecimalNumber
+            equal (s (seq { d 1. .. d 3. })) "1,2,3"
+            equal (s (seq { d 1.5 .. d 3. })) "1.5,2.5"
+            equal (s (seq { d 3. .. d 1. })) ""
+            equal (s (seq { d 1. .. d 0.5 .. d 2.5 })) "1,1.5,2,2.5"
+            equal (s (seq { d 3. .. d -1. .. d 1. })) "3,2,1"
+            equal (s (List.toSeq [ d 1. .. d 2. ])) "1,2"
+            raises (seq { d 1. .. d 0. .. d 2. } |> Seq.length)
+        }
+
+        Test "Type test of a decimal" {
+            let isDecimal (o: obj) = match o with :? decimal -> true | _ -> false
+            isTrue (isDecimal (box (DecimalNumber 1.5)))
+            isFalse (isDecimal (box 1.5))
+            isFalse (isDecimal (box "1.5"))
+            isFalse (isDecimal null)
         }
 
         Test "decimal.js objects, as the decimals of WebSharper.MathJS" {

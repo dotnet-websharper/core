@@ -456,6 +456,7 @@ type TypeCheckKind =
     | TypeOf of string
     | IsInteger
     | InstanceOf of Address
+    | IsDecimal
     | IsNull
     | PlainObject of bool
     | OtherTypeCheck
@@ -474,6 +475,12 @@ let rec tryGetTypeCheck expr kind =
         Appl(ItemGet(Global [ "Number" ], Value (String "isInteger"), Pure), [ expr ], Pure, Some 1) |> Some
     | InstanceOf a ->
         Binary(expr, BinaryOperator.instanceof, GlobalAccess a) |> Some
+    | IsDecimal ->
+        // the decimals of WebSharper.MathJS.Extensions are decimal.js objects, recognized by a method like in Unchecked
+        let v = Id.New(mut = false)
+        let comparedTo = ItemGet(Cast(TSType.Any, Var v), Value (String "comparedTo"), Pure)
+        Let(v, expr,
+            (Var v ^!= Value Null) ^&& (Unary(UnaryOperator.typeof, comparedTo) ^== Value (String "function"))) |> Some
     | IsNull ->
         Binary(expr, BinaryOperator.``===``, Value Null) |> Some
     | Union ts ->
@@ -504,6 +511,42 @@ let applyJsOptions (jsOptions: JavaScriptOptions) expr =
         defaultToUndefinedTr.TransformExpression expr
     else 
         expr
+
+/// Collects the variables declared by expressions such as `out var x`, and turns the declarations into assignments
+type HoistNewVars() =
+    inherit Transformer()
+
+    let vars = ResizeArray<Id>()
+
+    member this.Vars = List.ofSeq vars
+
+    override this.TransformNewVar(v, value) =
+        vars.Add v
+        match value with
+        | Undefined -> Undefined
+        | _ -> VarSet(v, this.TransformExpression value)
+
+    override this.TransformSequential(exprs) =
+        let rest =
+            exprs |> List.filter (function
+                | I.NewVar(v, Undefined) -> vars.Add v; false
+                | _ -> true
+            )
+        base.TransformSequential rest
+
+    // declarations inside a function belong there
+    override this.TransformFunction(args, arr, ret, body) = Function(args, arr, ret, body)
+
+type HasStatementExpr() =
+    inherit Visitor()
+
+    let mutable found = false
+
+    member this.Check(e) =
+        this.VisitExpression e
+        found
+
+    override this.VisitStatementExpr(_, _) = found <- true
 
 /// new Decimal(int[] bits)
 let decimalBitsCtor =
@@ -1122,8 +1165,19 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
                 try GenericInlineResolver(gen, tsGen).TransformExpression expr
                 with e -> this.Error (sprintf "Failed to resolve generics: %s Expr: %s Generics %A" e.Message (Debug.PrintExpression expr) gcArr)
         try
+            // a variable declared by an argument (`out var x`) is used after the call too:
+            // it must not be declared inside a block of the inlined code, such as a `try`
+            let hoist = HoistNewVars()
+            let args, thisObj =
+                if HasStatementExpr().Check(ge) then
+                    args |> List.map hoist.TransformExpression, thisObj |> Option.map hoist.TransformExpression
+                else args, thisObj
             let res = Substitution(args, ?thisObj = thisObj).TransformExpression(ge)
             let trRes = if isCompiled then res else this.TransformExpression res
+            let trRes =
+                match hoist.Vars with
+                | [] -> trRes
+                | vars -> Sequential [ for v in vars do NewVar(v, Undefined); trRes ]
             if assertReturnType then
                 // through `any`, an assertion to an unrelated type is an error in TypeScript
                 match comp.TypeTranslator.TSTypeOf retTyp, trRes with
@@ -1831,7 +1885,7 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
                         )
                     let prevCasesTranslating =
                         prevCases |> List.forall (function 
-                            | TypeOf _ | IsInteger | InstanceOf _ -> true 
+                            | TypeOf _ | IsInteger | InstanceOf _ | IsDecimal -> true 
                             | IsNull -> not hasNull  
                             | _ -> false
                         )
@@ -2387,6 +2441,8 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
                 TypeOf "bigint"            
             | "System.String" ->
                 TypeOf "string"
+            | "System.Decimal" ->
+                IsDecimal
             | "WebSharper.JavaScript.Error"
             | "System.Exception" ->
                 InstanceOf (Address.Lib "Error")
@@ -2473,6 +2529,11 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
             Value value
 
     override this.TransformTypeCheck(expr, typ) =
+        // a nullable with a value is the value itself
+        let typ =
+            match typ with
+            | ConcreteType { Entity = t; Generics = [ g ] } when t.Value.FullName = "System.Nullable`1" -> g
+            | _ -> typ
         match typ with
         | ConcreteType td ->
             if comp.HasGraph then

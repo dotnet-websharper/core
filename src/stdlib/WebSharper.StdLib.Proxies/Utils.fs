@@ -111,6 +111,23 @@ let bigintStep (min: bigint) (step: bigint) (max: bigint) : seq<bigint> =
     if count <= 0I then Seq.empty
     else Seq.unfold (fun state -> if (pos && state > max) || (not pos && state < max) then None else Some(state, state + step)) min
 
+// decimals have no proxy here, only in WebSharper.MathJS.Extensions: they are decimal.js objects, so their methods are used
+[<Inline "$a.plus($b)">]
+let private decimalPlus (a: decimal) (b: obj) = X<decimal>
+
+[<Inline "$a.comparedTo($b)">]
+let private decimalCompare (a: decimal) (b: obj) = X<int>
+
+[<JavaScript>]
+let decimalRange (min: decimal) (max: decimal) : seq<decimal> =
+    Seq.unfold (fun state -> if decimalCompare state max > 0 then None else Some(state, decimalPlus state 1)) min
+
+[<JavaScript>]
+let decimalStep (min: decimal) (step: decimal) (max: decimal) : seq<decimal> =
+    let dir = decimalCompare step 0
+    if dir = 0 then invalidArg "step" "The step of a range cannot be zero."
+    Seq.unfold (fun state -> if decimalCompare state max * dir > 0 then None else Some(state, decimalPlus state step)) min
+
 [<Inline "$x ** $n">]
 let private jsPow (x: 'T) (n: 'U) = X<'T>
 

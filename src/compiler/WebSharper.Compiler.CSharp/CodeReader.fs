@@ -1496,6 +1496,7 @@ type RoslynTransformer(env: Environment) =
                 | SpecialType.System_Int32 | SpecialType.System_UInt32 | SpecialType.System_Double | SpecialType.System_Single
                 | SpecialType.System_Char -> 
                     Some (if lastParam.Type.SpecialType = SpecialType.System_Char then Value (String "\000") else Value (Int 0))
+                | SpecialType.System_Decimal -> Some (Value (Decimal 0m))
                 | _ -> None
             match outDefault, List.tryLast args with
             | Some d, Some r when (match IgnoreExprSourcePos r with Undefined -> false | _ -> true) ->

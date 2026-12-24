@@ -976,6 +976,8 @@ type Range() =
                 | "System.UInt64"
                 | "System.Numerics.BigInteger" -> 
                     utils c.Compilation "bigintRange" c.Arguments |> MacroOk   
+                | "System.Decimal" ->
+                    utils c.Compilation "decimalRange" c.Arguments |> MacroOk
                 | _ -> MacroFallback
             | _ -> MacroFallback
         | _ -> MacroError "Range macro error"
@@ -995,6 +997,8 @@ type Step() =
                 | "System.UInt64"
                 | "System.Numerics.BigInteger" -> 
                     utils c.Compilation "bigintStep" c.Arguments |> MacroOk   
+                | "System.Decimal" ->
+                    utils c.Compilation "decimalStep" c.Arguments |> MacroOk
                 | _ -> MacroFallback
             | _ -> MacroFallback
         | _ -> MacroError "Range macro error"

@@ -142,6 +142,62 @@ namespace WebSharper.CSharp.Tests
             IsFalse(n is < 2m);
         }
 
+        static string TypeSwitch(object o) => o switch { decimal d => "d" + Num(d), int i => "i" + i, string s => s, null => "null", _ => "other" };
+
+        [Test("Type tests")]
+        public void TypeTests()
+        {
+            Equal(TypeSwitch(1.5m), "d1.5");
+            Equal(TypeSwitch(2) + TypeSwitch("s") + TypeSwitch(null) + TypeSwitch(1.5) + TypeSwitch(new Item()), "i2snullotherother");
+            object o = 1.5m;
+            IsTrue(o is decimal);
+            IsFalse(o is int);
+            Equal(Num((o as decimal?).Value), 1.5);
+            IsFalse((o as int?).HasValue);
+            o = 5;
+            Equal(o as int?, 5);
+            IsFalse((o as decimal?).HasValue);
+            decimal? n = 2.5m;
+            IsTrue(n is decimal d && Num(d) == 2.5);
+        }
+
+        [Inline]
+        static bool TryDecimal(string s, out decimal d)
+        {
+            try
+            {
+                if (s == "") throw new Exception();
+                d = new decimal(double.Parse(s));
+                return true;
+            }
+            catch (Exception)
+            {
+                d = 0m;
+                return false;
+            }
+        }
+
+        [Test("Out variables of an inlined method with try")]
+        public void OutVarInlined()
+        {
+            if (TryDecimal("1.5", out var a)) Equal(Num(a), 1.5); else IsTrue(false);
+            var ok = TryDecimal("", out var b);
+            IsFalse(ok);
+            Equal(Num(b), 0);
+            Equal(TryDecimal("2.5", out var c) ? Num(c) : -1, 2.5);
+            IsTrue(TryDecimal("1", out var d) && TryDecimal("2", out var e) && Num(d + e) == 3);
+        }
+
+        [Test("Default of a missing value in TryGetValue")]
+        public void TryGetValueDefault()
+        {
+            var dict = new System.Collections.Generic.Dictionary<string, decimal> { ["a"] = 1.5m };
+            IsFalse(dict.TryGetValue("b", out var b));
+            Equal(Num(b + 1m), 1);
+            IsTrue(dict.TryGetValue("a", out var a));
+            Equal(Num(a), 1.5);
+        }
+
         [Test("Nullable operators")]
         public void Nullable()
         {
