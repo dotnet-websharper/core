@@ -79,6 +79,62 @@ namespace Conformance
     public class WithToString { public override string ToString() => "custom!"; }
 
     [JavaScript]
+    public class PrimaryBase(string message)
+    {
+        public string Message { get; } = message;
+        public int Length = message.Length;
+    }
+
+    // parameters: only for the base class, base class and body, only the body, only an initializer, none
+    [JavaScript]
+    public class PrimaryOnlyBase(string message) : PrimaryBase(message) { }
+
+    [JavaScript]
+    public class PrimaryUsed(string message, int count, int start, int unused = 5) : PrimaryBase(message + count)
+    {
+        readonly int first = start * 2;
+        public string Text => message + first;
+        public int Next() => ++count;
+    }
+
+    [JavaScript]
+    public class PrimaryGeneric<T>(T item, string message) : PrimaryBase(message)
+    {
+        public PrimaryGeneric(T item) : this(item, "default") { }
+        public T Item { get; set; } = item;
+    }
+
+    [JavaScript]
+    public class PlainBase { public string Tag = "plain"; }
+
+    [JavaScript]
+    public class PrimaryPlainBase(int x) : PlainBase
+    {
+        public int Twice { get; } = x + x;
+        public string Fixed { get; set; } = "f";
+    }
+
+    [JavaScript]
+    public record PrimaryRecordInit(int X) { public string Label { get; init; } = "none"; public int Next = X + 1; }
+
+    [JavaScript]
+    public struct PrimaryStruct(int x, int y)
+    {
+        public int X = x;
+        public readonly int Sum() => X + y;
+    }
+
+    [JavaScript]
+    public record PrimaryRecordBase(string Name);
+
+    [JavaScript]
+    public record PrimaryRecord(string Name, int Age, string Note) : PrimaryRecordBase(Name.ToUpper())
+    {
+        public int Age { get; } = Age + 1;
+        public string Info => Name + Age;
+    }
+
+    [JavaScript]
     public static class Types
     {
         static string Generic<T>(T x) => x?.ToString() ?? "null";
@@ -86,6 +142,13 @@ namespace Conformance
 
         public static List<(string, Func<string>)> Cases() => new List<(string, Func<string>)>
         {
+            C("primary.base.only", () => { var p = new PrimaryOnlyBase("ab"); return $"{p.Message},{p.Length}"; }),
+            C("primary.base.used", () => { var p = new PrimaryUsed("ab", 1, 3); return $"{p.Message},{p.Text},{p.Next()},{p.Next()},{p.Message}"; }),
+            C("primary.base.plain", () => { var p = new PrimaryPlainBase(4); return $"{p.Tag},{p.Twice},{p.Fixed}"; }),
+            C("primary.record.init", () => { var p = new PrimaryRecordInit(4); var q = p with { Label = "q" }; return $"{p},{q},{q.Next}"; }),
+            C("primary.generic", () => { var p = new PrimaryGeneric<int>(4); var q = new PrimaryGeneric<string>("x", "m"); return $"{p.Item},{p.Message},{q.Item},{q.Message}"; }),
+            C("primary.struct", () => { var p = new PrimaryStruct(1, 2); var q = p; q.X = 5; return $"{p.Sum()},{q.Sum()},{default(PrimaryStruct).Sum()}"; }),
+            C("primary.record", () => { var p = new PrimaryRecord("a", 1, "n"); var q = p with { Note = "o" }; return $"{p.Name},{p.Age},{p.Note},{p.Info},{q.Age},{q.Note},{((PrimaryRecordBase)p).Name},{p == q}"; }),
             C("interface.default.method", () => { IGreeter a = new Plain(), b = new Custom(); return a.Greet() + "|" + b.Greet(); }),
             C("virtual.dispatch", () => new Dog().Describe() + "|" + new Puppy().Describe()),
             C("new.hiding", () => { var h = new Hider(); Dog d = h; return h.Sound() + "|" + d.Sound(); }),

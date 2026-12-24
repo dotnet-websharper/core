@@ -1985,53 +1985,64 @@ type RoslynTransformer(env: Environment) =
         | VariableDesignationData.DiscardDesignation               x -> this.TransformDiscardDesignation x
         | VariableDesignationData.ParenthesizedVariableDesignation x -> this.TransformParenthesizedVariableDesignation x
 
-    member this.PatternSet (e, value, rTypOpt: ITypeSymbol option) =
+    /// The method that deconstructs a value: known by Roslyn for assignments and `foreach`,
+    /// looked up by the number of values for patterns
+    member this.GetDeconstructMethod (typ: ITypeSymbol, info: DeconstructionInfo option, count) =
+        match info with
+        | Some i when not (isNull i.Method) -> i.Method
+        | _ ->
+            let types = typ |> Seq.unfold (fun (t: ITypeSymbol) -> if isNull t then None else Some (t, t.BaseType :> ITypeSymbol))
+            Seq.append types (Seq.cast<ITypeSymbol> typ.AllInterfaces)
+            |> Seq.collect (fun t -> t.GetMembers("Deconstruct"))
+            |> Seq.tryPick (function
+                | :? IMethodSymbol as m when m.Parameters.Length = count && not m.IsStatic -> Some m
+                | _ -> None
+            )
+            |> Option.defaultWith (fun () -> failwithf "Failed to find the Deconstruct method of %O, extension methods are not supported in this pattern" typ)
+
+    member this.PatternSet (e, value, rTypOpt: ITypeSymbol option, ?info: DeconstructionInfo) =
         let v = Id.New ("$m", mut = false)
-        let rec trDesignation v e =
+        let rec trDesignation v (typ: ITypeSymbol option) (info: DeconstructionInfo option) e =
             match IgnoreExprSourcePos e with
             | Var x ->
                 VarSet(x, v) 
             | NewVar(nv, _) ->
                 NewVar(nv, v) 
             | NewArray ds ->
-                let dvalue =
-                    match rTypOpt with
-                    | None -> v // parenthesized variable designation
-                    | Some rTyp ->
-                        let t = sr.ReadNamedType (rTyp :?> INamedTypeSymbol)
-                        if rTyp.IsTupleType || t.Entity.Value.FullName.StartsWith "System.Tuple" then
-                            v 
-                        else
-                            // workaround until https://github.com/dotnet/roslyn/pull/16541 is available
-                            let len = ds.Length
-                            //env.SemanticModel.LookupSymbols(value.
-                            let decM =
-                                rTyp.GetMembers("Deconstruct") |> Seq.tryPick (function
-                                    | :? IMethodSymbol as m ->
-                                        let md = sr.ReadMethod m
-                                        if md.Value.Parameters.Length = len then
-                                            Some md
-                                        else None
-                                    | _ -> None
-                                )
-                            match decM with
-                            | Some decM ->
-                                let vars = List.init len (fun _ -> Id.New(mut = false))
-                                Sequential [
-                                    for v in vars do yield NewVar(v, Undefined)
-                                    yield Call(Some v, t, NonGeneric decM, vars |> List.map (fun i -> MakeRef (Var i) (fun e -> VarSet(i, e)) i.VarType))
-                                    yield NewArray (vars |> List.map Var)
-                                ]
-                            | _ -> failwith "Failed to find deconstructor, extension methods are not supported yet"
-
-                let tvalue = Id.New ("$m", mut = false)                
-                Let (tvalue, dvalue,
-                    Sequential(
-                        ds |> List.mapi (fun i di -> 
-                            trDesignation (ItemGet(Var tvalue, Value (Int i), Pure)) di      
+                let nestedInfo i =
+                    match info with
+                    | Some d when not d.Nested.IsDefault && i < d.Nested.Length -> Some d.Nested[i]
+                    | _ -> None
+                let items (types: ITypeSymbol list option) =
+                    let tvalue = Id.New ("$m", mut = false)                
+                    Let (tvalue, v,
+                        Sequential(
+                            ds |> List.mapi (fun i di -> 
+                                let t = types |> Option.bind (List.tryItem i)
+                                trDesignation (ItemGet(Var tvalue, Value (Int i), Pure)) t (nestedInfo i) di      
+                            )
                         )
                     )
-                )
+                match typ with
+                | None -> items None // parenthesized variable designation
+                | Some (:? INamedTypeSymbol as t) when t.IsTupleType ->
+                    items (t.TupleElements |> Seq.map (fun f -> f.Type) |> List.ofSeq |> Some)
+                | Some (:? INamedTypeSymbol as t) when (sr.ReadNamedType t).Entity.Value.FullName.StartsWith "System.Tuple" ->
+                    // the last type argument of a long tuple is another tuple
+                    items (t.TypeArguments |> Seq.truncate 7 |> List.ofSeq |> Some)
+                | Some t ->
+                    let m = this.GetDeconstructMethod(t, info, ds.Length)
+                    let isExtension = m.IsStatic
+                    let types = m.Parameters |> Seq.skip (if isExtension then 1 else 0) |> Seq.map (fun p -> p.Type) |> List.ofSeq
+                    let vars = types |> List.map (fun t -> Id.New(mut = false, typ = sr.ReadType t))
+                    let refs = vars |> List.map (fun i -> MakeRef (Var i) (fun e -> VarSet(i, e)) i.VarType)
+                    Sequential [
+                        for v in vars do yield NewVar(v, Undefined)
+                        if isExtension then yield call m None (v :: refs)
+                        else yield call m (Some v) refs
+                        for i, (di, (v, t)) in Seq.indexed (Seq.zip ds (Seq.zip vars types)) do
+                            yield trDesignation (Var v) (Some t) (nestedInfo i) di
+                    ]
             | Undefined -> Undefined
             | FieldGet(o, td, f) ->
                 FieldSet(o, td, f, v)
@@ -2041,7 +2052,7 @@ type RoslynTransformer(env: Environment) =
                 Call(t, td, setterOf g, [ v ])
             | _ -> failwithf "Unexpected form in variable designation: %s" (Debug.PrintExpression e)
             |> WithSourcePosOfExpr e
-        Let(v, value, trDesignation (Var v) e)
+        Let(v, value, trDesignation (Var v) rTypOpt info e)
 
     member this.TransformDeclarationExpression (x: DeclarationExpressionData) : _ =
         x.Designation |> this.TransformVariableDesignation
@@ -2333,7 +2344,7 @@ type RoslynTransformer(env: Environment) =
                 withResultValue right <| fun rv -> Call (thisOpt, typ, setterOf getter, args @ [rv])
             | e -> 
                 let rTyp = env.SemanticModel.GetTypeInfo(x.Right.Node).Type
-                this.PatternSet(e, right, Some rTyp)
+                this.PatternSet(e, right, Some rTyp, env.SemanticModel.GetDeconstructionInfo(x.Node))
         | AssignmentExpressionKind.CoalesceAssignmentExpression ->
             let op = MutatingBinaryOperator.``??=``
             match IgnoreExprSourcePos left with
@@ -2817,7 +2828,7 @@ type RoslynTransformer(env: Environment) =
             |> List.foldBack (fun (v, e) b -> Let (v, e, b)) tempVars
         match x.Initializer with
         | Some init ->
-            let o = Id.New ()          
+            let o = this.NewInitializedVar x.Node
             let initializer = init |> RoslynTransformer(env.WithInitializing(o)).TransformInitializerExpression
             Let(o, ctor, Sequential [initializer; Var o])
         | None -> ctor
@@ -2842,11 +2853,18 @@ type RoslynTransformer(env: Environment) =
             |> List.foldBack (fun (v, e) b -> Let (v, e, b)) tempVars
         match x.Initializer with
         | Some init ->
-            let o = Id.New ()          
+            let o = this.NewInitializedVar x.Node
             let initializer = init |> RoslynTransformer(env.WithInitializing(o)).TransformInitializerExpression
             Let(o, ctor, Sequential [initializer; Var o])
         | None -> ctor
         |> withExprSourcePos x.Node
+
+    /// The object that gets the members of an initializer. Its type can be more specific than the type of the variable
+    /// that gets the object: `ICollection<int> s = new SortedSet<int> { 1 }` calls the `Add` of `SortedSet`
+    member this.NewInitializedVar (node: ExpressionSyntax) =
+        match env.SemanticModel.GetTypeInfo(node).Type with
+        | null -> Id.New()
+        | t -> Id.New(typ = sr.ReadType t)
 
     member this.TransformInitializerExpression (x: InitializerExpressionData) : _ =
         match x.Kind with
@@ -3433,7 +3451,7 @@ type RoslynTransformer(env: Environment) =
         let variable = x.Variable |> this.TransformExpression
         let expression = x.Expression |> this.TransformExpression
         let statement = x.Statement |> this.TransformStatement
-        let varSet c = this.PatternSet(variable, c, Some info.ElementType)
+        let varSet c = this.PatternSet(variable, c, Some info.ElementType, env.SemanticModel.GetDeconstructionInfo(x.Node))
         this.TransformForEach (varSet, expression, statement, info, isAsync)
         |> withStatementSourcePos x.Node
 

@@ -344,7 +344,8 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
         let clSyntax =
             cls.DeclaringSyntaxReferences |> Seq.tryPick (fun x -> 
                 match x.SyntaxTree.GetRoot().FindNode(x.Span) with
-                | :? ClassDeclarationSyntax as cl when cl.ParameterList <> null -> Some cl
+                | :? ClassDeclarationSyntax as cl when cl.ParameterList <> null -> Some (cl :> TypeDeclarationSyntax)
+                | :? StructDeclarationSyntax as st when st.ParameterList <> null -> Some st
                 | _ -> None
             )
         match recSyntax with
@@ -356,9 +357,26 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
             match clSyntax with
             | Some syntax ->
                 let model = rcomp.GetSemanticModel(syntax.SyntaxTree, false)
-                let cdd = RoslynHelpers.ClassDeclarationData.FromNode syntax
-                (csStatic model).TransformRecordDeclaration cdd.ParameterList cdd.BaseList cdd.Members |> Some
+                let parameterList = syntax.ParameterList |> RoslynHelpers.ParameterListData.FromNode |> Some
+                let baseList = syntax.BaseList |> Option.ofObj |> Option.map RoslynHelpers.BaseListData.FromNode
+                let members = syntax.Members |> Seq.map RoslynHelpers.MemberDeclarationData.FromNode
+                (csStatic model).TransformRecordDeclaration parameterList baseList members |> Some
             | None -> None
+
+    /// Parameters of the primary constructor that the constructor stores: of a record, those with a generated property
+    /// (not declared in the body or inherited), of a class or struct, those used by its members.
+    let storedParameters =
+        match recordInfo with
+        | None -> []
+        | Some ri ->
+            ri.PositionalFields |> List.filter (fun (p, _) ->
+                cls.GetMembers(if cls.IsRecord then p.Symbol.Name else "<" + p.Symbol.Name + ">P") |> Seq.exists (function
+                    | :? IPropertySymbol as ps ->
+                        ps.DeclaringSyntaxReferences |> Seq.exists (fun r -> r.GetSyntax() :? ParameterSyntax)
+                    | :? IFieldSymbol as fs -> fs.IsImplicitlyDeclared
+                    | _ -> false
+                )
+            )
 
     let def, proxied =
         match annot.ProxyOf with
@@ -579,8 +597,24 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
             | _ -> ()
         | _ -> ()
 
+    /// Initializers that use a parameter of the primary constructor only run in that constructor
+    let initsUseParameters =
+        match recordInfo with
+        | None -> false
+        | Some ri ->
+            let names = ri.PositionalFields |> Seq.map (fun (p, _) -> "<" + p.Symbol.Name + ">P") |> Set
+            let mutable found = false
+            let visitor =
+                { new Visitor() with
+                    override this.VisitFieldGet(o, t, n) =
+                        if names.Contains n then found <- true
+                        base.VisitFieldGet(o, t, n)
+                }
+            inits |> Seq.iter visitor.VisitExpression
+            found
+
     let hasInit =
-        if inits.Count = 0 then false else 
+        if inits.Count = 0 || initsUseParameters then false else 
         Function([], Some initThisVar, None, ExprStatement (Sequential (inits |> List.ofSeq)))
         |> addMethod None A.MemberAnnotation.BasicJavaScript initDef N.Instance false
         // field initializers, called by the constructors
@@ -652,6 +686,40 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                 chained
                 ExprStatement <| Call(Some (Var thisVar), thisType, NonGeneric initDef, [])
             ]
+
+    /// Like `withFieldInits` for the primary constructor: initializers can use its parameters
+    let withPrimaryFieldInits (thisVar: Id) (chained: Statement) (ri: CodeReader.CSharpRecord) =
+        if not initsUseParameters then withFieldInits thisVar chained else
+        let parameters = ri.PositionalFields |> Seq.map (fun (p, _) -> "<" + p.Symbol.Name + ">P", p.ParameterId) |> dict
+        let useParameters =
+            { new Transformer() with
+                override this.TransformFieldGet(o, t, n) =
+                    match parameters.TryGetValue n with
+                    | true, p -> Var p
+                    | _ -> base.TransformFieldGet(o, t, n)
+            }
+        let hasRealBase =
+            match baseCls with
+            | Some b -> b.Entity.Value.FullName <> "System.Object"
+            | None -> false
+        let before, after =
+            inits |> List.ofSeq |> List.map (fun i ->
+                match ReplaceId(initThisVar, thisVar).TransformExpression i |> useParameters.TransformExpression with
+                | FieldSet(Some o, t, n, e) as i ->
+                    match IgnoreExprSourcePos e with
+                    | Value _ | Undefined | DefaultValueOf _ | Var _ -> None, i
+                    | _ when hasRealBase ->
+                        let v = Id.New(n, mut = false)
+                        Some (VarDeclaration(v, e)), FieldSet(Some o, t, n, Var v)
+                    | _ -> None, i
+                | i -> None, i
+            )
+            |> List.unzip
+        CombineStatements [
+            yield! List.choose id before
+            yield chained
+            yield! after |> List.map ExprStatement
+        ]
 
     let getDefImpl (meth: Method) =
         Method {
@@ -769,7 +837,7 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                             | _ -> false)
                     let b =
                         [
-                            for (_, getter) in ri.PositionalFields do
+                            for (_, getter) in storedParameters do
                                 yield copyProperty getter
                             for f in ri.OtherFields do
                                 match f with
@@ -925,7 +993,8 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                                 ReturnType = sr.ReadType meth.ReturnType
                             } : CodeReader.CSharpMethod
                         | :? RecordDeclarationSyntax
-                        | :? ClassDeclarationSyntax when Option.isSome recordInfo ->
+                        | :? ClassDeclarationSyntax
+                        | :? StructDeclarationSyntax when Option.isSome recordInfo ->
                             let ri = recordInfo |> Option.get
                             let getterOf o getter = Call(Some o, NonGeneric def, NonGeneric getter, [])
                             let useGetter getter = getterOf (Var thisVar) getter
@@ -1141,10 +1210,14 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                             | ".ctor" ->                                
                                 let baseCall =    
                                     if isStruct then Empty else
-                                    let bTyp, bCtor, args, reorder = ri.BaseCall
-                                    ExprStatement (baseCtor bTyp bCtor thisVar args |> reorder)
+                                    match ri.BaseCall, baseCls with
+                                    | (bTyp, _, _, _), Some b when bTyp.Entity = Definitions.Obj && b.Entity <> Definitions.Obj ->
+                                        // the base list has no arguments
+                                        ExprStatement (baseCtor b (ConstructorInfo.Default()) thisVar [])
+                                    | (bTyp, bCtor, args, reorder), _ ->
+                                        ExprStatement (baseCtor bTyp bCtor thisVar args |> reorder)
                                 let b =
-                                    ri.PositionalFields |> List.map (fun (p, getter) ->
+                                    storedParameters |> List.map (fun (p, getter) ->
                                         let setter = CodeReader.setterOf (NonGeneric getter)
                                         Call(Some (Var thisVar), NonGeneric def, setter, [Var p.ParameterId])
                                     ) |> Sequential |> ExprStatement
@@ -1153,7 +1226,7 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                                     IsStatic = false
                                     Parameters = pars
                                     This = Some thisVar
-                                    Body = CombineStatements [ baseCall; b ] |> useDefaultValues pars
+                                    Body = CombineStatements [ withPrimaryFieldInits thisVar baseCall ri; b ] |> useDefaultValues pars
                                     IsAsync = false
                                     ReturnType = Unchecked.defaultof<Type>
                                 } : CodeReader.CSharpMethod
@@ -1297,8 +1370,8 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                                     // `default` of a positional record struct: its properties are zero, not undefined
                                     let positionalDefaults =
                                         match recordInfo with
-                                        | Some ri when isStruct ->
-                                            ri.PositionalFields |> List.map (fun (p, getter) ->
+                                        | Some _ when isStruct ->
+                                            storedParameters |> List.map (fun (p, getter) ->
                                                 let setter = CodeReader.setterOf (NonGeneric getter)
                                                 Call(Some (Var thisVar), NonGeneric def, setter, [ DefaultValueOf p.Type ]) |> ExprStatement
                                             )
@@ -1562,7 +1635,7 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
         //if not cls.IsRecord && recordInfo |> Option.isSome then
         //    failwith $"IsImplicitlyDeclared={f.IsImplicitlyDeclared}, Name={f.Name}"
         let isImplicitParameterField = 
-            f.IsImplicitlyDeclared && not cls.IsRecord && (recordInfo |> Option.exists (fun ri -> ri.PositionalFields |> List.exists (fun (pf, _) -> "<" + pf.Symbol.Name + ">P" = f.Name)))
+            f.IsImplicitlyDeclared && not cls.IsRecord && (storedParameters |> List.exists (fun (pf, _) -> "<" + pf.Symbol.Name + ">P" = f.Name))
         if isImplicitParameterField then
             let fname = f.Name.TrimStart('<').TrimEnd('P').TrimEnd('>')
             let ftype = sr.ReadType f.Type
