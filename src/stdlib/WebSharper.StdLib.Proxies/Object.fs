@@ -74,3 +74,11 @@ type private ValueTypeProxy =
 
     [<Inline>]
     override this.ToString() = string this
+
+/// A span is an array. C# passes `params` arguments as a ReadOnlySpan where .NET has such an overload.
+[<Proxy "System.ReadOnlySpan`1, netstandard">]
+[<Prototype(false)>]
+[<Type("$0[]")>]
+type internal ReadOnlySpanProxy<'T> =
+    [<Inline "$this.slice()">]
+    member this.ToArray() = X<'T[]>

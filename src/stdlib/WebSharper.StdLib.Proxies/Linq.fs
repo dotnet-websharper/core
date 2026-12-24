@@ -810,7 +810,7 @@ type private LinqProxy =
     [<Name "SequenceEqual">]
     static member SequenceEqualImpl<'T>(source: seq<'T>, second: seq<'T>, comparer: IEqualityComparer<'T>) : bool =
         use e1 = source.GetEnumerator()
-        use e2 = source.GetEnumerator()
+        use e2 = second.GetEnumerator()
         let rec go() =
             if e1.MoveNext() then
                 e2.MoveNext() && comparer.Equals(e1.Current, e2.Current) && go()
@@ -1101,8 +1101,8 @@ type private LinqProxy =
         | :? ICollection as c -> 
             count <- c.Count
             true
-        | :? ICollection<'T> as c -> 
-            count <- c.Count
+        | c when JS.In "Count" c ->
+            count <- (As<ICollection<'T>> c).Count
             true
         | _ ->
             count <- 0

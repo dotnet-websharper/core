@@ -1202,7 +1202,7 @@ type Sign() =
 
 [<Sealed>]
 /// F# `string x`, by the static type of `x`, following FSharp.Core and the .NET `ToString` overrides:
-/// `null` gives "", bools are "True"/"False", options "Some(1)", lists "[1; 2; 3; ... ]" (at most three
+/// `null` gives "", bools are "True"/"False", options "Some(1)", value options the value or "ValueNone", lists "[1; 2; 3; ... ]" (at most three
 /// elements), tuples "(1, a)", each element printed by its own type. Other values use `String`, or the `toStr`
 /// runtime helper when the type is not a number (`obj`, generic, classes), which also handles null and bools.
 type String() =
@@ -1244,6 +1244,12 @@ type String() =
                     Conditional(x, cString "True", cString "False")
                 | "Microsoft.FSharp.Core.FSharpOption`1", [ e ] ->
                     optionStr "" e x
+                | "Microsoft.FSharp.Core.FSharpValueOption`1", [ e ] ->
+                    let v = Id.New "o"
+                    Let(v, x,
+                        Conditional(ItemGet(Var v, cString "$", Pure),
+                            // only one of the cases has the field in the TypeScript type
+                            stringOfElem e (ItemGet(Cast(TSType.Any, Var v), cString "$0", Pure)), cString "ValueNone"))
                 | "Microsoft.FSharp.Collections.FSharpList`1", [ e ] ->
                     let v = Id.New "x"
                     Call(None, NonGeneric Definitions.opModule, NonGeneric Definitions.listToStringMeth, [ Lambda([ v ], None, stringOfElem e (Var v)); x ])
@@ -2030,6 +2036,15 @@ let private guidTy = Reflection.ReadTypeDefinition typeof<System.Guid>
 let private keyValuePairTy = Reflection.ReadTypeDefinition typedefof<System.Collections.Generic.KeyValuePair<_, _>>
 let private keyValuePairCtor = Constructor { CtorParameters = [ TypeParameter 0; TypeParameter 1 ] }
 
+let private cancellationTokenTy = Reflection.ReadTypeDefinition typeof<System.Threading.CancellationToken>
+let private cancellationTokenNone =
+    Method {
+        MethodName = "get_None"
+        Parameters = []
+        ReturnType = NonGenericType cancellationTokenTy
+        Generics = 0
+    }
+
 /// The default value of a type: zero values for value types, null for others.
 /// TODO: also always returns undefined when called generically.
 [<Sealed>]
@@ -2085,6 +2100,8 @@ type DefaultOf() =
             MacroOk (Value (Literal.String "\000"))
         | TupleType (ts, true) ->
             withDefaultItems ts (fun items -> NewTuple(items, ts))
+        | ConcreteType { Entity = td } when td = cancellationTokenTy ->
+            MacroOk (Call(None, NonGeneric cancellationTokenTy, NonGeneric cancellationTokenNone, []))
         | ConcreteType { Entity = td } when td = guidTy ->
             MacroOk (Value (Literal.String "00000000-0000-0000-0000-000000000000"))
         | ConcreteType { Entity = td; Generics = [ k; v ] as g } when td = keyValuePairTy ->
@@ -2124,6 +2141,17 @@ type DefaultOf() =
                 MacroOk (Value (Null))
         | _ ->
             MacroOk (Value (Null))
+
+/// The same as DefaultOf, but the default value of a type parameter not resolved by inlining is null instead of an
+/// error. For members where the default value only matters in rare cases.
+[<Sealed>]
+type DefaultOrNull() =
+    inherit Macro()
+
+    static let defaultOf = DefaultOf()
+
+    override __.TranslateCall(c) =
+        if c.Method.Generics.[0].IsParameter && not c.IsInline then MacroOk (Value Null) else defaultOf.TranslateCall c
 
 [<Sealed>]
 type DefaultToUndefined() =

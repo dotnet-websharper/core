@@ -62,23 +62,18 @@ let PadRight (s: string) (n: int) =
 [<Direct "$x.substring(0,$ix) + $x.substring($ix+$ct)">]
 let Remove (x: string) (ix: int) (ct: int) = X<string>
 
-[<Inline "$string.replace($search, $replace)">]
-let ReplaceOnce (string: string) (search: obj) (replace: obj) = X<string>
+// not the `replace` or `replaceAll` of JavaScript, where `$` has a special meaning in the new value
+[<Inline "$string.split($search).join($replace)">]
+let ReplaceAll (string: string) (search: string) (replace: string) = X<string>
 
 let Replace (subject: string) (search: string) (replace: string) =
-    let rec replaceLoop (subj: string) =
-        let index = subj.IndexOf(search)
-        if index <> -1 then
-            let replaced = ReplaceOnce subj search replace
-            let nextStartIndex = index + replace.Length
-            (replaced.Substring(0, index + replace.Length)) +
-                (replaceLoop (replaced.Substring(nextStartIndex)))
-        else subj
-    replaceLoop subject
+    if isNull search then raise (System.ArgumentNullException("oldValue"))
+    if search = "" then raise (System.ArgumentException("The value cannot be an empty string.", "oldValue"))
+    ReplaceAll subject search (if isNull replace then "" else replace)
 
 [<Inline>]
 let ReplaceChar (s: string) (oldC: char) (newC: char) =
-    Replace s (string oldC) (string newC)
+    ReplaceAll s (string oldC) (string newC)
 
 [<Inline "$s.slice($ix, $ix + $ct)">]
 let Substring (s: string) (ix: int) (ct: int) = X<string>
@@ -155,11 +150,16 @@ let Split (s: string) (pat: obj) (opts: System.StringSplitOptions) =
         res
 
 let SplitChars (s: string) (sep: char[]) (opts: System.StringSplitOptions) =
-    let re = "[" + RegexEscape (new System.String(sep)) + "]"
+    let re = if isNull sep || Array.isEmpty sep then @"\s" else "[" + RegexEscape (new System.String(sep)) + "]"
     Split s (MakeRegexp re) opts
 
+/// No separators means white space, but empty strings among the separators are ignored
 let SplitStrings (s: string) (sep: string[]) (opts: System.StringSplitOptions) =
-    let re = String.concat "|" (Array.map RegexEscape sep)
+    let re =
+        if isNull sep || Array.isEmpty sep then @"\s" else
+        match sep |> Array.filter (fun s -> not (IsNullOrEmpty s)) with
+        | [||] -> "(?!)" // matches nothing
+        | sep -> String.concat "|" (Array.map RegexEscape sep)
     Split s (MakeRegexp re) opts
 
 /// StringComparison values with an odd number ignore case (CurrentCultureIgnoreCase = 1, InvariantCultureIgnoreCase = 3,
@@ -426,6 +426,23 @@ type private StringProxy =
     static member Join(sep: string, [<System.ParamArray>] values: string[]) =
         Join sep values
 
+    [<Inline>]
+    static member Join<'T>(sep: char, values: seq<'T>) = System.String.Join(string sep, values)
+
+    [<Inline>]
+    static member Join(sep: char, [<System.ParamArray>] values: obj[]) = System.String.Join(string sep, values)
+
+    [<Inline>]
+    static member Join(sep: char, [<System.ParamArray>] values: ReadOnlySpanProxy<obj>) =
+        System.String.Join(string sep, As<obj[]> values)
+
+    [<Inline>]
+    static member Join(sep: char, [<System.ParamArray>] values: ReadOnlySpanProxy<string>) =
+        Join (string sep) (As<string[]> values)
+
+    [<Inline>]
+    static member Join(sep: char, [<System.ParamArray>] values: string[]) = Join (string sep) values
+
     [<Inline "$this.lastIndexOf($s)">]
     member this.LastIndexOf(s: string) = X<int>
 
@@ -478,6 +495,10 @@ type private StringProxy =
     [<Inline>]
     member this.Split([<System.ParamArray>] sep: char[]) =
         SplitChars (As this) sep  System.StringSplitOptions.None
+
+    [<Inline>]
+    member this.Split([<System.ParamArray>] sep: ReadOnlySpanProxy<char>) =
+        SplitChars (As this) (As<char[]> sep) System.StringSplitOptions.None
 
     [<Inline>]
     member this.Split(sep: char[], opts: System.StringSplitOptions) =

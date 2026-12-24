@@ -208,6 +208,23 @@ type internal SystemConvertProxy =
     [<Inline>] static member ToDouble(u: uint32) = u |> double
     [<Inline>] static member ToDouble(u: uint64) = u |> double
 
+    [<Inline>] static member ToString(b: bool) = string b
+    [<Inline>] static member ToString(b: byte) = string b
+    [<Inline>] static member ToString(c: char) = string c
+    [<Inline>] static member ToString(dt: DateTime) = string dt
+    [<Inline>] static member ToString(d: decimal) = string d
+    [<Inline>] static member ToString(d: double) = string d
+    [<Inline>] static member ToString(i: int16) = string i
+    [<Inline>] static member ToString(i: int32) = string i
+    [<Inline>] static member ToString(i: int64) = string i
+    [<Inline>] static member ToString(o: obj) = string o
+    [<Inline>] static member ToString(s: sbyte) = string s
+    [<Inline>] static member ToString(s: single) = string s
+    [<Inline>] static member ToString(s: string) = s
+    [<Inline>] static member ToString(u: uint16) = string u
+    [<Inline>] static member ToString(u: uint32) = string u
+    [<Inline>] static member ToString(u: uint64) = string u
+
     /// Convert.ToString(value, toBase): base 2, 8, 10 or 16; negative values in bases other than 10 are
     /// written as their two's complement, as in .NET.
     [<Name "ToStringBase">]

@@ -101,6 +101,14 @@ type internal HashSetProxy<'T when 'T : equality>
         new (comparer: IEqualityComparer<'T>) =
             new HashSetProxy<'T>(([||] : 'T[]) :> seq<'T>, comparer)
 
+        // the capacity is not used
+        [<Inline>]
+        new (capacity: int) = new HashSetProxy<'T>()
+
+        [<Inline>]
+        new (capacity: int, comparer: IEqualityComparer<'T>) =
+            new HashSetProxy<'T>(([||] : 'T[]) :> seq<'T>, comparer)
+
         [<Name "SAdd">]
         member this.Add(item: 'T) = add item
 
@@ -157,17 +165,19 @@ type internal HashSetProxy<'T when 'T : equality>
                 if other.Contains(item) |> not then
                     x.Remove(item) |> ignore
 
+        member private x.IsWithin(other: HashSetProxy<'T>) =
+            As<_[]>(allItems data) |> Array.forall other.Contains
+
         member x.IsProperSubsetOf(xs: seq<'T>) =
-            let other = xs |> Array.ofSeq
-            count < other.Length && x.IsSubsetOf(other)
+            let other = HashSetProxy(xs, equals, hash)
+            count < other.Count && x.IsWithin other
 
         member x.IsProperSupersetOf(xs: seq<'T>) =
-            let other = xs |> Array.ofSeq
-            count > other.Length && x.IsSupersetOf(other)
+            let other = HashSetProxy(xs, equals, hash)
+            count > other.Count && other.IsWithin x
 
         member x.IsSubsetOf(xs: seq<'T>) =
-            let other = HashSetProxy(xs, equals, hash)
-            As<_[]>(allItems data) |> Array.forall other.Contains
+            x.IsWithin(HashSetProxy(xs, equals, hash))
 
         member x.IsSupersetOf(xs: seq<'T>) =
             xs |> Seq.forall x.Contains
@@ -197,13 +207,11 @@ type internal HashSetProxy<'T when 'T : equality>
 
         member x.SetEquals(xs: seq<'T>) =
             let other = HashSetProxy(xs, equals, hash)
-            x.Count = other.Count && x.IsSupersetOf(other)
+            x.Count = other.Count && other.IsWithin x
 
         member x.SymmetricExceptWith(xs: seq<'T>) =
-            for item in xs do
-                if x.Contains item then
-                    x.Remove(item) |> ignore
-                else
+            for item in HashSetProxy(xs, equals, hash) do
+                if not (x.Remove item) then
                     x.Add(item) |> ignore
 
         member x.UnionWith(xs: seq<'T>) =

@@ -287,52 +287,69 @@ type internal TaskProxy(action: System.Action, token: CT, status, exc) =
     static member WhenAny(tasks: seq<Task>) = TaskProxy.WhenAny(Array.ofSeq tasks)
 
     static member WhenAny<'T>(tasks: Task<'T>[]) : Task<Task<'T>> =
-        let tcs = System.Threading.Tasks.TaskCompletionSource<Task<'T>>()
-        for t in tasks do t.ContinueWith (fun t -> tcs.TrySetResult t |> ignore) |> ignore
-        tcs.Task
+        if tasks.Length = 0 then
+            raise (System.ArgumentException("The tasks argument contains no tasks.", "tasks"))
+        let source = TaskCompletionSource<Task<'T>>()
+        match tasks |> Array.tryFind (fun t -> t.IsCompleted) with
+        | Some t -> source.SetResult t
+        | _ ->
+            for t in tasks do
+                t.ContinueWith(fun t -> source.TrySetResult t |> ignore) |> ignore
+        source.Task
             
     [<Inline>]                         
     static member WhenAny(tasks: seq<Task<'T>>) = TaskProxy.WhenAny(Array.ofSeq tasks)
 
-    static member WhenAll(tasks: Task[]) =
-        let target = tasks.Length
-        let completed = ref 0
-        let tcs = System.Threading.Tasks.TaskCompletionSource<_>()
-        for i = 0 to target - 1 do
-            tasks.[i].ContinueWith (fun t -> 
-                if t.IsFaulted then
-                    tcs.TrySetException t.Exception |> ignore
-                elif t.IsCanceled then
-                    tcs.TrySetCanceled() |> ignore
-                else
-                    incr completed
-                    if !completed = target then tcs.TrySetResult() |> ignore 
-            ) |> ignore
-        tcs.Task :> Task
+    [<Inline>]
+    static member WhenAny(tasks: ReadOnlySpanProxy<Task>) = TaskProxy.WhenAny(As<Task[]> tasks)
 
-    [<Inline>]                         
+    [<Inline>]
+    static member WhenAny(tasks: ReadOnlySpanProxy<Task<'T>>) = TaskProxy.WhenAny(As<Task<'T>[]> tasks)
+
+    [<Inline>]
+    static member WhenAny(task1: Task, task2: Task) = TaskProxy.WhenAny([| task1; task2 |])
+
+    [<Inline>]
+    static member WhenAny(task1: Task<'T>, task2: Task<'T>) = TaskProxy.WhenAny([| task1; task2 |])
+
+    /// Waits for all tasks, also if one of them fails, and collects the exceptions of all failed tasks
+    static member private WhenAllCompleted<'R>(tasks: Task[], getResult: unit -> 'R) : Task<'R> =
+        let source = TaskCompletionSource<'R>()
+        let pending = tasks |> Array.filter (fun t -> not t.IsCompleted)
+        let remaining = ref pending.Length
+        let complete () =
+            let failed = tasks |> Array.filter (fun t -> t.IsFaulted)
+            if failed.Length > 0 then
+                source.SetException(failed |> Seq.collect (fun t -> t.Exception.InnerExceptions))
+            elif tasks |> Array.exists (fun t -> t.IsCanceled) then
+                source.SetCanceled()
+            else
+                source.SetResult(getResult())
+        if pending.Length = 0 then complete ()
+        for t in pending do
+            t.ContinueWith(fun (_: Task) ->
+                remaining.Value <- remaining.Value - 1
+                if remaining.Value = 0 then complete ()
+            ) |> ignore
+        source.Task
+
+    static member WhenAll(tasks: Task[]) : Task =
+        TaskProxy.WhenAllCompleted(tasks, ignore) :> Task
+
+    [<Inline>]
     static member WhenAll(tasks: seq<Task>) = TaskProxy.WhenAll(Array.ofSeq tasks)
 
-    [<Name "WhenAllResults">]
-    static member WhenAll(tasks: Task<'T>[]) =
-        let target = tasks.Length
-        let completed = ref 0
-        let results = JavaScript.Array(target)
-        let tcs = System.Threading.Tasks.TaskCompletionSource<_>()
-        for i = 0 to target - 1 do
-            tasks.[i].ContinueWith (fun (t: Task<'T>) -> 
-                if t.IsFaulted then
-                    tcs.TrySetException t.Exception |> ignore
-                elif t.IsCanceled then
-                    tcs.TrySetCanceled() |> ignore
-                else
-                    incr completed
-                    results.[i] <- t.Result
-                    if !completed = target then tcs.SetResult results.Self
-            ) |> ignore
-        tcs.Task
+    [<Inline>]
+    static member WhenAll(tasks: ReadOnlySpanProxy<Task>) = TaskProxy.WhenAll(As<Task[]> tasks)
 
-    [<Inline>]                         
+    [<Inline>]
+    static member WhenAll(tasks: ReadOnlySpanProxy<Task<'T>>) = TaskProxy.WhenAll(As<Task<'T>[]> tasks)
+
+    [<Name "WhenAllResults">]
+    static member WhenAll(tasks: Task<'T>[]) : Task<'T[]> =
+        TaskProxy.WhenAllCompleted(As<Task[]> tasks, fun () -> tasks |> Array.map (fun t -> t.Result))
+
+    [<Inline>]
     static member WhenAll(tasks: seq<Task<'T>>) = TaskProxy.WhenAll(Array.ofSeq tasks)
 
     static member Yield() =
@@ -403,62 +420,47 @@ and [<Proxy(typeof<Task<_>>); Name "Task1">] internal TaskProxy<'T>(func: System
 type private TaskCompletionSourceProxy<'T>() =
     let task = new TaskProxy<'T>(null, CT.None, TaskStatus.WaitingForActivation, null, JS.Undefined)
 
+    let checkSet isSet =
+        if not isSet then
+            invalidOp "An attempt was made to transition a task to a final state when it had already completed."
+
+    /// Completes the task, or returns false if it is already completed
+    let tryComplete (status: TaskStatus) (exc: System.AggregateException) (res: 'T) =
+        if task.IsCompleted then false else
+            task?status <- status
+            task?exc <- exc
+            task?result <- res
+            task.RunContinuations()
+            true
+
     member this.Task = As<Task<'T>> task
 
-    member this.SetCanceled() =
-        if task.IsCompleted then
-            failwith "Task already completed."
-        task?status <- TaskStatus.Canceled
-        task.RunContinuations()
+    member this.SetCanceled() = checkSet (this.TrySetCanceled())
 
-    member this.SetException(exc: exn) =
-        if task.IsCompleted then
-            failwith "Task already completed."
-        task?status <- TaskStatus.Faulted
-        task?exc <- System.AggregateException(exc)
-        task.RunContinuations()
+    member this.SetException(exc: exn) = checkSet (this.TrySetException exc)
 
-    [<Inline>]
-    member this.SetException(exs : seq<exn>) =
-        this.SetException(System.AggregateException(exs) :> exn)
+    [<Name "SetExceptions">]
+    member this.SetException(exs : seq<exn>) = checkSet (this.TrySetException exs)
 
-    member this.SetResult(res: 'T) =
-        if task.IsCompleted then
-            failwith "Task already completed."
-        task?status <- TaskStatus.RanToCompletion
-        task?result <- res 
-        task.RunContinuations()
+    member this.SetResult(res: 'T) = checkSet (this.TrySetResult res)
 
     [<Inline>]
     member this.TrySetCanceled() = this.TrySetCanceled(CT.None)
 
     member this.TrySetCanceled(ct: CT) =
-        if not task.IsCompleted then
-            task?status <- TaskStatus.Canceled
+        if task.IsCompleted then false else
             task?token <- ct
-            task.RunContinuations()
-            true
-        else false
+            tryComplete TaskStatus.Canceled null (As<'T> JS.Undefined)
 
     member this.TrySetException(exc: exn) =
-        if not task.IsCompleted then
-            task?status <- TaskStatus.Faulted
-            task?exc <- System.AggregateException(exc)
-            task.RunContinuations()
-            true
-        else false
+        tryComplete TaskStatus.Faulted (System.AggregateException(exc)) (As<'T> JS.Undefined)
 
-    [<Inline>]
+    [<Name "TrySetExceptions">]
     member this.TrySetException(exs : seq<exn>) =
-        this.TrySetException(System.AggregateException(exs) :> exn)
+        tryComplete TaskStatus.Faulted (System.AggregateException(exs)) (As<'T> JS.Undefined)
 
-    member this.TrySetResult(res: 'T) =        
-        if not task.IsCompleted then
-            task?status <- TaskStatus.RanToCompletion
-            task?result <- res 
-            task.RunContinuations()
-            true
-        else false
+    member this.TrySetResult(res: 'T) =
+        tryComplete TaskStatus.RanToCompletion null res
 
 [<Proxy(typeof<ValueTask>); Prototype false>]
 type private ValueTaskProxy =

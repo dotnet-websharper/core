@@ -33,7 +33,7 @@ type private InterlockedProxy =
     [<Inline>]
     static member CompareExchange<'T>(location1: byref<'T>, value: 'T, comparand: 'T) =
         let orig = location1
-        if Unchecked.equals orig comparand then location1 <- value
+        if orig ===. comparand then location1 <- value
         orig
     [<Inline>]
     static member CompareExchange(location1: byref<int>, value: int, comparand: int) = InterlockedProxy.CompareExchange<int>(&location1, value, comparand)

@@ -145,16 +145,22 @@ type private OperationCanceledExceptionProxy(message: string, inner: exn, ct: CT
 
 [<Proxy(typeof<System.ArgumentException>)>]
 [<Name "ArgumentException">]
-type private ArgumentExceptionProxy(message: string, paramName: string) =
+type private ArgumentExceptionProxy(message: string, paramName: string, innerExn: exn) =
     inherit exn(
         Exception.orDefault (message, "Value does not fall within the expected range.")
-        + (if isNull paramName then "" else " (Parameter '" + paramName + "')"))
+        + (if isNull paramName then "" else " (Parameter '" + paramName + "')"), innerExn)
 
     [<Inline>]
-    new () = ArgumentExceptionProxy(null, null)
+    new () = ArgumentExceptionProxy(null, null, null)
 
     [<Inline>]
-    new (message: string) = ArgumentExceptionProxy(message, null)
+    new (message: string) = ArgumentExceptionProxy(message, null, null)
+
+    [<Inline>]
+    new (message: string, innerExn: exn) = ArgumentExceptionProxy(message, null, innerExn)
+
+    [<Inline>]
+    new (message: string, paramName: string) = ArgumentExceptionProxy(message, paramName, null)
 
     member this.ParamName = paramName
 
@@ -162,7 +168,7 @@ type private ArgumentExceptionProxy(message: string, paramName: string) =
 [<Name "ArgumentOutOfRangeException">]
 type private ArgumentOutOfRangeExceptionProxy(paramName: string, message: string) =
     inherit ArgumentExceptionProxy(
-        Exception.orDefault (message, "Specified argument was out of the range of valid values."), paramName)
+        Exception.orDefault (message, "Specified argument was out of the range of valid values."), paramName, null)
 
     [<Inline>]
     new () = ArgumentOutOfRangeExceptionProxy(null, null)
@@ -173,7 +179,7 @@ type private ArgumentOutOfRangeExceptionProxy(paramName: string, message: string
 [<Proxy(typeof<System.ArgumentNullException>)>]
 [<Name "ArgumentNullException">]
 type private ArgumentNullExceptionProxy(paramName: string, message: string) =
-    inherit ArgumentExceptionProxy(Exception.orDefault (message, "Value cannot be null."), paramName)
+    inherit ArgumentExceptionProxy(Exception.orDefault (message, "Value cannot be null."), paramName, null)
 
     [<Inline>]
     new () = ArgumentNullExceptionProxy(null, null)
@@ -197,6 +203,12 @@ type private InvalidOperationExceptionProxy(message: string, innerExn: exn) =
 [<Name "AggregateException">]
 type private AggregateExceptionProxy(message: string, innerExceptions: exn[]) =
     inherit exn(Exception.aggregateMessage (message, innerExceptions), Exception.firstInner innerExceptions)
+
+    [<Inline>]
+    new () = AggregateExceptionProxy(null, [||])
+
+    [<Inline>]
+    new (message: string) = AggregateExceptionProxy(message, [||])
 
     [<Inline>]
     new (innerExceptions: exn[]) = AggregateExceptionProxy(null, innerExceptions)

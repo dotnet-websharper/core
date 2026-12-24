@@ -78,6 +78,9 @@ type internal DelegateProxy =
     [<Inline "$wsruntime.CombineDelegates($0)">]
     static member Combine(delegates: Delegate[]) = X<Delegate>
 
+    [<Inline "$wsruntime.CombineDelegates($0)">]
+    static member Combine(delegates: ReadOnlySpanProxy<Delegate>) = X<Delegate>
+
     [<Inline "$wsruntime.DelegateEqual($0, $1)">]
     static member DelegateEqual(d1: Delegate, d2: Delegate) = X<bool>
                            

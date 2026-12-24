@@ -191,6 +191,12 @@ type DefaultOf =
     new : unit -> DefaultOf
     inherit Macro
 
+/// The same as DefaultOf, but null for a type parameter that is not resolved by inlining, instead of an error
+[<Sealed>]
+type DefaultOrNull =
+    new : unit -> DefaultOrNull
+    inherit Macro
+
 [<Sealed>]
 type DefaultToUndefined =
     new : unit -> DefaultToUndefined

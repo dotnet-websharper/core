@@ -14,6 +14,13 @@ module StringBuilder =
         [<Inline>]
         new () = StringBuilderProxy(null)
 
+        // the capacity is not used
+        [<Inline>]
+        new (capacity: int) = StringBuilderProxy(null)
+
+        [<Inline>]
+        new (value: string, capacity: int) = StringBuilderProxy(value)
+
         member this.Append(part: string) =
             strings.JS.Push(part) |> ignore
             this |> As<System.Text.StringBuilder>
@@ -70,6 +77,66 @@ module StringBuilder =
         member this.Append(part: char) =
             this.Append(string part)
         
+        [<Inline>]
+        member this.AppendFormat(format: string, args: obj[]) =
+            this.Append(System.String.Format(format, args))
+
+        [<Inline>]
+        member this.AppendFormat(format: string, args: ReadOnlySpanProxy<obj>) =
+            this.Append(System.String.Format(format, As<obj[]> args))
+
+        [<Inline>]
+        member this.AppendFormat(format: string, arg0: obj) =
+            this.Append(System.String.Format(format, arg0))
+
+        [<Inline>]
+        member this.AppendFormat(format: string, arg0: obj, arg1: obj) =
+            this.Append(System.String.Format(format, arg0, arg1))
+
+        [<Inline>]
+        member this.AppendFormat(format: string, arg0: obj, arg1: obj, arg2: obj) =
+            this.Append(System.String.Format(format, arg0, arg1, arg2))
+
+        [<Inline>]
+        member this.AppendJoin(separator: string, values: obj[]) =
+            this.Append(System.String.Join(separator, values))
+
+        [<Inline>]
+        member this.AppendJoin(separator: string, values: string[]) =
+            this.Append(System.String.Join(separator, values))
+
+        [<Inline>]
+        member this.AppendJoin(separator: string, values: ReadOnlySpanProxy<obj>) =
+            this.Append(System.String.Join(separator, As<obj[]> values))
+
+        [<Inline>]
+        member this.AppendJoin(separator: string, values: ReadOnlySpanProxy<string>) =
+            this.Append(System.String.Join(separator, As<string[]> values))
+
+        [<Inline>]
+        member this.AppendJoin<'T>(separator: string, values: seq<'T>) =
+            this.Append(System.String.Join(separator, values))
+
+        [<Inline>]
+        member this.AppendJoin(separator: char, values: obj[]) =
+            this.Append(System.String.Join(string separator, values))
+
+        [<Inline>]
+        member this.AppendJoin(separator: char, values: string[]) =
+            this.Append(System.String.Join(string separator, values))
+
+        [<Inline>]
+        member this.AppendJoin(separator: char, values: ReadOnlySpanProxy<obj>) =
+            this.Append(System.String.Join(string separator, As<obj[]> values))
+
+        [<Inline>]
+        member this.AppendJoin(separator: char, values: ReadOnlySpanProxy<string>) =
+            this.Append(System.String.Join(string separator, As<string[]> values))
+
+        [<Inline>]
+        member this.AppendJoin<'T>(separator: char, values: seq<'T>) =
+            this.Append(System.String.Join(string separator, values))
+
         member this.AppendLine(part: string) =
             strings.JS.Push(part) |> ignore
             strings.JS.Push("\n") |> ignore
@@ -178,7 +245,7 @@ module StringBuilder =
             let s = this.ToString()
             if i < 0 || l < 0 || i + l > s.Length then 
                 raise (System.ArgumentOutOfRangeException())
-            let ns = s.JS.Slice(0, i) + s.JS.Slice(i, l).Replace(search, replace) + s.JS.Slice(i + l)
+            let ns = s.JS.Slice(0, i) + s.JS.Slice(i, i + l).Replace(search, replace) + s.JS.Slice(i + l)
             strings <- [| ns |]
             this |> As<System.Text.StringBuilder>    
 

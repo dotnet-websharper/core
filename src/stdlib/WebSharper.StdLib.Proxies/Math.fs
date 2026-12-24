@@ -158,6 +158,23 @@ type private MathProxy =
         result <- a % b
         q
 
+    [<Inline>]
+    static member DivRem(a: int, b: int) = struct (a / b, a % b)
+    [<Inline>]
+    static member DivRem(a: uint32, b: uint32) = struct (a / b, a % b)
+    [<Inline>]
+    static member DivRem(a: int64, b: int64) = struct (a / b, a % b)
+    [<Inline>]
+    static member DivRem(a: uint64, b: uint64) = struct (a / b, a % b)
+    [<Inline>]
+    static member DivRem(a: sbyte, b: sbyte) = struct (a / b, a % b)
+    [<Inline>]
+    static member DivRem(a: byte, b: byte) = struct (a / b, a % b)
+    [<Inline>]
+    static member DivRem(a: int16, b: int16) = struct (a / b, a % b)
+    [<Inline>]
+    static member DivRem(a: uint16, b: uint16) = struct (a / b, a % b)
+
     [<Inline "Math.pow($x,$y)">]
     static member Pow(x: double, y: double) = X<double>
 

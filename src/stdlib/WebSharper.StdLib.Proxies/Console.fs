@@ -31,105 +31,112 @@ type TextWriterProxy =
     default _.Encoding
         with get():System.Text.Encoding = null
 
-    [<Name "WriteBool">]
-    abstract Write : bool -> unit
-    default _.Write(x: bool) = C.Log(x)
-    [<Name "WriteChar">]
-    abstract Write : char -> unit
-    default _.Write(x: char) = C.Log(string x)
-    [<Name "WriteCharRange">]
-    abstract Write : char[]*int*int -> unit
-    default _.Write(x: char[], s:int, c:int) = C.Log(System.String(Array.sub x s c)) // todo
-    [<Name "WriteFormat">]
-    abstract Write : string*obj[] -> unit
-    default _.Write(x: string, o: obj[]) = C.Log(System.String.Format(x,o))
-    [<Name "WriteFormat1">]
-    abstract Write : string * obj -> unit
-    default _.Write(x: string, o: obj) = C.Log(System.String.Format(x,o))
-    [<Name "WriteUInt64">]
-    abstract Write : uint64 -> unit
-    default _.Write(x: uint64) = C.Log(string x)
-    [<Name "WriteUInt32">]
-    abstract Write : uint32 -> unit
-    default _.Write(x: uint32) = C.Log(string x)
+    // As in .NET, the other overloads call the ones with a string, so a derived class has to override only those
+
     [<Name "Write">]
     abstract Write : string -> unit
     default _.Write(x: string) = C.Log(x)
-    [<Name "WriteDouble">]
-    abstract Write : float -> unit
-    default _.Write(x: float) = C.Log(x)
-    [<Name "WriteSingle">]
-    abstract Write : single -> unit
-    default _.Write(x: single) = C.Log(x)
-    [<Name "WriteFormat2">]
-    abstract Write : string * obj * obj -> unit
-    default _.Write(x: string, o1: obj, o2: obj) = C.Log(x)
-    [<Name "WriteObject">]
-    abstract Write : obj -> unit
-    default _.Write(o: obj) = C.Log(string o)
-    [<Name "WriteInt64">]
-    abstract Write : int64 -> unit
-    default _.Write(x: int64) = C.Log(string x)
-    [<Name "WriteInt32">]
-    abstract Write : int32 -> unit
-    default _.Write(x: int32) = C.Log(string x)
+    [<Name "WriteBool">]
+    abstract Write : bool -> unit
+    default this.Write(x: bool) = this.Write(string x)
+    [<Name "WriteChar">]
+    abstract Write : char -> unit
+    default this.Write(x: char) = this.Write(string x)
     [<Name "WriteChars">]
     abstract Write : char[] -> unit
-    default _.Write(x: char[]) = C.Log(System.String(x))
-    
-    [<Name "WriteNewLine">]
-    abstract WriteLine : unit -> unit
-    default _.WriteLine() = C.Log("")
-    
-    [<Name "WriteLineBool">]
-    abstract WriteLine : bool -> unit
-    default _.WriteLine(x: bool) = C.Log(x)
-    [<Name "WriteLineChar">]
-    abstract WriteLine : char -> unit
-    default _.WriteLine(x: char) = C.Log(string x)
-    [<Name "WriteLineCharRange">]
-    abstract WriteLine : char[]*int*int -> unit
-    default _.WriteLine(x: char[], s:int, c:int) = C.Log(System.String(Array.sub x s c)) // todo
-    [<Name "WriteLineFormat">]
-    abstract WriteLine : string*obj[] -> unit
-    default _.WriteLine(x: string, o: obj[]) = C.Log(System.String.Format(x,o))
-    [<Name "WriteLineFormat1">]
-    abstract WriteLine : string * obj -> unit
-    default _.WriteLine(x: string, o: obj) = C.Log(System.String.Format(x,o))
-    [<Name "WriteLineUInt64">]
-    abstract WriteLine : uint64 -> unit
-    default _.WriteLine(x: uint64) = C.Log(string x)
-    [<Name "WriteLineUInt32">]
-    abstract WriteLine : uint32 -> unit
-    default _.WriteLine(x: uint32) = C.Log(string x)
+    default this.Write(x: char[]) = this.Write(System.String(x))
+    [<Name "WriteCharRange">]
+    abstract Write : char[] * int * int -> unit
+    default this.Write(x: char[], start: int, count: int) = this.Write(System.String(x, start, count))
+    [<Name "WriteInt32">]
+    abstract Write : int -> unit
+    default this.Write(x: int) = this.Write(string x)
+    [<Name "WriteUInt32">]
+    abstract Write : uint32 -> unit
+    default this.Write(x: uint32) = this.Write(string x)
+    [<Name "WriteInt64">]
+    abstract Write : int64 -> unit
+    default this.Write(x: int64) = this.Write(string x)
+    [<Name "WriteUInt64">]
+    abstract Write : uint64 -> unit
+    default this.Write(x: uint64) = this.Write(string x)
+    [<Name "WriteSingle">]
+    abstract Write : single -> unit
+    default this.Write(x: single) = this.Write(string x)
+    [<Name "WriteDouble">]
+    abstract Write : float -> unit
+    default this.Write(x: float) = this.Write(string x)
+    [<Name "WriteObject">]
+    abstract Write : obj -> unit
+    default this.Write(x: obj) = this.Write(string x)
+    [<Name "WriteFormat">]
+    abstract Write : string * obj[] -> unit
+    default this.Write(format: string, args: obj[]) = this.Write(System.String.Format(format, args))
+    [<Inline>]
+    member this.Write(format: string, args: ReadOnlySpanProxy<obj>) = this.Write(format, As<obj[]> args)
+    [<Name "WriteFormat1">]
+    abstract Write : string * obj -> unit
+    default this.Write(format: string, arg0: obj) = this.Write(System.String.Format(format, arg0))
+    [<Name "WriteFormat2">]
+    abstract Write : string * obj * obj -> unit
+    default this.Write(format: string, arg0: obj, arg1: obj) = this.Write(System.String.Format(format, arg0, arg1))
+    [<Name "WriteFormat3">]
+    abstract Write : string * obj * obj * obj -> unit
+    default this.Write(format: string, arg0: obj, arg1: obj, arg2: obj) = this.Write(System.String.Format(format, arg0, arg1, arg2))
+
     [<Name "WriteLine">]
     abstract WriteLine : string -> unit
     default _.WriteLine(x: string) = C.Log(x)
-    [<Name "WriteLineDouble">]
-    abstract WriteLine : float -> unit
-    default _.WriteLine(x: float) = C.Log(x)
-    [<Name "WriteLineSingle">]
-    abstract WriteLine : single -> unit
-    default _.WriteLine(x: single) = C.Log(x)
-    [<Name "WriteLineFormat2">]
-    abstract WriteLine : string * obj * obj -> unit
-    default _.WriteLine(x: string, o1: obj, o2: obj) = C.Log(x)
-    [<Name "WriteLineFormat3">]
-    abstract WriteLine : string * obj * obj * obj -> unit
-    default _.WriteLine(x: string, o1: obj, o2: obj, o3: obj) = C.Log(x)
-    [<Name "WriteLineObject">]
-    abstract WriteLine : obj -> unit
-    default _.WriteLine(o: obj) = C.Log(string o)
-    [<Name "WriteLineInt64">]
-    abstract WriteLine : int64 -> unit
-    default _.WriteLine(x: int64) = C.Log(string x)
-    [<Name "WriteLineInt32">]
-    abstract WriteLine : int32 -> unit
-    default _.WriteLine(x: int32) = C.Log(string x)
+    [<Name "WriteNewLine">]
+    abstract WriteLine : unit -> unit
+    default this.WriteLine() = this.WriteLine("")
+    [<Name "WriteLineBool">]
+    abstract WriteLine : bool -> unit
+    default this.WriteLine(x: bool) = this.WriteLine(string x)
+    [<Name "WriteLineChar">]
+    abstract WriteLine : char -> unit
+    default this.WriteLine(x: char) = this.WriteLine(string x)
     [<Name "WriteLineChars">]
     abstract WriteLine : char[] -> unit
-    default _.WriteLine(x: char[]) = C.Log(System.String(x))
-
+    default this.WriteLine(x: char[]) = this.WriteLine(System.String(x))
+    [<Name "WriteLineCharRange">]
+    abstract WriteLine : char[] * int * int -> unit
+    default this.WriteLine(x: char[], start: int, count: int) = this.WriteLine(System.String(x, start, count))
+    [<Name "WriteLineInt32">]
+    abstract WriteLine : int -> unit
+    default this.WriteLine(x: int) = this.WriteLine(string x)
+    [<Name "WriteLineUInt32">]
+    abstract WriteLine : uint32 -> unit
+    default this.WriteLine(x: uint32) = this.WriteLine(string x)
+    [<Name "WriteLineInt64">]
+    abstract WriteLine : int64 -> unit
+    default this.WriteLine(x: int64) = this.WriteLine(string x)
+    [<Name "WriteLineUInt64">]
+    abstract WriteLine : uint64 -> unit
+    default this.WriteLine(x: uint64) = this.WriteLine(string x)
+    [<Name "WriteLineSingle">]
+    abstract WriteLine : single -> unit
+    default this.WriteLine(x: single) = this.WriteLine(string x)
+    [<Name "WriteLineDouble">]
+    abstract WriteLine : float -> unit
+    default this.WriteLine(x: float) = this.WriteLine(string x)
+    [<Name "WriteLineObject">]
+    abstract WriteLine : obj -> unit
+    default this.WriteLine(x: obj) = this.WriteLine(string x)
+    [<Name "WriteLineFormat">]
+    abstract WriteLine : string * obj[] -> unit
+    default this.WriteLine(format: string, args: obj[]) = this.WriteLine(System.String.Format(format, args))
+    [<Inline>]
+    member this.WriteLine(format: string, args: ReadOnlySpanProxy<obj>) = this.WriteLine(format, As<obj[]> args)
+    [<Name "WriteLineFormat1">]
+    abstract WriteLine : string * obj -> unit
+    default this.WriteLine(format: string, arg0: obj) = this.WriteLine(System.String.Format(format, arg0))
+    [<Name "WriteLineFormat2">]
+    abstract WriteLine : string * obj * obj -> unit
+    default this.WriteLine(format: string, arg0: obj, arg1: obj) = this.WriteLine(System.String.Format(format, arg0, arg1))
+    [<Name "WriteLineFormat3">]
+    abstract WriteLine : string * obj * obj * obj -> unit
+    default this.WriteLine(format: string, arg0: obj, arg1: obj, arg2: obj) = this.WriteLine(System.String.Format(format, arg0, arg1, arg2))
 
 [<JavaScript>]
 type OutTextWriter() =
@@ -138,7 +145,6 @@ type OutTextWriter() =
     override _.Encoding
         with get() : System.Text.Encoding = null
 
-
 [<JavaScript>]
 type ErrorTextWriter() =
     inherit System.IO.TextWriter()
@@ -146,54 +152,9 @@ type ErrorTextWriter() =
     override _.Encoding
         with get() : System.Text.Encoding = null
 
-    override _.Write(x: bool) = C.Error(x)
-    override _.Write(x: char) = C.Error(string x)
-    override _.Write(x: char[], s:int, c:int) = C.Error(System.String(Array.sub x s c)) // todo
-    override _.Write(x: string, o: obj[]) = C.Error(System.String.Format(x,o))
-    override _.Write(x: string, o: obj) = C.Error(System.String.Format(x,o))
-    override _.Write(x: uint64) = C.Error(string x)
-    override _.Write(x: uint32) = C.Error(string x)
     override _.Write(x: string) = C.Error(x)
-    override _.Write(x: float) = C.Error(x)
-    override _.Write(x: single) = C.Error(x)
-    override _.Write(x: string, o1: obj, o2: obj) = C.Error(x)
-    override _.Write(o: obj) = C.Error(string o)
-    override _.Write(x: int64) = C.Error(string x)
-    override _.Write(x: int32) = C.Error(string x)
-    override _.Write(x: char[]) = C.Error(System.String(x))
-    override _.WriteLine() = C.Error("")
-        
-    override _.WriteLine(x: bool) = C.Error(x)
-        
-    override _.WriteLine(x: char) = C.Error(string x)
-        
-    override _.WriteLine(x: char[]) = C.Error(System.String(x))
-        
-    override _.WriteLine(x: char[], s: int, c: int) = C.Error(System.String(Array.sub x s c))
-        
-    override _.WriteLine(x: float) = C.Error(x)
-        
-    override _.WriteLine(x: int) = C.Error(x)
-        
-    override _.WriteLine(x: int64) = C.Error(x)
-        
-    override _.WriteLine(x: obj) = C.Error(string x)
-        
-    override _.WriteLine(x: single) = C.Error(x)
-        
+
     override _.WriteLine(x: string) = C.Error(x)
-        
-    override _.WriteLine(x: string, o1: obj) = C.Error(System.String.Format(x, o1))
-        
-    override _.WriteLine(x: string, o1: obj, o2: obj) = C.Error(System.String.Format(x, o1, o2))
-        
-    override _.WriteLine(x: string, o1: obj, o2: obj, o3: obj) = C.Error(System.String.Format(x, o1, o2, o3))
-        
-    override _.WriteLine(x: string, o: obj[]) =  C.Error(System.String.Format(x, o))
-        
-    override _.WriteLine(x: uint32) = C.Error(x)
-        
-    override _.WriteLine(x: uint64) = C.Error(x)
 
 let [<JavaScript>] errorWriter = new ErrorTextWriter()
 let [<JavaScript>] outWriter = new OutTextWriter()
@@ -235,6 +196,8 @@ type ConsoleProxy =
     static member WriteLine(x: string, o1: obj, o2: obj, o3: obj) = C.Log(System.String.Format(x, o1, o2, o3))
     [<Inline>]
     static member WriteLine(x: string, o: obj[]) =  C.Log(System.String.Format(x, o))
+    [<Inline>]
+    static member WriteLine(x: string, o: ReadOnlySpanProxy<obj>) = C.Log(System.String.Format(x, As<obj[]> o))
     [<Inline>]
     static member WriteLine(x: uint32) = C.Log(x)
     [<Inline>]

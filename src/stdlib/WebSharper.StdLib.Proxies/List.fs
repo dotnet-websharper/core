@@ -73,13 +73,6 @@ type private ListProxy<'T> =
         with _ ->
             As List.empty
 
-[<Proxy "System.ReadOnlySpan`1, netstandard">]
-[<Prototype(false)>]
-[<Type("$0[]")>]
-type private ReadOnlySpanProxy<'T> =
-    [<Inline "$this.slice()">]
-    member this.ToArray() = X<'T[]>
-
 [<Proxy "Microsoft.FSharp.Collections.FSharpList, FSharp.Core">]
 type private ListProxy =
     static member Create (items: ReadOnlySpanProxy<'T>) : 'T list =

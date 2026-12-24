@@ -137,7 +137,8 @@ let Count0 (x: System.Collections.ICollection) =
 
 [<JavaScript>]
 let ArrayCopyTo(x: System.Array) (array: System.Array) (index: int) =
-    if x.Length + index < array.Length then raise (System.ArgumentException("array"))
+    if index < 0 then raise (System.ArgumentOutOfRangeException("index", "Number was less than the array's lower bound in the first dimension."))
+    if x.Length + index > array.Length then raise (System.ArgumentException("Destination array was not long enough. Check the destination index, length, and the array's lower bounds.", "destinationArray"))
     Array.blit (As<obj[]> x) 0 (As<obj[]> array) index x.Length
 
 [<JavaScript(JavaScriptOptions.NoDefaultInterfaceImplementation)>]

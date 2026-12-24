@@ -110,6 +110,10 @@ module ArrayProxy =
     let equalsTo (needle: 'T) : Predicate<'T> =
         if isNull (box needle) then Predicate(fun x -> isNull (box x)) else Predicate(fun x -> needle.Equals(x))
 
+    [<Name "lastIndexOf">]
+    let lastIndexOf (array: 'T[]) (needle: 'T) (startIndex: int) (count: int) : int =
+        if array.Length = 0 then -1 else System.Array.FindLastIndex(array, startIndex, count, equalsTo needle)
+
     /// The default value depends on the type argument, so the Inline members pass it
     [<Name "findOrDefault">]
     let findOrDefault (array: 'T[]) (predicate: 'T -> bool) (defaultValue: 'T) : 'T =
@@ -259,28 +263,29 @@ type private ArrayProxy =
     static member FindLast<'T>(array: 'T[], predicate: Predicate<'T>) : 'T =
         findBackOrDefault array predicate.Invoke Unchecked.defaultof<'T>
 
+    /// Searches `count` items backward from `startIndex`. The start for an empty array is -1.
     [<Name "findLastIndexBound">]
     static member FindLastIndex<'T>(array: 'T[], startIndex: int, count: int, predicate: Predicate<'T>) : int =
         if isNull array then raise (ArgumentNullException("array"))
         if isNull predicate then raise (ArgumentNullException("match"))
-        if startIndex < 0 then raise (ArgumentOutOfRangeException("startIndex", "Index was out of range. Must be non-negative and less than the size of the collection."))
-        if count < 0 || startIndex + count > array.Length then raise (ArgumentOutOfRangeException("count", "Count must be positive and count must refer to a location within the string/array/collection."))
-        let rec f i =
-            if i < startIndex then
+        if startIndex >= array.Length || startIndex < min 0 (array.Length - 1) then raise (ArgumentOutOfRangeException("startIndex", "Index was out of range. Must be non-negative and less than the size of the collection."))
+        if count < 0 || count > startIndex + 1 then raise (ArgumentOutOfRangeException("count", "Count must be positive and count must refer to a location within the string/array/collection."))
+        let rec f finish i =
+            if i = finish then
                 -1
             elif predicate.Invoke(array.[i]) then
                 i
             else
-                f (i - 1)
-        f (startIndex + count - 1)
+                f finish (i - 1)
+        f (startIndex - count) startIndex
 
     [<Inline>]
     static member FindLastIndex<'T>(array: 'T[], startIndex: int, predicate: Predicate<'T>) : int =
-        System.Array.FindLastIndex<'T>(array, startIndex, array.Length - startIndex, predicate)
+        System.Array.FindLastIndex<'T>(array, startIndex, startIndex + 1, predicate)
 
     [<Inline>]
     static member FindLastIndex<'T>(array: 'T[], predicate: Predicate<'T>) : int =
-        System.Array.FindLastIndex<'T>(array, 0, array.Length, predicate)
+        System.Array.FindLastIndex<'T>(array, array.Length - 1, array.Length, predicate)
 
     [<Inline>]
     static member ForEach<'T>(array: 'T[], action: Action<'T>) : unit =
@@ -316,27 +321,27 @@ type private ArrayProxy =
 
     [<Inline>]
     static member LastIndexOf(haystack: System.Array, needle: obj, startIndex: int, count:  int) : int =
-        System.Array.FindLastIndex(As<obj[]> haystack, startIndex, count, equalsTo needle)
+        lastIndexOf (As<obj[]> haystack) needle startIndex count
 
     [<Inline>]
     static member LastIndexOf(haystack: System.Array, needle: obj, startIndex: int) : int =
-        System.Array.FindLastIndex(As<obj[]> haystack, startIndex, equalsTo needle)
+        lastIndexOf (As<obj[]> haystack) needle startIndex (startIndex + 1)
 
     [<Inline>]
     static member LastIndexOf(haystack: System.Array, needle: obj) : int =
-        System.Array.FindLastIndex(As<obj[]> haystack, equalsTo needle)
+        lastIndexOf (As<obj[]> haystack) needle (haystack.Length - 1) haystack.Length
 
     [<Inline>]
     static member LastIndexOf<'T when 'T : null and 'T : equality>(haystack: 'T[], needle: 'T, startIndex: int, count:  int) : int =
-        System.Array.FindLastIndex(haystack, startIndex, count, equalsTo needle)
+        lastIndexOf haystack needle startIndex count
 
     [<Inline>]
     static member LastIndexOf<'T when 'T : null and 'T : equality>(haystack: 'T[], needle: 'T, startIndex: int) : int =
-        System.Array.FindLastIndex(haystack, startIndex, equalsTo needle)
+        lastIndexOf haystack needle startIndex (startIndex + 1)
 
     [<Inline>]
     static member LastIndexOf<'T when 'T : null and 'T : equality>(haystack: 'T[], needle: 'T) : int =
-        System.Array.FindLastIndex(haystack, equalsTo needle)
+        lastIndexOf haystack needle (haystack.Length - 1) haystack.Length
 
     [<Inline>]
     static member Resize<'T>(array: byref<'T[]>, newSize: int) =

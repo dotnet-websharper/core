@@ -62,7 +62,7 @@ let jsPervasives =
     for i = 2 to 7 do
         let t = tArgs i |> String.concat ", "
         cprintfn "    /// Converts an F# Choice value to a JavaScript erased union"
-        cprintfn "    [<Inline \"$x.$1\">]"
+        cprintfn "    [<Inline \"$x['$0']\">]"
         cprintfn "    let ofChoice%d (x: Choice<%s>) = X<Union<%s>>" i t t
         cprintfn "    /// Converts a JavaScript erased union to an F# Choice value"
         cprintfn "    [<Inline>]"

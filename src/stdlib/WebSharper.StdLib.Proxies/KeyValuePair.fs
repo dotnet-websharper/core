@@ -30,3 +30,12 @@ type private KeyValuePairProxy<'K,'V> =
     new (key: 'K, value: 'V) = {}
     member this.Key     with [<Inline "$this.K">] get () = X<'K>
     member this.Value   with [<Inline "$this.V">] get () = X<'V>
+    [<Inline>]
+    member this.Deconstruct([<System.Runtime.InteropServices.Out>] key: byref<'K>, [<System.Runtime.InteropServices.Out>] value: byref<'V>) =
+        key <- this.Key
+        value <- this.Value
+
+[<Proxy "System.Collections.Generic.KeyValuePair, netstandard">]
+type private KeyValuePairFactoryProxy =
+    [<Inline>]
+    static member Create<'K, 'V>(key: 'K, value: 'V) = System.Collections.Generic.KeyValuePair<'K, 'V>(key, value)

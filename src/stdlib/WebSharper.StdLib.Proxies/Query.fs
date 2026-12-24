@@ -246,10 +246,9 @@ type internal QueryBuilderProxy() =
         source.Source.TakeWhile(fun x -> predicate x) |> QuerySource<'T, 'Q>
     
     static member CheckThenBySource(source: IEnumerable<'T>) =
-        match source with
-        | :? IOrderedEnumerable<'T> as e ->
-            e
-        | _ ->
+        if JS.In "CreateOrderedEnumerable" source then
+            As<IOrderedEnumerable<'T>> source
+        else
             failwith "'thenBy' and 'thenByDescending' may only be used with an ordered input"
 
     [<Inline>]

@@ -23,6 +23,10 @@ module private WebSharper.Utils
 
 open WebSharper.JavaScript
 
+/// The default value of a type, or null for a type parameter that is not known at compile time
+[<Macro(typeof<WebSharper.Core.Macros.DefaultOrNull>)>]
+let defaultOrNull<'T> () = X<'T>
+
 [<JavaScript>]
 let toSafe (s: string) =
     if s ==. null then "" else s  
