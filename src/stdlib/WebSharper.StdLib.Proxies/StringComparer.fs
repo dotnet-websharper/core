@@ -36,6 +36,8 @@ type internal StringComparerProxy(ignoreCase: bool) =
     static member Ordinal = StringComparerProxy(false)
     static member OrdinalIgnoreCase = StringComparerProxy(true)
 
+    // the methods on strings are named the same as the generic interface members, to implement them
+    [<Name "Compare">]
     member this.Compare(x: string, y: string) : int =
         if x ===. y then 0
         elif x ==. null then -1
@@ -46,27 +48,35 @@ type internal StringComparerProxy(ignoreCase: bool) =
             let b = norm y
             JS.Inline("(() => { const n = Math.min($0.length, $1.length); for (let i = 0; i < n; i++) { const d = $0.charCodeAt(i) - $1.charCodeAt(i); if (d !== 0) return d; } return $0.length - $1.length; })()", a, b)
 
+    [<Name "CEquals">]
     member this.Equals(x: string, y: string) : bool =
         if x ===. y then true
         elif x ==. null || y ==. null then false
         else norm x = norm y
 
+    [<Name "CGetHashCode">]
     member this.GetHashCode(s: string) : int =
         if s ==. null then raise (System.ArgumentNullException("obj"))
         hash (norm s)
 
+    [<Inline>]
     member this.Compare(x: obj, y: obj) : int = this.Compare(As<string> x, As<string> y)
 
+    [<Inline>]
     member this.Equals(x: obj, y: obj) : bool = this.Equals(As<string> x, As<string> y)
 
+    [<Inline>]
     member this.GetHashCode(o: obj) : int = this.GetHashCode(As<string> o)
 
     interface IComparer<string> with
-        member this.Compare(x, y) = this.Compare(x, y)
+        [<JavaScript(false)>]
+        member this.Compare(x, y) = X<int>
 
     interface IEqualityComparer<string> with
-        member this.Equals(x, y) = this.Equals(x, y)
-        member this.GetHashCode(s) = this.GetHashCode(s)
+        [<JavaScript(false)>]
+        member this.Equals(x, y) = X<bool>
+        [<JavaScript(false)>]
+        member this.GetHashCode(s) = X<int>
 
     interface IComparer with
         member this.Compare(x, y) = this.Compare(As<string> x, As<string> y)

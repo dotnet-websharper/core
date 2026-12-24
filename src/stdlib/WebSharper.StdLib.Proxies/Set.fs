@@ -29,20 +29,22 @@ module T = BalancedTree
 /// Implements a proxy for the F# Set type.
 [<Name "FSharpSet">]
 [<Proxy(typeof<Set<_>>)>]
-type private FSharpSet<'T when 'T : comparison>
+type internal FSharpSet<'T when 'T : comparison>
 
-    internal (tree: T.Tree<'T>) =
+    [<Name "FromTree">] private (tree: T.Tree<'T>) =
 
+        [<Name "FromEnumerable">]
         new (s: seq<'T>) = new FSharpSet<'T>(T.OfSeq s)
 
+        [<Name "Empty">]
         new () = new FSharpSet<'T>(T.Empty)
 
-        member this.add(x: Set<'T>) =
-            Set.union (As this) x
+        /// for the Set module, the constructor is private so that it is not public in TypeScript
+        [<Inline>]
+        static member OfTree(tree: T.Tree<'T>) = As<Set<'T>> (new FSharpSet<'T>(tree))
 
-        member this.sub(x: Set<'T>) =
-            Set.difference (As this) x
-
+        /// `Add` in JavaScript is ICollection's, which throws for a set
+        [<Name "With">]
         member this.Add x : Set<'T> =
             As (FSharpSet<'T>(T.Add x tree))
 
@@ -53,7 +55,7 @@ type private FSharpSet<'T when 'T : comparison>
 
         member this.IsEmpty = T.IsEmpty tree
 
-        member internal this.Tree = tree
+        member this.Tree with [<Inline>] get () = tree
 
         member this.IsProperSubsetOf(s: Set<'T>) =
             this.IsSubsetOf s && this.Count < s.Count
@@ -71,6 +73,8 @@ type private FSharpSet<'T when 'T : comparison>
 
         member this.MinimumElement = Seq.head (T.Ascend tree)
 
+        /// `Remove` in JavaScript is ICollection's, which throws for a set
+        [<Name "Without">]
         member this.Remove v : Set<'T> =
             As (FSharpSet<'T>(T.Remove v tree))
 

@@ -34,8 +34,10 @@ module RandomHelpers =
 [<Proxy(typeof<System.Random>)>]
 type internal RandomProxy() =
     /// the seed is accepted, but the sequence is not .NET's: JavaScript has no seedable generator
+    [<Inline>]
     new (seed: int) = RandomProxy()
 
+    [<Inline>]
     member this.Next() = Next()
 
     member this.Next maxValue =
@@ -43,6 +45,7 @@ type internal RandomProxy() =
             failwith "'maxValue' must be greater than zero."
         else NextMax maxValue
 
+    [<Name "NextRange">]
     member this.Next (minValue: int, maxValue: int) =
         if minValue > maxValue then
             failwith "'minValue' cannot be greater than maxValue."

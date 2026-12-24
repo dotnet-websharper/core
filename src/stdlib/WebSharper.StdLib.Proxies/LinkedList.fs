@@ -82,23 +82,25 @@ type EnumeratorProxy<'T> [<JavaScript>] (l: LLN<'T>) =
 
 [<Proxy(typeof<LL<_>>)>]
 [<Name "WebSharper.Collections.LinkedList">]
-type ListProxy<'T> [<JavaScript>] (coll: 'T seq) as self =
+type ListProxy<'T> [<JavaScript>] (coll: 'T seq) =
     let mutable c = 0
     let mutable n = null
     let mutable p = null
 
+    // JS.This instead of `as self`, which adds initialization checks to the class
     do  let ie = coll.GetEnumerator()
         if ie.MoveNext() then
-            n <- newNode null null ie.Current (As self)
+            n <- newNode null null ie.Current (As JS.This)
             p <- n
             c <- 1
         while ie.MoveNext() do
-            let node = newNode p null ie.Current (As self)
+            let node = newNode p null ie.Current (As JS.This)
             setNext p node
             p <- node
             c <- c + 1
             
-    new () = ListProxy(Seq.empty)          
+    [<Inline>]
+    new () = ListProxy<'T>([||])
 
     [<Inline>]
     member this.Count = c
@@ -190,6 +192,7 @@ type ListProxy<'T> [<JavaScript>] (coll: 'T seq) as self =
         [<JavaScript(false)>]
         member this.GetEnumerator() = X<_>            
 
+    [<Name "RemoveNode">]
     member this.Remove(node: LLN<'T>) =
         let before = node.Previous
         let after = node.Next

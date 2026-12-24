@@ -35,7 +35,7 @@ module internal MapModule =
 
     [<Inline>]
     let private OfTree (t: T.Tree<_>) : Map<'K,'V> =
-        As (new FSharpMap<'K,'V>(t))
+        FSharpMap<'K,'V>.OfTree t
 
     [<Inline>]
     let Add k v (m: Map<'K,'V>) : Map<'K,'V> = m.Add(k, v)
@@ -47,7 +47,7 @@ module internal MapModule =
     let ContainsKey k (m: Map<'K,'V>) : bool = m.ContainsKey k
 
     [<Inline>]
-    let Empty<'K,'V when 'K : comparison> : Map<'K,'V> = new Map<_,_>([||])
+    let Empty<'K,'V when 'K : comparison> : Map<'K,'V> = As (new FSharpMap<'K,'V>())
 
     let Exists (f: 'K -> 'V -> bool) (m: Map<'K,'V>) : bool =
         m |> Seq.exists (fun kv -> f kv.Key kv.Value)
@@ -88,18 +88,14 @@ module internal MapModule =
     let rec Iterate (f: 'K -> 'V -> unit) (m: Map<'K, 'V>) : unit =
         m |> Seq.iter (fun kv -> f kv.Key kv.Value)
 
-    let OfArray (a: ('K * 'V) []) : Map<'K,'V> =
-        a
-        |> Seq.map (fun (k, v) -> {Key = k; Value = v} : Pair<_,_>)
-        |> T.OfSeq
-        |> OfTree
+    [<Inline>]
+    let OfArray (a: ('K * 'V) []) : Map<'K,'V> = Map.ofSeq a
 
     [<Inline>]
     let OfList (kvs: list<'K * 'V>) : Map<'K,'V> = Map.ofSeq kvs
 
     [<Inline>]
-    let OfSeq (s: seq<'K * 'V>) : Map<'K, 'V> =
-        Map.ofArray (Seq.toArray s)
+    let OfSeq (s: seq<'K * 'V>) : Map<'K, 'V> = As (new FSharpMap<'K,'V>(s))
 
     let Partition (f: 'K -> 'V -> bool) (m: Map<'K,'V>) : Map<'K,'V> * Map<'K,'V> =
         let (x, y) =

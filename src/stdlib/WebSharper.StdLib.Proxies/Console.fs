@@ -31,70 +31,102 @@ type TextWriterProxy =
     default _.Encoding
         with get():System.Text.Encoding = null
 
+    [<Name "WriteBool">]
     abstract Write : bool -> unit
     default _.Write(x: bool) = C.Log(x)
+    [<Name "WriteChar">]
     abstract Write : char -> unit
     default _.Write(x: char) = C.Log(string x)
+    [<Name "WriteCharRange">]
     abstract Write : char[]*int*int -> unit
     default _.Write(x: char[], s:int, c:int) = C.Log(System.String(Array.sub x s c)) // todo
+    [<Name "WriteFormat">]
     abstract Write : string*obj[] -> unit
     default _.Write(x: string, o: obj[]) = C.Log(System.String.Format(x,o))
+    [<Name "WriteFormat1">]
     abstract Write : string * obj -> unit
     default _.Write(x: string, o: obj) = C.Log(System.String.Format(x,o))
+    [<Name "WriteUInt64">]
     abstract Write : uint64 -> unit
     default _.Write(x: uint64) = C.Log(string x)
+    [<Name "WriteUInt32">]
     abstract Write : uint32 -> unit
     default _.Write(x: uint32) = C.Log(string x)
+    [<Name "Write">]
     abstract Write : string -> unit
     default _.Write(x: string) = C.Log(x)
+    [<Name "WriteDouble">]
     abstract Write : float -> unit
     default _.Write(x: float) = C.Log(x)
+    [<Name "WriteSingle">]
     abstract Write : single -> unit
     default _.Write(x: single) = C.Log(x)
+    [<Name "WriteFormat2">]
     abstract Write : string * obj * obj -> unit
     default _.Write(x: string, o1: obj, o2: obj) = C.Log(x)
+    [<Name "WriteObject">]
     abstract Write : obj -> unit
     default _.Write(o: obj) = C.Log(string o)
+    [<Name "WriteInt64">]
     abstract Write : int64 -> unit
     default _.Write(x: int64) = C.Log(string x)
+    [<Name "WriteInt32">]
     abstract Write : int32 -> unit
     default _.Write(x: int32) = C.Log(string x)
+    [<Name "WriteChars">]
     abstract Write : char[] -> unit
     default _.Write(x: char[]) = C.Log(System.String(x))
     
+    [<Name "WriteNewLine">]
     abstract WriteLine : unit -> unit
     default _.WriteLine() = C.Log("")
     
+    [<Name "WriteLineBool">]
     abstract WriteLine : bool -> unit
     default _.WriteLine(x: bool) = C.Log(x)
+    [<Name "WriteLineChar">]
     abstract WriteLine : char -> unit
     default _.WriteLine(x: char) = C.Log(string x)
+    [<Name "WriteLineCharRange">]
     abstract WriteLine : char[]*int*int -> unit
     default _.WriteLine(x: char[], s:int, c:int) = C.Log(System.String(Array.sub x s c)) // todo
+    [<Name "WriteLineFormat">]
     abstract WriteLine : string*obj[] -> unit
     default _.WriteLine(x: string, o: obj[]) = C.Log(System.String.Format(x,o))
+    [<Name "WriteLineFormat1">]
     abstract WriteLine : string * obj -> unit
     default _.WriteLine(x: string, o: obj) = C.Log(System.String.Format(x,o))
+    [<Name "WriteLineUInt64">]
     abstract WriteLine : uint64 -> unit
     default _.WriteLine(x: uint64) = C.Log(string x)
+    [<Name "WriteLineUInt32">]
     abstract WriteLine : uint32 -> unit
     default _.WriteLine(x: uint32) = C.Log(string x)
+    [<Name "WriteLine">]
     abstract WriteLine : string -> unit
     default _.WriteLine(x: string) = C.Log(x)
+    [<Name "WriteLineDouble">]
     abstract WriteLine : float -> unit
     default _.WriteLine(x: float) = C.Log(x)
+    [<Name "WriteLineSingle">]
     abstract WriteLine : single -> unit
     default _.WriteLine(x: single) = C.Log(x)
+    [<Name "WriteLineFormat2">]
     abstract WriteLine : string * obj * obj -> unit
     default _.WriteLine(x: string, o1: obj, o2: obj) = C.Log(x)
+    [<Name "WriteLineFormat3">]
     abstract WriteLine : string * obj * obj * obj -> unit
     default _.WriteLine(x: string, o1: obj, o2: obj, o3: obj) = C.Log(x)
+    [<Name "WriteLineObject">]
     abstract WriteLine : obj -> unit
     default _.WriteLine(o: obj) = C.Log(string o)
+    [<Name "WriteLineInt64">]
     abstract WriteLine : int64 -> unit
     default _.WriteLine(x: int64) = C.Log(string x)
+    [<Name "WriteLineInt32">]
     abstract WriteLine : int32 -> unit
     default _.WriteLine(x: int32) = C.Log(string x)
+    [<Name "WriteLineChars">]
     abstract WriteLine : char[] -> unit
     default _.WriteLine(x: char[]) = C.Log(System.String(x))
 

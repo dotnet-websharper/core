@@ -50,12 +50,22 @@ module private MapUtil =
 [<Proxy(typeof<Map<_,_>>)>]
 type internal FSharpMap<'K,'V when 'K : comparison>
 
-    (tree: T.Tree<Pair<'K,'V>>) =
+    [<Name "FromTree">] private (tree: T.Tree<Pair<'K,'V>>) =
 
-        new (s: seq<_>) = new FSharpMap<_,_>(fromSeq s)
+        [<Name "FromEnumerable">]
+        new (s: seq<'K * 'V>) = new FSharpMap<'K,'V>(fromSeq s)
 
-        member this.Tree = tree
+        [<Name "Empty">]
+        new () = new FSharpMap<'K,'V>(T.Empty)
 
+        /// for the Map module, the constructor is private so that it is not public in TypeScript
+        [<Inline>]
+        static member OfTree(tree: T.Tree<Pair<'K,'V>>) = As<Map<'K,'V>> (new FSharpMap<'K,'V>(tree))
+
+        member this.Tree with [<Inline>] get () = tree
+
+        /// `Add` in JavaScript is ICollection's, which throws for a map
+        [<Name "With">]
         member this.Add(k: 'K, v: 'V) : Map<'K,'V> =
             As (FSharpMap<'K,'V>(tree |> T.Add {Key=k; Value=v}))
 
@@ -85,6 +95,8 @@ type internal FSharpMap<'K,'V when 'K : comparison>
                 | None      ->
                     raise (KeyNotFoundException())
 
+        /// `Remove` in JavaScript is ICollection's, which throws for a map
+        [<Name "Without">]
         member this.Remove(k: 'K) : Map<'K,'V> =
             As (FSharpMap(tree |> T.Remove {Key=k; Value=JS.Undefined}))
 

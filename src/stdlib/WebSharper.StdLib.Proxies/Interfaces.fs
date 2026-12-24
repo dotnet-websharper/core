@@ -51,11 +51,16 @@ type private IEqualityComparerProxy<'T> =
 [<Name "WebSharper.Collections.EqualityComparer">]
 [<AbstractClass>]
 type private EqualityComparerProxy<'T>() =
+    // named the same as the interface members, to implement them without forwarding methods
+    [<Name "CEquals">]
     abstract Equals : 'T * 'T -> bool 
+    [<Name "CGetHashCode">]
     abstract GetHashCode : 'T -> int
     interface System.Collections.Generic.IEqualityComparer<'T> with
-        member this.Equals(x, y) = this.Equals(x, y)
-        member this.GetHashCode(x) = this.GetHashCode(x)
+        [<JavaScript(false)>]
+        member this.Equals(x, y) = X<bool>
+        [<JavaScript(false)>]
+        member this.GetHashCode(x) = X<int>
     interface System.Collections.IEqualityComparer with
         member this.Equals(x, y) = this.Equals(As x, As y)
         member this.GetHashCode(x) = this.GetHashCode(As x)
@@ -76,9 +81,12 @@ type private IComparerProxy<'T> =
 [<Name "WebSharper.Collections.Comparer">]
 [<AbstractClass>]
 type private ComparerProxy<'T>() =
+    // named the same as the interface member, to implement it without a forwarding method
+    [<Name "Compare">]
     abstract Compare : 'T * 'T -> int
     interface System.Collections.Generic.IComparer<'T> with
-        member this.Compare(x, y) = this.Compare(x, y)
+        [<JavaScript(false)>]
+        member this.Compare(x, y) = X<int>
     interface System.Collections.IComparer with
         member this.Compare(x, y) = this.Compare(As x, As y)
     [<Macro(typeof<M.Comparer>)>]

@@ -49,6 +49,7 @@ module internal HotStream =
             this.Latest := Some v
             this.Event.Trigger v
 
+        [<Name "Create">]
         static member New<'U>() : HotStream<'U> =
             {
                 Latest = ref None

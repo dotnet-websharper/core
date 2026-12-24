@@ -73,6 +73,7 @@ type private SortedDictionaryEnumeratorProxy<'K,'V> [<JavaScript(false)>] () =
 [<Proxy(typeof<SD<_,_>>)>]
 [<Name "SortedDictionary">]
 type internal SortedDictionaryProxy<'K,'V when 'K : comparison>
+    [<Name "Init">]
     private (init: seq<KeyValuePair<'K,'V>>, cmp: 'K -> 'K -> int) =
 
     let items = Array<KeyValuePair<'K,'V>>()
@@ -87,11 +88,22 @@ type internal SortedDictionaryProxy<'K,'V when 'K : comparison>
 
     do for kv in init do set kv.Key kv.Value true
 
-    new () = SortedDictionaryProxy<'K,'V>(Seq.empty, compare)
-    new (comparer: IComparer<'K>) = SortedDictionaryProxy<'K,'V>(Seq.empty, comparerFn comparer)
+    new () = SortedDictionaryProxy<'K,'V>([||], compare)
+
+    [<Name "FromDictionary">]
     new (dictionary: IDictionary<'K,'V>) = SortedDictionaryProxy<'K,'V>(dictionary, compare)
+
+    [<Name "WithComparer">]
+    new (init: seq<KeyValuePair<'K,'V>>, comparer: IComparer<'K>) =
+        SortedDictionaryProxy<'K,'V>(init, comparerFn comparer)
+
+    [<Inline>]
+    new (comparer: IComparer<'K>) =
+        SortedDictionaryProxy<'K,'V>(([||] : KeyValuePair<'K,'V>[]) :> seq<_>, comparer)
+
+    [<Inline>]
     new (dictionary: IDictionary<'K,'V>, comparer: IComparer<'K>) =
-        SortedDictionaryProxy<'K,'V>(dictionary, comparerFn comparer)
+        SortedDictionaryProxy<'K,'V>(dictionary :> seq<KeyValuePair<'K,'V>>, comparer)
 
     member this.Count = items.Length
 
@@ -146,6 +158,7 @@ type private SortedSetEnumeratorProxy<'T> [<JavaScript(false)>] () =
 [<Proxy(typeof<SortedSet<_>>)>]
 [<Name "SortedSet">]
 type internal SortedSetProxy<'T when 'T : comparison>
+    [<Name "Init">]
     private (init: seq<'T>, cmp: 'T -> 'T -> int) =
 
     let items = Array<'T>()
@@ -159,10 +172,16 @@ type internal SortedSetProxy<'T when 'T : comparison>
 
     do for x in init do add x |> ignore
 
-    new () = SortedSetProxy<'T>(Seq.empty, compare)
-    new (comparer: IComparer<'T>) = SortedSetProxy<'T>(Seq.empty, comparerFn comparer)
+    new () = SortedSetProxy<'T>([||], compare)
+
+    [<Name "FromEnumerable">]
     new (collection: seq<'T>) = SortedSetProxy<'T>(collection, compare)
+
+    [<Name "WithComparer">]
     new (collection: seq<'T>, comparer: IComparer<'T>) = SortedSetProxy<'T>(collection, comparerFn comparer)
+
+    [<Inline>]
+    new (comparer: IComparer<'T>) = SortedSetProxy<'T>(([||] : 'T[]) :> seq<'T>, comparer)
 
     member this.Count = items.Length
 

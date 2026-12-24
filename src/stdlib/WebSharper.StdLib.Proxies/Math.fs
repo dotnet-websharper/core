@@ -152,6 +152,7 @@ type private MathProxy =
         result <- a % b
         q
 
+    [<Name "DivRemInt64">]
     static member DivRem(a: int64, b: int64, [<System.Runtime.InteropServices.Out>] result: byref<int64>) : int64 =
         let q = a / b
         result <- a % b
@@ -169,6 +170,7 @@ type private MathProxy =
         elif JS.Inline("$0 % 2 === 0", f) then f
         else f + 1.0
 
+    [<Name "RoundMode">]
     static member Round(a: double, mode: System.MidpointRounding) : double =
         match mode with
         | System.MidpointRounding.AwayFromZero ->
@@ -181,6 +183,7 @@ type private MathProxy =
 
     /// Round(value, digits): to the nearest value with `digits` decimals, by the exact binary value
     /// (2.345 is slightly above 2.345 and gives 2.35, 1.005 slightly below and gives 1); exact ties go to even
+    [<Name "RoundDigits">]
     static member Round(a: double, digits: int) : double =
         if digits < 0 || digits > 15 then raise (System.ArgumentOutOfRangeException("digits"))
         let scaled : double = a * JS.Inline("Math.pow(10, $0)", digits)

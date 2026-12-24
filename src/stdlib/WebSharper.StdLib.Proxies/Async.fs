@@ -176,30 +176,28 @@ type private CancellationTokenSourceProxy () =
     member this.Token 
         with [<Inline "$this">] get() = X<CT>
 
-    member this.Cancel() =
+    [<Inline>]
+    member this.Cancel() = this.Cancel(false)
+
+    member this.Cancel(throwOnFirstException: bool) =
         if not c then
             c <- true
-            let errors = 
-                r |> Array.choose (fun a -> 
-                    try a()
-                        None
-                    with e -> Some e
-                )
-            if errors.Length > 0 then
-                raise (System.AggregateException(errors))    
-            
-    member this.Cancel(throwOnFirstException) =
-        if not throwOnFirstException then
-            this.Cancel()
-        else
-            if not c then
-                c <- true
-                r |> Array.iter (fun a -> a())   
- 
+            if throwOnFirstException then
+                r |> Array.iter (fun a -> a())
+            else
+                let errors = 
+                    r |> Array.choose (fun a -> 
+                        try a()
+                            None
+                        with e -> Some e
+                    )
+                if errors.Length > 0 then
+                    raise (System.AggregateException(errors))
+
     member this.CancelAfter(delay: int) =
         if not c then
             pending |> Option.iter JS.ClearTimeout
-            pending <- Some <| JS.SetTimeout this.Cancel delay
+            pending <- Some <| JS.SetTimeout (fun () -> this.Cancel(false)) delay
 
     [<Inline>]
     member this.CancelAfter(delay: System.TimeSpan) = this.CancelAfter(As<int> delay)
@@ -212,6 +210,7 @@ type private CancellationTokenSourceProxy () =
         tokens |> Array.iter (fun t -> t.Register(fun () -> cts.Cancel()) |> ignore)
         cts
 
+    [<Inline>]
     static member CreateLinkedTokenSource(t1: CT, t2: CT) =
         CancellationTokenSourceProxy.CreateLinkedTokenSource [| t1; t2 |]
 

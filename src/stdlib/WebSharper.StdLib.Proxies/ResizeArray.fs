@@ -30,6 +30,7 @@ type ResizeArrayEnumeratorProxy<'T> (arr: 'T[]) =
     let mutable i = -1
     let length = arr.Length
 
+    [<Name "MoveNext">]
     member this.MoveNext() =
         // like .NET's version check: adding or removing items while enumerating is an error
         if arr.Length <> length then
@@ -37,23 +38,20 @@ type ResizeArrayEnumeratorProxy<'T> (arr: 'T[]) =
         i <- i + 1
         i < arr.Length
 
+    [<Name "Current">]
     member this.Current with get() = arr.[i]
 
     interface System.Collections.IEnumerator with
-        member this.MoveNext() = this.MoveNext()
+        [<JavaScript(false)>]
+        member this.MoveNext() = X<bool>
         member this.Current = 
             (As<System.Collections.Generic.IEnumerator<obj>> this).Current  
         [<JavaScript(false)>]
         member this.Reset() = ()
 
     interface System.Collections.Generic.IEnumerator<'T> with
-        member this.Current = 
-            if i = -1 then
-                failwith "Enumeration has not started. Call MoveNext."
-            elif i >= arr.Length then
-                failwith "Enumeration already finished."
-            else
-                arr.[i]
+        [<JavaScript(false)>]
+        member this.Current = X<'T>
 
     interface System.IDisposable with
         member this.Dispose() = ()

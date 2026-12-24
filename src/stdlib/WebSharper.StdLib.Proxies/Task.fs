@@ -26,7 +26,7 @@ open System.Threading
 open System.Threading.Tasks
 
 [<Proxy(typeof<Task>); Name "Task">]
-type private TaskProxy(action: System.Action, token: CT, status, exc) =
+type internal TaskProxy(action: System.Action, token: CT, status, exc) =
     [<Name "status">]
     let mutable status = status
     [<Name "continuations">]
@@ -50,15 +50,19 @@ type private TaskProxy(action: System.Action, token: CT, status, exc) =
 
     member this.Status = status
 
+    [<Inline>]
     new (action) = TaskProxy(action, CT.None, TaskStatus.Created, null)
 
+    [<Inline>]
     new (action, ct) = TaskProxy(action, ct, TaskStatus.Created, null)
     
+    [<Inline>]
     new (action: System.Action<obj>, obj: obj) = TaskProxy((fun () -> action.Invoke(obj)), CT.None, TaskStatus.Created, null)
 
+    [<Inline>]
     new (action: System.Action<obj>, obj: obj, ct: CT) = TaskProxy((fun () -> action.Invoke(obj)), ct, TaskStatus.Created, null)
 
-    member this.OnCompleted(cont : unit -> unit) =
+    member private this.OnCompleted(cont : unit -> unit) =
         if this.IsCompleted then 
             cont()
         else 
@@ -70,14 +74,14 @@ type private TaskProxy(action: System.Action, token: CT, status, exc) =
             c.StartContinuation()    
 
     /// The exception `await` throws for a failed or canceled task: the first inner exception, as in .NET
-    member this.AwaitedException() : exn =
+    member private this.AwaitedException() : exn =
         match As<obj> exc with
         | :? System.AggregateException as a when a.InnerExceptions.Count > 0 -> a.InnerExceptions.[0]
         | null when status = TaskStatus.Canceled -> TaskCanceledException() :> exn
         | e -> As<exn> e
 
     /// The result of a completed task, or throws its exception, used by `await` in C# state machines
-    member this.AwaitResult() : obj =
+    member private this.AwaitResult() : obj =
         if status = TaskStatus.RanToCompletion then this?result
         else raise (this.AwaitedException())
 
@@ -136,6 +140,7 @@ type private TaskProxy(action: System.Action, token: CT, status, exc) =
     member this.ContinueWith(func: System.Func<Task,'T>) =
         this.ContinueWith(func, CT.None)
 
+    [<Name "ContinueWithResult">]
     member this.ContinueWith(func: System.Func<Task,'T>, ct) =
         let res = TaskProxy<'T>((fun () -> func.Invoke (As<Task> this)), ct, TaskStatus.WaitingForActivation, null, JS.Undefined)
         if this.IsCompleted then
@@ -160,7 +165,7 @@ type private TaskProxy(action: System.Action, token: CT, status, exc) =
     member this.ContinueWith(func: System.Func<Task, obj, 'T>, obj: obj, ct) =
         this.ContinueWith((fun t -> func.Invoke (t, obj)), ct)
 
-    member this.StartContinuation() =
+    member private this.StartContinuation() =
         if status = TaskStatus.WaitingForActivation then
             status <- TaskStatus.WaitingToRun
             Concurrency.fork (fun () -> 
@@ -197,17 +202,19 @@ type private TaskProxy(action: System.Action, token: CT, status, exc) =
         else
             invalidOp "Task not in initial state"
         
-    static member FromCanceled ct = 
-        As<Task> (TaskProxy(null, ct, TaskStatus.Canceled, System.AggregateException(TaskCanceledException())))
+    [<Inline>]
+    static member FromCanceled(ct: CT) : Task = 
+        As<Task> (TaskProxy.FromCanceled<obj> ct)
 
-    static member FromCanceled(ct: CT) = 
-        As<Task<_>> (TaskProxy<_>(null, ct, TaskStatus.Canceled, System.AggregateException(TaskCanceledException()), As null)) 
+    static member FromCanceled<'T>(ct: CT) : Task<'T> = 
+        As<Task<'T>> (TaskProxy<'T>(null, ct, TaskStatus.Canceled, System.AggregateException(TaskCanceledException()), As<'T> null)) 
 
-    static member FromException (exc: exn) =
-        As<Task> (TaskProxy(null, CT.None, TaskStatus.Faulted, System.AggregateException(exc)))
+    [<Inline>]
+    static member FromException (exc: exn) : Task =
+        As<Task> (TaskProxy.FromException<obj> exc)
 
-    static member FromException (exc: exn) =
-        As<Task<_>> (TaskProxy<_>(null, CT.None, TaskStatus.Faulted, System.AggregateException(exc), As null))
+    static member FromException<'T>(exc: exn) : Task<'T> =
+        As<Task<'T>> (TaskProxy<'T>(null, CT.None, TaskStatus.Faulted, System.AggregateException(exc), As<'T> null))
 
     static member FromResult (res: 'T) = 
         As<Task<'T>> (TaskProxy<'T>(null, CT.None, TaskStatus.RanToCompletion, null, res)) 
@@ -228,17 +235,15 @@ type private TaskProxy(action: System.Action, token: CT, status, exc) =
     static member Run(func : System.Func<Task>) =
         TaskProxy.Run(func, CT.None)
 
-    static member Run(func : System.Func<Task>, ct: CT) =
-        let task = func.Invoke()
-        if ct.IsCancellationRequested then TaskProxy.FromCanceled ct : Task else
-        if task.Status = TaskStatus.Created then
-            task.Start()
-        task
+    [<Inline>]
+    static member Run(func : System.Func<Task>, ct: CT) : Task =
+        As<Task> (TaskProxy.RunTask<obj>(As<System.Func<Task<obj>>> func, ct))
 
     [<Inline>]
     static member Run(func : System.Func<'T>) =
         TaskProxy.Run(func, CT.None)
 
+    [<Name "RunFunc">]
     static member Run(func : System.Func<'T>, ct) =
         let res = TaskProxy<'T>(func, ct, TaskStatus.Created, null, JS.Undefined)
         res.Start()
@@ -248,7 +253,11 @@ type private TaskProxy(action: System.Action, token: CT, status, exc) =
     static member Run(func : System.Func<Task<'T>>) =
         TaskProxy.Run(func, CT.None)
 
-    static member Run(func : System.Func<Task<'T>>, ct: CT) =
+    [<Inline>]
+    static member Run(func : System.Func<Task<'T>>, ct: CT) : Task<'T> =
+        TaskProxy.RunTask<'T>(func, ct)
+
+    static member RunTask<'T>(func : System.Func<Task<'T>>, ct: CT) : Task<'T> =
         let task = func.Invoke()
         if ct.IsCancellationRequested then TaskProxy.FromCanceled<'T> ct else
         if task.Status = TaskStatus.Created then
@@ -258,6 +267,7 @@ type private TaskProxy(action: System.Action, token: CT, status, exc) =
     static member Delay(time: int) =   
         Async.StartAsTask (Async.Sleep time) :> Task
              
+    [<Name "DelayWithToken">]
     static member Delay(time: int, ct) =        
         Async.StartAsTask (Async.Sleep time, cancellationToken = ct) :> Task
 
@@ -269,15 +279,14 @@ type private TaskProxy(action: System.Action, token: CT, status, exc) =
     static member Delay(time: System.TimeSpan, ct) =        
         TaskProxy.Delay(As<int> time, ct)
 
-    static member WhenAny(tasks: Task[]) =
-        let tcs = System.Threading.Tasks.TaskCompletionSource<_>()
-        for t in tasks do t.ContinueWith (fun t -> tcs.TrySetResult t |> ignore) |> ignore
-        tcs.Task
+    [<Inline>]
+    static member WhenAny(tasks: Task[]) : Task<Task> =
+        As<Task<Task>> (TaskProxy.WhenAny<obj>(As<Task<obj>[]> tasks))
             
     [<Inline>]                         
     static member WhenAny(tasks: seq<Task>) = TaskProxy.WhenAny(Array.ofSeq tasks)
 
-    static member WhenAny(tasks: Task<'T>[]) =
+    static member WhenAny<'T>(tasks: Task<'T>[]) : Task<Task<'T>> =
         let tcs = System.Threading.Tasks.TaskCompletionSource<Task<'T>>()
         for t in tasks do t.ContinueWith (fun t -> tcs.TrySetResult t |> ignore) |> ignore
         tcs.Task
@@ -304,6 +313,7 @@ type private TaskProxy(action: System.Action, token: CT, status, exc) =
     [<Inline>]                         
     static member WhenAll(tasks: seq<Task>) = TaskProxy.WhenAll(Array.ofSeq tasks)
 
+    [<Name "WhenAllResults">]
     static member WhenAll(tasks: Task<'T>[]) =
         let target = tasks.Length
         let completed = ref 0
@@ -328,18 +338,22 @@ type private TaskProxy(action: System.Action, token: CT, status, exc) =
     static member Yield() =
         new Task(fun () -> ()) |> As<System.Runtime.CompilerServices.YieldAwaitable>  
 
-and [<Proxy(typeof<Task<_>>); Name "Task1">] private TaskProxy<'T>(func: System.Func<'T>, token: CT, status, exc, result) =
+and [<Proxy(typeof<Task<_>>); Name "Task1">] internal TaskProxy<'T>(func: System.Func<'T>, token: CT, status: TaskStatus, exc: System.AggregateException, result: 'T) =
     inherit TaskProxy(null, token, status, exc)
     
     [<Name "result">]
     let mutable result = result
 
+    [<Inline>]
     new (func) = TaskProxy<'T>(func, CT.None, TaskStatus.Created, null, As<'T> JS.Undefined)
 
+    [<Inline>]
     new (func, ct) = TaskProxy<'T>(func, ct, TaskStatus.Created, null, As<'T> JS.Undefined)
 
+    [<Inline>]
     new (func: System.Func<obj, 'T>, obj: obj) = TaskProxy<'T>((fun () -> func.Invoke obj), CT.None, TaskStatus.Created, null, As<'T> JS.Undefined)
 
+    [<Inline>]
     new (func: System.Func<obj, 'T>, obj: obj, ct: CT) = TaskProxy<'T>((fun () -> func.Invoke obj), ct, TaskStatus.Created, null, As<'T> JS.Undefined)
 
     member this.Result = 
@@ -404,8 +418,9 @@ type private TaskCompletionSourceProxy<'T>() =
         task?exc <- System.AggregateException(exc)
         task.RunContinuations()
 
+    [<Inline>]
     member this.SetException(exs : seq<exn>) =
-        this.SetException(System.AggregateException(exs))
+        this.SetException(System.AggregateException(exs) :> exn)
 
     member this.SetResult(res: 'T) =
         if task.IsCompleted then
@@ -414,12 +429,8 @@ type private TaskCompletionSourceProxy<'T>() =
         task?result <- res 
         task.RunContinuations()
 
-    member this.TrySetCanceled() =
-        if not task.IsCompleted then
-            task?status <- TaskStatus.Canceled
-            task.RunContinuations()
-            true
-        else false
+    [<Inline>]
+    member this.TrySetCanceled() = this.TrySetCanceled(CT.None)
 
     member this.TrySetCanceled(ct: CT) =
         if not task.IsCompleted then
@@ -437,8 +448,9 @@ type private TaskCompletionSourceProxy<'T>() =
             true
         else false
 
+    [<Inline>]
     member this.TrySetException(exs : seq<exn>) =
-        this.TrySetException(System.AggregateException(exs))
+        this.TrySetException(System.AggregateException(exs) :> exn)
 
     member this.TrySetResult(res: 'T) =        
         if not task.IsCompleted then

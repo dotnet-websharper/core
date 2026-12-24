@@ -234,6 +234,7 @@ type private LinqProxy =
     static member Average(this: seq<Nullable<int64>>) : Nullable<float> =
         LinqProxy.Average(Seq.cast<Nullable<float>> this)
 
+    [<Name "AverageNullable">]
     static member Average(this: seq<Nullable<float>>) : Nullable<float> =
         let mutable x = [||]
         use e = this.GetEnumerator()
@@ -257,6 +258,7 @@ type private LinqProxy =
     static member Average(this: seq<int>) : float =
         Seq.average (LinqErrors.nonEmpty (Seq.cast<float> this))
 
+    [<Name "AverageNullableDecimal">]
     static member Average(this: seq<Nullable<decimal>>) : Nullable<decimal> =
         let mutable sum = Nullable<decimal>()
         let mutable count = 0
@@ -266,6 +268,7 @@ type private LinqProxy =
                 count <- count + 1
         if count = 0 then sum else Nullable(LinqDecimals.divideByInt sum.Value count)
 
+    [<Name "AverageDecimal">]
     static member Average(this: seq<decimal>) : decimal =
         let res = LinqProxy.Average(Seq.cast<Nullable<decimal>> this)
         if res.HasValue then res.Value else LinqErrors.noElements ()
@@ -415,7 +418,7 @@ type private LinqProxy =
     static member FirstOrDefault<'T>(this: seq<'T>, predicate: Func<'T, bool>) : 'T =
         LinqProxy.JSFirstOrDefault(this, predicate, Unchecked.defaultof<'T>)
 
-    [<Name "FirstOrDefault$1">]
+    [<Name "FirstOrDefaultWhere">]
     static member JSFirstOrDefault<'T>(this: seq<'T>, predicate: Func<'T, bool>, defaultValue: 'T) : 'T =
         match Seq.tryFind predicate.Invoke this with
         | Some x -> x
@@ -465,6 +468,7 @@ type private LinqProxy =
     static member GroupBy<'T, 'K, 'E, 'R when 'K : equality>(this: seq<'T>, keySelector: Func<'T, 'K>, elementSelector: Func<'T, 'E>, resultSelector: Func<'K, seq<'E>, 'R>) : seq<'R> =
         LinqProxy.GroupBy(this, keySelector, elementSelector, resultSelector, EqualityComparer.Default)
 
+    [<Name "GroupByResult">]
     static member GroupBy<'T, 'K, 'E, 'R when 'K : equality>(this: seq<'T>, keySelector: Func<'T, 'K>, elementSelector: Func<'T, 'E>, resultSelector: Func<'K, seq<'E>, 'R>, comparer: IEqualityComparer<'K>) : seq<'R> =
         LinqProxy.GroupBy(this, keySelector, elementSelector, comparer)
         |> Seq.map (fun g -> resultSelector.Invoke(g.Key, g))
@@ -555,6 +559,7 @@ type private LinqProxy =
         ||> Seq.fold (fun acc elt ->
             if predicate.Invoke elt then Some elt else acc)
 
+    [<Name "LastWhere">]
     static member Last<'T>(this: seq<'T>, predicate: Func<'T, bool>) : 'T =
         match LinqProxy.LastPred(this, predicate) with
         | Some x -> x
@@ -598,6 +603,7 @@ type private LinqProxy =
     static member Max(this: seq<int64>) : int64 =
         Seq.max (LinqErrors.nonEmpty this)
 
+    [<Name "MaxNullable">]
     static member Max(this: seq<Nullable<float>>) : Nullable<float> =
         let s = this |> Seq.choose (fun x -> if x.HasValue then Some x.Value else None)
         if Seq.isEmpty s then Nullable() else Nullable(Seq.max s)
@@ -610,6 +616,7 @@ type private LinqProxy =
     static member Max<'T when 'T : comparison>(this: seq<'T>) : 'T =
         Seq.max (LinqErrors.nonEmpty this)
 
+    [<Name "MaxNullableDecimal">]
     static member Max(this: seq<Nullable<decimal>>) : Nullable<decimal> =
         let s = this |> Seq.choose (fun x -> if x.HasValue then Some x.Value else None)
         if Seq.isEmpty s then Nullable() else Nullable(Seq.max s)
@@ -670,6 +677,7 @@ type private LinqProxy =
     static member Min(this: seq<int64>) : int64 =
         Seq.min (LinqErrors.nonEmpty this)
 
+    [<Name "MinNullable">]
     static member Min(this: seq<Nullable<float>>) : Nullable<float> =
         let s = this |> Seq.choose (fun x -> if x.HasValue then Some x.Value else None)
         if Seq.isEmpty s then Nullable() else Nullable(Seq.min s)
@@ -682,6 +690,7 @@ type private LinqProxy =
     static member Min<'T when 'T : comparison>(this: seq<'T>) : 'T =
         Seq.min (LinqErrors.nonEmpty this)
 
+    [<Name "MinNullableDecimal">]
     static member Min(this: seq<Nullable<decimal>>) : Nullable<decimal> =
         let s = this |> Seq.choose (fun x -> if x.HasValue then Some x.Value else None)
         if Seq.isEmpty s then Nullable() else Nullable(Seq.min s)
@@ -759,6 +768,7 @@ type private LinqProxy =
     static member Reverse<'T>(this: 'T[]) : seq<'T> =
         Array.rev this :> _
 
+    [<Name "SelectIndexed">]
     static member Select<'T, 'R>(this: seq<'T>, selector: Func<'T, int, 'R>) : seq<'R> =
         Seq.mapi (fun i x -> selector.Invoke(x, i)) this
 
@@ -766,6 +776,7 @@ type private LinqProxy =
     static member Select<'T, 'R>(this: seq<'T>, selector: Func<'T, 'R>) : seq<'R> =
         Seq.map selector.Invoke this
 
+    [<Name "SelectManyIndexed">]
     static member SelectMany<'T, 'R>(this: seq<'T>, selector: Func<'T, int, seq<'R>>) : seq<'R> =
         Seq.mapi (fun i x -> selector.Invoke(x, i)) this |> Seq.concat
 
@@ -779,11 +790,10 @@ type private LinqProxy =
         |> Seq.collect (fun (t, cs) ->
             cs |> Seq.map (fun c -> collectionSelector.Invoke(t, c)))
 
+    [<Inline>]
     static member SelectMany<'T, 'C, 'R>(this: seq<'T>, selector: Func<'T, int, seq<'C>>, collectionSelector: Func<'T, 'C, 'R>) : seq<'R> =
-        this
-        |> Seq.mapi (fun i t -> t, selector.Invoke(t, i))
-        |> Seq.collect (fun (t, cs) ->
-            cs |> Seq.map (fun c -> collectionSelector.Invoke(t, c)))
+        LinqProxy.SelectMany(this, Func<'T, int, seq<'R>>(fun t i ->
+            Seq.map (fun c -> collectionSelector.Invoke(t, c)) (selector.Invoke(t, i))))
 
     [<Inline>]
     static member Sequence<'T when 'T :> System.Numerics.INumber<'T> and 'T: comparison>(start: 'T, endInclusive: 'T, step: 'T) : seq<'T> =
@@ -815,6 +825,7 @@ type private LinqProxy =
         let x = e.Current
         if e.MoveNext() then raise (InvalidOperationException "Sequence contains more than one element") else x
 
+    [<Name "SingleWhere">]
     static member Single<'T>(this: seq<'T>, predicate: Func<'T, bool>) : 'T =
         let x =
             (None, this)
@@ -858,6 +869,7 @@ type private LinqProxy =
             while e.MoveNext() do yield e.Current
         }
 
+    [<Name "SkipWhileIndexed">]
     static member SkipWhile<'T>(this: seq<'T>, predicate: Func<'T, int, bool>) : seq<'T> =
         seq {
             use e = this.GetEnumerator()
@@ -886,6 +898,7 @@ type private LinqProxy =
         }
 
     /// checked like .NET: OverflowException when the sum leaves the Int64 range
+    [<Name "SumInt64">]
     static member Sum(this: seq<int64>) : int64 =
         let s = Seq.sum this
         if JS.Inline("$0 > 9223372036854775807n || $0 < -9223372036854775808n", s) then
@@ -900,6 +913,7 @@ type private LinqProxy =
     static member Sum(this: seq<float>) : float =
         Seq.sum this
 
+    [<Name "SumNullable">]
     static member Sum(this: seq<Nullable<float>>) : Nullable<float> =
         let s = this |> Seq.choose (fun x -> if x.HasValue then Some x.Value else None)
         if Seq.isEmpty s then Nullable() else Nullable(Seq.sum s)
@@ -957,6 +971,7 @@ type private LinqProxy =
         LinqProxy.Sum(Seq.map selector.Invoke this)
 
     /// Take(Range): the items in the range, clamped to the sequence like .NET (never throws)
+    [<Name "TakeRange">]
     static member Take<'T>(this: seq<'T>, range: Range) : seq<'T> =
         Seq.delay (fun () ->
             let a = Array.ofSeq this
@@ -995,6 +1010,7 @@ type private LinqProxy =
                 yield e.Current
         }
 
+    [<Name "TakeWhileIndexed">]
     static member TakeWhile<'T>(this: seq<'T>, predicate: Func<'T, int, bool>) : seq<'T> =
         seq {
             use e = this.GetEnumerator()
@@ -1033,12 +1049,11 @@ type private LinqProxy =
 
     [<Inline>]
     static member ToDictionary<'T, 'K> (this: seq<'T>, keySelector: Func<'T, 'K>) : Dictionary<'K, 'T> =
-        LinqProxy.ToDictionary(this, keySelector, EqualityComparer.Default)
+        LinqProxy.ToDictionary(this, keySelector, (fun x -> x), EqualityComparer.Default)
 
+    [<Inline>]
     static member ToDictionary<'T, 'K> (this: seq<'T>, keySelector: Func<'T, 'K>, comparer: IEqualityComparer<'K>) : Dictionary<'K, 'T> =
-        let d = Dictionary(comparer)
-        Seq.iter (fun x -> d.Add(keySelector.Invoke x, x)) this
-        d
+        LinqProxy.ToDictionary(this, keySelector, (fun x -> x), comparer)
 
     [<Inline>]
     static member ToDictionary<'T, 'K, 'E> (this: seq<'T>, keySelector: Func<'T, 'K>, elementSelector: Func<'T, 'E>) : Dictionary<'K, 'E> =
@@ -1098,6 +1113,7 @@ type private LinqProxy =
         for e in second do tbl.Add(e) |> ignore
         tbl :> _
 
+    [<Name "WhereIndexed">]
     static member Where<'T>(this: seq<'T>, predicate: Func<'T, int, bool>) : seq<'T> =
         seq {
             use e = this.GetEnumerator()

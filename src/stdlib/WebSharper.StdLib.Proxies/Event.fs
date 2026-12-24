@@ -32,28 +32,35 @@ module internal Event =
             for h in this.Handlers.ToArray() do
                 h.Invoke(null, x)
 
+        [<Inline>]
         member this.AddHandler(h: Handler<'T>) =
-            this.Handlers.Add h
+            (this :> IDelegateEvent<Handler<'T>>).AddHandler h
 
+        [<Inline>]
         member this.RemoveHandler(h: Handler<'T>) =
-            this.Handlers
-            |> Seq.tryFindIndex ((=) h)
-            |> Option.iter this.Handlers.RemoveAt
+            (this :> IDelegateEvent<Handler<'T>>).RemoveHandler h
 
+        [<Inline>]
         member this.Subscribe(observer: IObserver<'T>) =
-            let h = new Handler<'T>(fun _ x -> observer.OnNext x)
-            this.AddHandler h
-            Disposable.Of (fun () -> this.RemoveHandler h)
+            (this :> IObservable<'T>).Subscribe observer
 
         interface IDisposable with
                 member this.Dispose() = ()
 
         interface IObservable<'T> with
-                member this.Subscribe observer = this.Subscribe observer
+                member this.Subscribe observer =
+                    let h = new Handler<'T>(fun _ x -> observer.OnNext x)
+                    this.AddHandler h
+                    Disposable.Of (fun () -> this.RemoveHandler h)
 
         interface IDelegateEvent<Handler<'T>> with
-                member this.AddHandler x = this.AddHandler x
-                member this.RemoveHandler x = this.RemoveHandler x
+                member this.AddHandler h =
+                    this.Handlers.Add h
+
+                member this.RemoveHandler h =
+                    this.Handlers
+                    |> Seq.tryFindIndex ((=) h)
+                    |> Option.iter this.Handlers.RemoveAt
 
         interface IEvent<'T>
 
@@ -74,20 +81,25 @@ module internal DelegateEvent =
             for h in this.Handlers.ToArray() do
                 h.DynamicInvoke(x) |> ignore
 
+        [<Inline>]
         member this.AddHandler(h: 'T) =
-            this.Handlers.Add h
+            (this :> IDelegateEvent<'T>).AddHandler h
 
+        [<Inline>]
         member this.RemoveHandler(h: 'T) =
-            this.Handlers
-            |> Seq.tryFindIndex ((=) h)
-            |> Option.iter this.Handlers.RemoveAt
+            (this :> IDelegateEvent<'T>).RemoveHandler h
 
         interface IDisposable with
                 member this.Dispose() = ()
 
         interface IDelegateEvent<'T> with
-                member this.AddHandler x = this.AddHandler x
-                member this.RemoveHandler x = this.RemoveHandler x
+                member this.AddHandler h =
+                    this.Handlers.Add h
+
+                member this.RemoveHandler h =
+                    this.Handlers
+                    |> Seq.tryFindIndex ((=) h)
+                    |> Option.iter this.Handlers.RemoveAt
 
     [<Inline>]
     let New () = { Handlers = ResizeArray() }

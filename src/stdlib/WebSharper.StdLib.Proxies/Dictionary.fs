@@ -205,6 +205,7 @@ type private DictionaryEnumeratorProxy<'K,'V> [<JavaScript(false)>] () =
 [<Proxy(typeof<D<_,_>>)>]
 type internal Dictionary<'K,'V when 'K : equality>
 
+    [<Name "Init">]
     private (init   : seq<KVP<'K,'V>>,
              equals : FuncWithArgs<'K * 'K, bool>,
              hash   : 'K -> int) =
@@ -262,28 +263,39 @@ type internal Dictionary<'K,'V when 'K : equality>
                 else
                     false
 
+        // a duplicate key is an error, like in .NET
         do for x in init do
-            set x.Key x.Value
+            add x.Key x.Value
 
         new () = new Dictionary<'K,'V>([||], genEquals<'K>(), hash)
 
+        [<Name "FromEnumerable">]
+        new (collection: seq<KVP<'K,'V>>) =
+            new Dictionary<'K,'V>(collection, genEquals<'K>(), hash)
+
+        [<Name "WithComparer">]
+        new (collection: seq<KVP<'K,'V>>, comparer: IEqualityComparer<'K>) =
+            new Dictionary<'K,'V>(collection, equals comparer, getHashCode comparer)
+
+        // the other overloads only forward, the capacity is not used
+        [<Inline>]
         new (capacity: int) = new Dictionary<'K,'V>()
 
+        [<Inline>]
         new (comparer: IEqualityComparer<'K>) =
-            new Dictionary<'K,'V>([||], equals comparer, getHashCode comparer)
+            new Dictionary<'K,'V>(([||] : KVP<'K,'V>[]) :> seq<_>, comparer)
 
+        [<Inline>]
         new (capacity: int, comparer: IEqualityComparer<'K>) =
-            new Dictionary<'K,'V>(comparer)
+            new Dictionary<'K,'V>(([||] : KVP<'K,'V>[]) :> seq<_>, comparer)
 
+        [<Inline>]
         new (dictionary: IDictionary<'K,'V>) =
-            new Dictionary<'K,'V>(dictionary, genEquals<'K>(), hash)
+            new Dictionary<'K,'V>(dictionary :> seq<KVP<'K,'V>>)
 
+        [<Inline>]
         new (dictionary: IDictionary<'K,'V>, comparer: IEqualityComparer<'K>) =
-            new Dictionary<'K,'V>(
-                dictionary,
-                equals comparer,
-                getHashCode comparer
-            )
+            new Dictionary<'K,'V>(dictionary :> seq<KVP<'K,'V>>, comparer)
 
         [<Name "DAdd">]
         member this.Add(k: 'K, v: 'V) =

@@ -37,6 +37,7 @@ type private MailboxProcessorProxy<'T> (initial, ?token: CancellationToken) =
     let errorEvent = Event<exn>()
     let mailbox = LinkedList<'T>()
     let mutable savedCont = None
+    let mutable defaultTimeout = -1
 
     let startAsync a =
         Async.Start(a, ?cancellationToken = token)
@@ -61,7 +62,9 @@ type private MailboxProcessorProxy<'T> (initial, ?token: CancellationToken) =
     [<CLIEvent>]
     member this.Error = errorEvent.Publish
 
-    member val DefaultTimeout = -1 with get, set    
+    member this.DefaultTimeout
+        with get () = defaultTimeout
+        and set (v: int) = defaultTimeout <- v
 
     member this.Start() =
         if started then

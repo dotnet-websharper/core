@@ -35,7 +35,11 @@ module internal SetModule =
 
     [<Inline>]
     let private OfTree (t: T.Tree<'T>) =
-        As<Set<'T>> (new FSharpSet<'T>(t))
+        FSharpSet<'T>.OfTree t
+
+    [<Inline>]
+    let private OfEnumerable (s: seq<'T>) =
+        As<Set<'T>> (new FSharpSet<'T>(s))
 
     [<Inline>]
     let Add v (s: Set<_>) = s.Add v
@@ -51,7 +55,7 @@ module internal SetModule =
         Set.filter (fun x -> not (s2.Contains x)) s1
 
     [<Inline>]
-    let Empty<'T when 'T : comparison> : Set<'T> = OfTree T.Empty
+    let Empty<'T when 'T : comparison> : Set<'T> = As (new FSharpSet<'T>())
 
     [<Inline>]
     let Exists f (s: Set<'T>) = Seq.exists f s
@@ -104,13 +108,13 @@ module internal SetModule =
     let MinElement (s: Set<_>) = s.MinimumElement
 
     [<Inline>]
-    let OfArray (a: 'T []) = OfTree (T.OfSeq a)
+    let OfArray (a: 'T []) = OfEnumerable a
 
     [<Inline>]
-    let OfList (a: list<'T>) = OfTree (T.OfSeq a)
+    let OfList (a: list<'T>) = OfEnumerable a
 
     [<Inline>]
-    let OfSeq (a: seq<'T>) = OfTree (T.OfSeq a)
+    let OfSeq (a: seq<'T>) = OfEnumerable a
 
     let Partition f (a: Set<_>) =
         let (x, y) = Array.partition f (Seq.toArray a)

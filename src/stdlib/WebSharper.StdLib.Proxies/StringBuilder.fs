@@ -8,10 +8,11 @@ module StringBuilder =
     open WebSharper
 
     [<Proxy(typeof<StringBuilder>)>]
-    type internal StringBuilderProxy() =
-        let mutable strings = [||]
-        
-        new (init: string) as this = StringBuilderProxy() then this.Append(init) |> ignore
+    type internal StringBuilderProxy(init: string) =
+        let mutable strings = if isNull init then [||] else [| init |]
+
+        [<Inline>]
+        new () = StringBuilderProxy(null)
 
         member this.Append(part: string) =
             strings.JS.Push(part) |> ignore
@@ -172,6 +173,7 @@ module StringBuilder =
         member this.Replace(search: char, replace: char) =
             this.Replace(string search, string replace)
 
+        [<Name "ReplaceRange">]
         member this.Replace(search: string, replace: string, i: int, l: int) =
             let s = this.ToString()
             if i < 0 || l < 0 || i + l > s.Length then 

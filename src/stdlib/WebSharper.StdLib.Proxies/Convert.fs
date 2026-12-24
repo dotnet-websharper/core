@@ -210,11 +210,13 @@ type internal SystemConvertProxy =
 
     /// Convert.ToString(value, toBase): base 2, 8, 10 or 16; negative values in bases other than 10 are
     /// written as their two's complement, as in .NET.
+    [<Name "ToStringBase">]
     static member ToString(value: int, toBase: int) : string =
         if toBase <> 2 && toBase <> 8 && toBase <> 10 && toBase <> 16 then raise (System.ArgumentException "Invalid Base.")
         elif toBase = 10 then string value
         else JS.Inline("($0 >>> 0).toString($1)", value, toBase)
 
+    [<Name "ToStringBaseInt64">]
     static member ToString(value: int64, toBase: int) : string =
         if toBase <> 2 && toBase <> 8 && toBase <> 10 && toBase <> 16 then raise (System.ArgumentException "Invalid Base.")
         elif toBase = 10 then string value
