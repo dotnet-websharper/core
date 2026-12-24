@@ -1148,6 +1148,9 @@
   "primary.record.init": {
     "status": "pass"
   },
+  "primary.function": {
+    "status": "pass"
+  },
   "primary.generic": {
     "status": "pass"
   },
@@ -1497,6 +1500,12 @@
     "status": "pass"
   },
   "member.deconstruct.inherited": {
+    "status": "pass"
+  },
+  "member.deconstruct.null": {
+    "status": "pass"
+  },
+  "member.deconstruct.pattern": {
     "status": "pass"
   },
   "member.keyvaluepair": {

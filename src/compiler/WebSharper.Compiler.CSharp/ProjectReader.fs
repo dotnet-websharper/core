@@ -688,27 +688,43 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
             ]
 
     /// Like `withFieldInits` for the primary constructor: initializers can use its parameters
-    let withPrimaryFieldInits (thisVar: Id) (chained: Statement) (ri: CodeReader.CSharpRecord) =
-        if not initsUseParameters then withFieldInits thisVar chained else
+    let withPrimaryFieldInits (thisVar: Id) (chained: Statement) (setParameterFields: Statement) (ri: CodeReader.CSharpRecord) =
+        if not initsUseParameters then CombineStatements [ withFieldInits thisVar chained; setParameterFields ] else
         let parameters = ri.PositionalFields |> Seq.map (fun (p, _) -> "<" + p.Symbol.Name + ">P", p.ParameterId) |> dict
-        let useParameters =
+        let parameterFields =
+            if cls.IsRecord then Set.empty else storedParameters |> List.map (fun (p, _) -> "<" + p.Symbol.Name + ">P") |> Set
+        let mutable inFunction = false
+        // if a function in the initializer uses a parameter that has a field, then it uses the field, as members can change
+        // it: the initializer then runs after the base constructor
+        let mutable usesField = false
+        let transformInit i =
             { new Transformer() with
                 override this.TransformFieldGet(o, t, n) =
                     match parameters.TryGetValue n with
+                    | true, _ when inFunction && parameterFields.Contains n ->
+                        usesField <- true
+                        base.TransformFieldGet(o, t, n)
                     | true, p -> Var p
                     | _ -> base.TransformFieldGet(o, t, n)
-            }
+                override this.TransformFunction(args, thisVar, ret, body) =
+                    let outer = inFunction
+                    inFunction <- true
+                    let res = base.TransformFunction(args, thisVar, ret, body)
+                    inFunction <- outer
+                    res
+            }.TransformExpression i
         let hasRealBase =
             match baseCls with
             | Some b -> b.Entity.Value.FullName <> "System.Object"
             | None -> false
         let before, after =
             inits |> List.ofSeq |> List.map (fun i ->
-                match ReplaceId(initThisVar, thisVar).TransformExpression i |> useParameters.TransformExpression with
+                usesField <- false
+                match ReplaceId(initThisVar, thisVar).TransformExpression i |> transformInit with
                 | FieldSet(Some o, t, n, e) as i ->
                     match IgnoreExprSourcePos e with
                     | Value _ | Undefined | DefaultValueOf _ | Var _ -> None, i
-                    | _ when hasRealBase ->
+                    | _ when hasRealBase && not usesField ->
                         let v = Id.New(n, mut = false)
                         Some (VarDeclaration(v, e)), FieldSet(Some o, t, n, Var v)
                     | _ -> None, i
@@ -718,6 +734,7 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
         CombineStatements [
             yield! List.choose id before
             yield chained
+            yield setParameterFields
             yield! after |> List.map ExprStatement
         ]
 
@@ -1226,7 +1243,7 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                                     IsStatic = false
                                     Parameters = pars
                                     This = Some thisVar
-                                    Body = CombineStatements [ withPrimaryFieldInits thisVar baseCall ri; b ] |> useDefaultValues pars
+                                    Body = withPrimaryFieldInits thisVar baseCall b ri |> useDefaultValues pars
                                     IsAsync = false
                                     ReturnType = Unchecked.defaultof<Type>
                                 } : CodeReader.CSharpMethod

@@ -830,6 +830,30 @@ let isMutatedTupleVar (model: SemanticModel) (s: ISymbol) =
         res
     unbox<bool> (mutatedTupleVarCache.GetValue(s, System.Runtime.CompilerServices.ConditionalWeakTable<ISymbol, obj>.CreateValueCallback(fun s -> box (compute s))))
 
+/// The `Deconstruct` methods called for a value and its parts, null for tuples
+type Deconstruction =
+    {
+        Method : IMethodSymbol
+        Nested : int -> Deconstruction option
+    }
+
+    static member OfInfo(info: DeconstructionInfo) =
+        {
+            Method = info.Method
+            Nested = fun i ->
+                if not info.Nested.IsDefault && i < info.Nested.Length then Some (Deconstruction.OfInfo info.Nested[i]) else None
+        }
+
+    static member OfPattern(pattern: IPatternOperation) =
+        match pattern with
+        | :? IRecursivePatternOperation as p ->
+            Some {
+                Method = match p.DeconstructSymbol with :? IMethodSymbol as m -> m | _ -> null
+                Nested = fun i ->
+                    if i < p.DeconstructionSubpatterns.Length then Deconstruction.OfPattern p.DeconstructionSubpatterns[i] else None
+            }
+        | _ -> None
+
 type RoslynTransformer(env: Environment) = 
     let getConstantValueOfExpression x =
         env.SemanticModel.GetConstantValue(x).Value
@@ -1985,9 +2009,8 @@ type RoslynTransformer(env: Environment) =
         | VariableDesignationData.DiscardDesignation               x -> this.TransformDiscardDesignation x
         | VariableDesignationData.ParenthesizedVariableDesignation x -> this.TransformParenthesizedVariableDesignation x
 
-    /// The method that deconstructs a value: known by Roslyn for assignments and `foreach`,
-    /// looked up by the number of values for patterns
-    member this.GetDeconstructMethod (typ: ITypeSymbol, info: DeconstructionInfo option, count) =
+    /// The method that deconstructs a value: known by Roslyn, looked up by the number of values otherwise
+    member this.GetDeconstructMethod (typ: ITypeSymbol, info: Deconstruction option, count) =
         match info with
         | Some i when not (isNull i.Method) -> i.Method
         | _ ->
@@ -1998,21 +2021,18 @@ type RoslynTransformer(env: Environment) =
                 | :? IMethodSymbol as m when m.Parameters.Length = count && not m.IsStatic -> Some m
                 | _ -> None
             )
-            |> Option.defaultWith (fun () -> failwithf "Failed to find the Deconstruct method of %O, extension methods are not supported in this pattern" typ)
+            |> Option.defaultWith (fun () -> failwithf "Failed to find the Deconstruct method of %O" typ)
 
-    member this.PatternSet (e, value, rTypOpt: ITypeSymbol option, ?info: DeconstructionInfo) =
+    member this.PatternSet (e, value, rTypOpt: ITypeSymbol option, ?info: Deconstruction) =
         let v = Id.New ("$m", mut = false)
-        let rec trDesignation v (typ: ITypeSymbol option) (info: DeconstructionInfo option) e =
+        let rec trDesignation v (typ: ITypeSymbol option) (info: Deconstruction option) e =
             match IgnoreExprSourcePos e with
             | Var x ->
                 VarSet(x, v) 
             | NewVar(nv, _) ->
                 NewVar(nv, v) 
             | NewArray ds ->
-                let nestedInfo i =
-                    match info with
-                    | Some d when not d.Nested.IsDefault && i < d.Nested.Length -> Some d.Nested[i]
-                    | _ -> None
+                let nestedInfo i = info |> Option.bind (fun d -> d.Nested i)
                 let items (types: ITypeSymbol list option) =
                     let tvalue = Id.New ("$m", mut = false)                
                     Let (tvalue, v,
@@ -2343,8 +2363,11 @@ type RoslynTransformer(env: Environment) =
             | Call (thisOpt, typ, getter, args) ->
                 withResultValue right <| fun rv -> Call (thisOpt, typ, setterOf getter, args @ [rv])
             | e -> 
-                let rTyp = env.SemanticModel.GetTypeInfo(x.Right.Node).Type
-                this.PatternSet(e, right, Some rTyp, env.SemanticModel.GetDeconstructionInfo(x.Node))
+                let rTyp =
+                    let info = env.SemanticModel.GetTypeInfo(x.Right.Node)
+                    // `(null, 1)` has no type of its own
+                    if isNull info.Type then info.ConvertedType else info.Type
+                this.PatternSet(e, right, Option.ofObj rTyp, Deconstruction.OfInfo(env.SemanticModel.GetDeconstructionInfo(x.Node)))
         | AssignmentExpressionKind.CoalesceAssignmentExpression ->
             let op = MutatingBinaryOperator.``??=``
             match IgnoreExprSourcePos left with
@@ -3451,7 +3474,7 @@ type RoslynTransformer(env: Environment) =
         let variable = x.Variable |> this.TransformExpression
         let expression = x.Expression |> this.TransformExpression
         let statement = x.Statement |> this.TransformStatement
-        let varSet c = this.PatternSet(variable, c, Some info.ElementType, env.SemanticModel.GetDeconstructionInfo(x.Node))
+        let varSet c = this.PatternSet(variable, c, Some info.ElementType, Deconstruction.OfInfo(env.SemanticModel.GetDeconstructionInfo(x.Node)))
         this.TransformForEach (varSet, expression, statement, info, isAsync)
         |> withStatementSourcePos x.Node
 
@@ -4015,7 +4038,7 @@ type RoslynTransformer(env: Environment) =
         match x.Designation with
         | VariableDesignationData.ParenthesizedVariableDesignation _ ->
             // var (a, b): deconstructs the value, which also has to be non-null
-            let inputType =
+            let inputType, info =
                 // the pattern operation is found from the closest ancestor that has an operation
                 let rec closestOperation (n: SyntaxNode) =
                     if isNull n then null else
@@ -4023,20 +4046,21 @@ type RoslynTransformer(env: Environment) =
                     | null -> closestOperation n.Parent
                     | op -> op
                 match closestOperation x.Node with
-                | null -> null
+                | null -> null, None
                 | op ->
                     op.DescendantsAndSelf() |> Seq.tryPick (function
                         // Roslyn gives the recursive pattern the syntax of the parenthesized designation
-                        | :? IPatternOperation as p when (p.Syntax = (x.Node :> SyntaxNode) || p.Syntax.Parent = (x.Node :> SyntaxNode)) && not (isNull p.InputType) -> Some p.InputType
+                        | :? IPatternOperation as p when (p.Syntax = (x.Node :> SyntaxNode) || p.Syntax.Parent = (x.Node :> SyntaxNode)) && not (isNull p.InputType) ->
+                            Some (p.InputType, Deconstruction.OfPattern p)
                         | _ -> None
                     )
-                    |> Option.defaultWith (fun () -> env.SemanticModel.GetTypeInfo(x.Node).Type)
+                    |> Option.defaultWith (fun () -> env.SemanticModel.GetTypeInfo(x.Node).Type, None)
             if not (inputType :? INamedTypeSymbol) then
                 fun v ->
                     Sequential [ this.PatternSet(designation, Var v, None); Value (Bool true) ]
             else
                 fun v ->
-                    let set = Sequential [ this.PatternSet(designation, Var v, Some inputType); Value (Bool true) ]
+                    let set = Sequential [ this.PatternSet(designation, Var v, Some inputType, ?info = info); Value (Bool true) ]
                     if inputType.IsReferenceType then (Var v ^!= Value Null) ^&& set else set
         | _ ->
         fun v ->

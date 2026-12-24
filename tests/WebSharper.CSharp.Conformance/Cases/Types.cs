@@ -104,6 +104,24 @@ namespace Conformance
         public T Item { get; set; } = item;
     }
 
+    // functions in initializers see the changes that members make
+    [JavaScript]
+    public class PrimaryCounter(int n)
+    {
+        public Func<int> Get = () => n;
+        public int Start = n;
+        public void Next() => n++;
+    }
+
+    [JavaScript]
+    public class PrimaryDerivedCounter(int n, string message) : PrimaryBase(message + n)
+    {
+        public int[] Items = new[] { 1, 2 }.Select(x => x + n).ToArray();
+        public Func<string> Get = () => message + n;
+        public Func<int> Size = () => message.Length;
+        public int Next() => ++n;
+    }
+
     [JavaScript]
     public class PlainBase { public string Tag = "plain"; }
 
@@ -146,6 +164,7 @@ namespace Conformance
             C("primary.base.used", () => { var p = new PrimaryUsed("ab", 1, 3); return $"{p.Message},{p.Text},{p.Next()},{p.Next()},{p.Message}"; }),
             C("primary.base.plain", () => { var p = new PrimaryPlainBase(4); return $"{p.Tag},{p.Twice},{p.Fixed}"; }),
             C("primary.record.init", () => { var p = new PrimaryRecordInit(4); var q = p with { Label = "q" }; return $"{p},{q},{q.Next}"; }),
+            C("primary.function", () => { var a = new PrimaryCounter(3); a.Next(); a.Next(); var b = new PrimaryDerivedCounter(1, "ab"); b.Next(); return $"{a.Get()},{a.Start},{b.Get()},{b.Size()},{b.Message},{b.Items[0]}{b.Items[1]}"; }),
             C("primary.generic", () => { var p = new PrimaryGeneric<int>(4); var q = new PrimaryGeneric<string>("x", "m"); return $"{p.Item},{p.Message},{q.Item},{q.Message}"; }),
             C("primary.struct", () => { var p = new PrimaryStruct(1, 2); var q = p; q.X = 5; return $"{p.Sum()},{q.Sum()},{default(PrimaryStruct).Sum()}"; }),
             C("primary.record", () => { var p = new PrimaryRecord("a", 1, "n"); var q = p with { Note = "o" }; return $"{p.Name},{p.Age},{p.Note},{p.Info},{q.Age},{q.Note},{((PrimaryRecordBase)p).Name},{p == q}"; }),
