@@ -222,11 +222,3 @@ let adjustSigned (number: obj) (length: int) =
             number +. (1 <<. length)
     else
         number
-
-[<Inline>]
-let plusForPosSignAdjusted s =
-    "+" + s     
-
-[<Inline>]
-let spaceForPosSignAdjusted s =
-    " " + s

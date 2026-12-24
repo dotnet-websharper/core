@@ -670,6 +670,30 @@
   "sprintf.x.negative": {
     "status": "pass"
   },
+  "sprintf.x.sign": {
+    "status": "pass"
+  },
+  "sprintf.x.sign.negative": {
+    "status": "pass"
+  },
+  "sprintf.x.sign.padded": {
+    "status": "pass"
+  },
+  "sprintf.x.sign.small": {
+    "status": "pass"
+  },
+  "sprintf.x.int64": {
+    "status": "pass"
+  },
+  "sprintf.x.int64.negative": {
+    "status": "pass"
+  },
+  "sprintf.x.uint64": {
+    "status": "pass"
+  },
+  "sprintf.x.interpolated": {
+    "status": "pass"
+  },
   "sprintf.c": {
     "status": "pass"
   },

@@ -1608,17 +1608,16 @@ let createPrinter (comp: M.ICompilation) (ts: Type list) (intp: Expression list 
 
     let numberToStringForIntFormmating (f: FormatString.FormatSpecifier) t =
         withPadding f (fun (n, typ) ->
-            let length =
-                match typ with
-                | Some (ConcreteType t) when t.Entity = Definitions.SByte -> 8 
-                | Some (ConcreteType t) when t.Entity = Definitions.Int16 -> 16 
-                | Some (ConcreteType t) when t.Entity = Definitions.Int32 -> 32
-                | _ -> 0
             let flippedN =
-                if length = 0 then n 
-                else utils comp "adjustSigned" [n; cInt length]
-            if FormatString.isPlusForPositives f.Flags then utils comp "plusForPos" [t flippedN]
-            elif FormatString.isSpaceForPositives f.Flags then utils comp "spaceForPos" [t flippedN]
+                match typ with
+                | Some (ConcreteType t) when t.Entity = Definitions.SByte -> utils comp "adjustSigned" [n; cInt 8]
+                | Some (ConcreteType t) when t.Entity = Definitions.Int16 -> utils comp "adjustSigned" [n; cInt 16]
+                | Some (ConcreteType t) when t.Entity = Definitions.Int32 -> utils comp "adjustSigned" [n; cInt 32]
+                | Some (ConcreteType t) when t.Entity = Definitions.Int64 -> cCall (Global ["BigInt"]) "asUintN" [cInt 64; n]
+                | _ -> n
+            // never negative here, so the sign is always written
+            if FormatString.isPlusForPositives f.Flags then cString "+" ^+ t flippedN
+            elif FormatString.isSpaceForPositives f.Flags then cString " " ^+ t flippedN
             else t flippedN
         )
 
