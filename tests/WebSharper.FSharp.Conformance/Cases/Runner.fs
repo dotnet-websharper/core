@@ -62,6 +62,8 @@ module Runner =
                 Signature.Cases ()
                 Dates.Cases ()
                 StdLibOverloads.Cases ()
+                StdLibMembers.Cases ()
+                Classes.Cases ()
             ]
         [|
             for (name, f) in all ->

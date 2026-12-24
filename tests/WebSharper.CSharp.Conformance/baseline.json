@@ -1136,6 +1136,27 @@
   "lambda.static.default.params": {
     "status": "pass"
   },
+  "primary.base.only": {
+    "status": "pass"
+  },
+  "primary.base.used": {
+    "status": "pass"
+  },
+  "primary.base.plain": {
+    "status": "pass"
+  },
+  "primary.record.init": {
+    "status": "pass"
+  },
+  "primary.generic": {
+    "status": "pass"
+  },
+  "primary.struct": {
+    "status": "pass"
+  },
+  "primary.record": {
+    "status": "pass"
+  },
   "interface.default.method": {
     "status": "pass"
   },
@@ -1467,6 +1488,63 @@
     "status": "pass"
   },
   "overload.datetime.tryparse": {
+    "status": "pass"
+  },
+  "member.deconstruct.nested": {
+    "status": "pass"
+  },
+  "member.deconstruct.extension": {
+    "status": "pass"
+  },
+  "member.deconstruct.inherited": {
+    "status": "pass"
+  },
+  "member.keyvaluepair": {
+    "status": "pass"
+  },
+  "member.math.divrem": {
+    "status": "pass"
+  },
+  "member.sorted.collections": {
+    "status": "pass"
+  },
+  "member.sequenceequal": {
+    "status": "pass"
+  },
+  "member.exception.inner": {
+    "status": "pass"
+  },
+  "member.params.split": {
+    "status": "pass"
+  },
+  "member.params.join": {
+    "status": "pass"
+  },
+  "member.params.concat": {
+    "status": "pass"
+  },
+  "member.params.delegate": {
+    "status": "pass"
+  },
+  "member.params.cancellationtoken": {
+    "status": "pass"
+  },
+  "member.params.console": {
+    "status": "pass"
+  },
+  "member.stringbuilder.appendformat": {
+    "status": "pass"
+  },
+  "member.stringbuilder.appendjoin": {
+    "status": "pass"
+  },
+  "member.cancellationtoken.default": {
+    "status": "pass"
+  },
+  "member.inherit.constructors": {
+    "status": "pass"
+  },
+  "member.task.when": {
     "status": "pass"
   },
   "overload.interlocked": {

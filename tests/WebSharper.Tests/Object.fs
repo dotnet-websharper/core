@@ -441,6 +441,14 @@ let Tests =
             equal (match av2.X with ValueSome x -> x | ValueNone -> -1) 4
         }
 
+        Test "Union of Choice" {
+            let u : Union<int, string> = Union.ofChoice2 (Choice1Of2 5)
+            equal (As<int> u) 5
+            let u3 : Union<int, string, bool> = Union.ofChoice3 (Choice3Of3 true)
+            isTrue (As<bool> u3)
+            equal (Union.toChoice2 (Union.ofChoice2 (Choice2Of2 "a") : Union<int, string>)) (Choice2Of2 "a")
+        }
+
         Test "Optimized field access" {
             let x = ref ""
             let f i =

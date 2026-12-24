@@ -2795,5 +2795,173 @@
   },
   "overload.enum.flags": {
     "status": "pass"
+  },
+  "member.linq.sequenceequal": {
+    "status": "pass"
+  },
+  "member.array.lastindexof": {
+    "status": "pass"
+  },
+  "member.array.lastindexof.empty": {
+    "status": "pass"
+  },
+  "member.array.lastindexof.range": {
+    "status": "pass"
+  },
+  "member.array.findlastindex": {
+    "status": "pass"
+  },
+  "member.array.findlastindex.range": {
+    "status": "pass"
+  },
+  "member.array.copyto": {
+    "status": "pass"
+  },
+  "member.list.lastindexof": {
+    "status": "pass"
+  },
+  "member.dictionary.keepskey": {
+    "status": "pass"
+  },
+  "member.sorteddictionary.keepskey": {
+    "status": "pass"
+  },
+  "member.dictionary.nullcomparer": {
+    "status": "pass"
+  },
+  "member.hashset.nullcomparer": {
+    "status": "pass"
+  },
+  "member.sorted.nullcomparer": {
+    "status": "pass"
+  },
+  "member.hashset.capacity": {
+    "status": "pass"
+  },
+  "member.dictionary.pairs": {
+    "status": "pass"
+  },
+  "member.keyvaluepair.create": {
+    "status": "pass"
+  },
+  "member.sortedset.minmax": {
+    "status": "pass"
+  },
+  "member.sortedset.members": {
+    "status": "pass"
+  },
+  "member.dictionary.interface": {
+    "status": "pass"
+  },
+  "member.sorteddictionary.interface": {
+    "status": "pass"
+  },
+  "member.sorteddictionary.readonly": {
+    "status": "pass"
+  },
+  "member.sorteddictionary.keys": {
+    "status": "pass"
+  },
+  "member.hashset.interface": {
+    "status": "pass"
+  },
+  "member.sortedset.interface": {
+    "status": "pass"
+  },
+  "member.collection.readonly": {
+    "status": "pass"
+  },
+  "member.linq.nonenumeratedcount": {
+    "status": "pass"
+  },
+  "member.map.oflist.duplicate": {
+    "status": "pass"
+  },
+  "member.map.map": {
+    "status": "pass"
+  },
+  "member.query.thenby": {
+    "status": "pass"
+  },
+  "member.interlocked.reference": {
+    "status": "pass"
+  },
+  "member.stringbuilder.replace": {
+    "status": "pass"
+  },
+  "member.stringbuilder.replace.invalid": {
+    "status": "pass"
+  },
+  "member.stringbuilder.capacity": {
+    "status": "pass"
+  },
+  "member.string.replace": {
+    "status": "pass"
+  },
+  "member.string.replace.long": {
+    "status": "pass"
+  },
+  "member.string.replace.invalid": {
+    "status": "pass"
+  },
+  "member.exception.inner": {
+    "status": "pass"
+  },
+  "member.exception.aggregate": {
+    "status": "pass"
+  },
+  "member.exception.nullmessage": {
+    "status": "pass"
+  },
+  "member.valueoption.string": {
+    "status": "pass"
+  },
+  "member.math.divrem": {
+    "status": "pass"
+  },
+  "member.convert.tostring": {
+    "status": "pass"
+  },
+  "member.dictionary.default.generic": {
+    "status": "pass"
+  },
+  "class.self.let": {
+    "status": "pass"
+  },
+  "class.self.do": {
+    "status": "pass"
+  },
+  "class.self.local": {
+    "status": "pass"
+  },
+  "class.self.cell": {
+    "status": "pass"
+  },
+  "class.auto": {
+    "status": "pass"
+  },
+  "class.auto.generic": {
+    "status": "pass"
+  },
+  "class.auto.override": {
+    "status": "pass"
+  },
+  "class.auto.interface": {
+    "status": "pass"
+  },
+  "class.auto.setter": {
+    "status": "pass"
+  },
+  "class.array.length": {
+    "status": "pass"
+  },
+  "map.comparer.difference": {
+    "status": "pass"
+  },
+  "map.map.order": {
+    "status": "pass"
+  },
+  "async.order": {
+    "status": "pass"
   }
 }

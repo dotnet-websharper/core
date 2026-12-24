@@ -47,6 +47,7 @@ let RunTests runServerSide autoStart =
         Basis.Tests
         Char.Tests
         Conversions.Tests
+        Console.Tests
         DateTime.Tests
         DateTime.NativeTests
         Delegate.Tests

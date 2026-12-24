@@ -21,6 +21,7 @@
     <Compile Include="BigInt.fs" />
     <Compile Include="Char.fs" />
     <Compile Include="Conversions.fs" />
+    <Compile Include="Console.fs" />
     <Compile Include="DateTime.fs" />
     <Compile Include="Delegate.fs" />
     <Compile Include="Double.fs" />

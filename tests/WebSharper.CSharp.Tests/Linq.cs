@@ -521,7 +521,7 @@ namespace WebSharper.CSharp.Tests
         {
             IsTrue(arr.SequenceEqual(arr), "Self array");
             IsTrue(seq().SequenceEqual(new[] { 1, 2, 3, 4, 5, 6 }), "Sequence");
-            IsTrue(arr.SequenceEqual(new[] { 1, 2, 1, 2, 1, 2 }), "With equality comparer");
+            IsTrue(arr.SequenceEqual(new[] { 1, 2, 1, 2, 1, 2 }, mod2), "With equality comparer");
         }
 
         [Test]

@@ -166,7 +166,7 @@ let Tests =
             equalMsg (System.Array.FindIndex([| 1; 3; 4 |], fun x -> x % 5 = 2)) -1 "not found"
         }
 
-        Test "FindIndex (lower bound)" {
+        Test "FindIndex (start index)" {
             equalMsg (System.Array.FindIndex([||], 0, fun _ -> true)) -1 "empty returns -1"
             equalMsg (System.Array.FindIndex([| 1; 3; 4 |], 1, fun x -> x % 2 = 0)) 2 "found"
             equalMsg (System.Array.FindIndex([| 0; 1; 2; 3; 4 |], 1, fun x -> x % 2 = 0)) 2 "found multiple"
@@ -174,7 +174,7 @@ let Tests =
             equalMsg (System.Array.FindIndex([| 1; 3; 4 |], 1, fun x -> x % 5 = 2)) -1 "not found anywhere"
         }
 
-        Test "FindIndex (both bounds)" {
+        Test "FindIndex (start index and count)" {
             equalMsg (System.Array.FindIndex([||], 0, 0, fun _ -> true)) -1 "empty returns -1"
             equalMsg (System.Array.FindIndex([| 1; 3; 4; 5 |], 1, 2, fun x -> x % 2 = 0)) 2 "found"
             equalMsg (System.Array.FindIndex([| 1; 3; 6; 7 |], 1, 2, fun x -> x % 3 = 0)) 1 "found multiple"
@@ -197,19 +197,19 @@ let Tests =
             equalMsg (System.Array.FindLastIndex([| 1; 3; 4 |], fun x -> x % 5 = 2)) -1 "not found"
         }
 
-        Test "FindLastIndex (lower bound)" {
-            equalMsg (System.Array.FindLastIndex([||], 0, fun _ -> true)) -1 "empty returns -1"
-            equalMsg (System.Array.FindLastIndex([| 1; 3; 4 |], 1, fun x -> x % 2 = 0)) 2 "found"
-            equalMsg (System.Array.FindLastIndex([| 0; 1; 2; 3; 4 |], 1, fun x -> x % 2 = 0)) 4 "found multiple"
-            equalMsg (System.Array.FindLastIndex([| 1; 3; 4 |], 2, fun x -> x % 3 = 0)) -1 "not found because before lower bound"
+        Test "FindLastIndex (start index)" {
+            raisesMsg (System.Array.FindLastIndex([||], 0, fun _ -> true)) "empty: no such start index"
+            equalMsg (System.Array.FindLastIndex([| 1; 3; 4 |], 1, fun x -> x % 2 = 0)) -1 "not found before the start index"
+            equalMsg (System.Array.FindLastIndex([| 0; 1; 2; 3; 4 |], 1, fun x -> x % 2 = 0)) 0 "searches backward from the start index"
+            equalMsg (System.Array.FindLastIndex([| 1; 3; 4 |], 2, fun x -> x % 3 = 0)) 1 "searches backward from the start index"
             equalMsg (System.Array.FindLastIndex([| 1; 3; 4 |], 1, fun x -> x % 5 = 2)) -1 "not found anywhere"
         }
 
-        Test "FindLastIndex (both bounds)" {
-            equalMsg (System.Array.FindLastIndex([||], 0, 0, fun _ -> true)) -1 "empty returns -1"
-            equalMsg (System.Array.FindLastIndex([| 1; 3; 4; 5 |], 1, 2, fun x -> x % 2 = 0)) 2 "found"
-            equalMsg (System.Array.FindLastIndex([| 1; 3; 6; 7 |], 1, 2, fun x -> x % 3 = 0)) 2 "found multiple"
-            equalMsg (System.Array.FindLastIndex([| 1; 3; 4; 5 |], 2, 2, fun x -> x % 3 = 0)) -1 "not found because before lower bound"
+        Test "FindLastIndex (start index and count)" {
+            raisesMsg (System.Array.FindLastIndex([||], 0, 0, fun _ -> true)) "empty: no such start index"
+            equalMsg (System.Array.FindLastIndex([| 1; 3; 4; 5 |], 1, 2, fun x -> x % 2 = 0)) -1 "not found before the start index"
+            equalMsg (System.Array.FindLastIndex([| 1; 3; 6; 7 |], 1, 2, fun x -> x % 3 = 0)) 1 "searches backward from the start index"
+            equalMsg (System.Array.FindLastIndex([| 1; 3; 4; 5 |], 2, 2, fun x -> x % 3 = 0)) 1 "searches backward from the start index"
             equalMsg (System.Array.FindLastIndex([| 1; 3; 4; 5 |], 1, 2, fun x -> x % 5 = 0)) -1 "not found because after upper bound"
             equalMsg (System.Array.FindLastIndex([| 1; 3; 4 |], 1, 2, fun x -> x % 5 = 2)) -1 "not found anywhere"
         }
@@ -227,7 +227,7 @@ let Tests =
             equalMsg (System.Array.IndexOf([| "1"; "3"; "4" |], "5")) -1 "not found"
         }
 
-        Test "IndexOf (lower bound)" {
+        Test "IndexOf (start index)" {
             equalMsg (System.Array.IndexOf([||], "42", 0)) -1 "empty returns -1"
             equalMsg (System.Array.IndexOf([| "1"; "3"; "4" |], "4", 1)) 2 "found"
             equalMsg (System.Array.IndexOf([| "0"; "1"; "2"; "2"; "4" |], "2", 1)) 2 "found multiple"
@@ -235,7 +235,7 @@ let Tests =
             equalMsg (System.Array.IndexOf([| "1"; "3"; "4" |], "5", 1)) -1 "not found anywhere"
         }
 
-        Test "IndexOf (both bounds)" {
+        Test "IndexOf (start index and count)" {
             equalMsg (System.Array.IndexOf([||], "42", 0, 0)) -1 "empty returns -1"
             equalMsg (System.Array.IndexOf([| "1"; "3"; "4"; "5" |], "4", 1, 2)) 2 "found"
             equalMsg (System.Array.IndexOf([| "1"; "3"; "3"; "7" |], "3", 1, 2)) 1 "found multiple"
@@ -251,19 +251,19 @@ let Tests =
             equalMsg (System.Array.LastIndexOf([| "1"; "3"; "4" |], "5")) -1 "not found"
         }
 
-        Test "LastIndexOf (lower bound)" {
+        Test "LastIndexOf (start index)" {
             equalMsg (System.Array.LastIndexOf([||], "42", 0)) -1 "empty returns -1"
-            equalMsg (System.Array.LastIndexOf([| "1"; "3"; "4" |], "4", 1)) 2 "found"
-            equalMsg (System.Array.LastIndexOf([| "0"; "1"; "2"; "2"; "4" |], "2", 1)) 3 "found multiple"
-            equalMsg (System.Array.LastIndexOf([| "1"; "3"; "4" |], "3", 2)) -1 "not found because before lower bound"
+            equalMsg (System.Array.LastIndexOf([| "1"; "3"; "4" |], "4", 1)) -1 "not found before the start index"
+            equalMsg (System.Array.LastIndexOf([| "0"; "1"; "2"; "2"; "4" |], "2", 1)) -1 "not found before the start index"
+            equalMsg (System.Array.LastIndexOf([| "1"; "3"; "4" |], "3", 2)) 1 "searches backward from the start index"
             equalMsg (System.Array.LastIndexOf([| "1"; "3"; "4" |], "5", 1)) -1 "not found anywhere"
         }
 
-        Test "LastIndexOf (both bounds)" {
+        Test "LastIndexOf (start index and count)" {
             equalMsg (System.Array.LastIndexOf([||], "42", 0, 0)) -1 "empty returns -1"
-            equalMsg (System.Array.LastIndexOf([| "1"; "3"; "4"; "5" |], "4", 1, 2)) 2 "found"
-            equalMsg (System.Array.LastIndexOf([| "1"; "3"; "3"; "7" |], "3", 1, 2)) 2 "found multiple"
-            equalMsg (System.Array.LastIndexOf([| "1"; "3"; "4"; "5" |], "3", 2, 2)) -1 "not found because before lower bound"
+            equalMsg (System.Array.LastIndexOf([| "1"; "3"; "4"; "5" |], "4", 1, 2)) -1 "not found before the start index"
+            equalMsg (System.Array.LastIndexOf([| "1"; "3"; "3"; "7" |], "3", 1, 2)) 1 "searches backward from the start index"
+            equalMsg (System.Array.LastIndexOf([| "1"; "3"; "4"; "5" |], "3", 2, 2)) 1 "searches backward from the start index"
             equalMsg (System.Array.LastIndexOf([| "1"; "3"; "4"; "5" |], "5", 1, 2)) -1 "not found because after upper bound"
             equalMsg (System.Array.LastIndexOf([| "1"; "3"; "4" |], "5", 1, 2)) -1 "not found anywhere"
         }

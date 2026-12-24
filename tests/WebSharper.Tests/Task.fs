@@ -126,6 +126,42 @@ let Tests =
             do! Task.WhenAll(Task.Run(fun () -> ()), Task.Delay 1) |> Async.AwaitTask
         }
 
+        Test "WhenAll waits for all tasks and collects the exceptions" {
+            isTrue (Task.WhenAll([||] : Task[])).IsCompleted
+            let! none = Task.WhenAll([||] : Task<int>[]) |> Async.AwaitTask
+            equal none [||]
+            isTrue (Task.WhenAll(Task.CompletedTask, Task.CompletedTask)).IsCompleted
+            let first, second, third = TaskCompletionSource<int>(), TaskCompletionSource<int>(), TaskCompletionSource<int>()
+            let all = Task.WhenAll(first.Task, second.Task, third.Task)
+            second.SetException(exn "b")
+            first.SetException [ exn "a1"; exn "a2" ]
+            do! Async.Sleep 10
+            isFalse all.IsCompleted
+            third.SetResult 1
+            let! message = async { try let! _ = Async.AwaitTask all in return "" with e -> return e.Message }
+            isTrue all.IsFaulted
+            equal [ for e in all.Exception.InnerExceptions -> e.Message ] [ "a1"; "a2"; "b" ]
+            notEqual message ""
+            let canceled = TaskCompletionSource<int>()
+            canceled.SetCanceled()
+            isTrue (Task.WhenAll(canceled.Task, Task.FromResult 1)).IsCanceled
+            isTrue (Task.WhenAll(canceled.Task, Task.FromException<int>(exn "c"))).IsFaulted
+        }
+
+        Test "WhenAny" {
+            let done1 = Task.FromResult 1
+            let! any = Task.WhenAny(Task.Delay(10000).ContinueWith(fun _ -> 2), done1) |> Async.AwaitTask
+            isTrue (obj.ReferenceEquals(any, done1))
+            isTrue (Task.WhenAny(TaskCompletionSource<int>().Task :> Task, Task.CompletedTask)).IsCompleted
+            let later = TaskCompletionSource<int>()
+            let anyLater = Task.WhenAny(TaskCompletionSource<int>().Task, later.Task)
+            isFalse anyLater.IsCompleted
+            later.SetException(exn "a")
+            let! faulted = Async.AwaitTask anyLater
+            isTrue faulted.IsFaulted
+            raises (Task.WhenAny([||] : Task[]))
+        }
+
         Test "Run with a function returning a task" {
             let! r = Task.Run<int>(fun () -> Task.FromResult 4) |> Async.AwaitTask
             equal r 4
@@ -154,9 +190,14 @@ let Tests =
             let failing = TaskCompletionSource<int>()
             failing.SetException [ exn "a"; exn "b" ]
             isTrue failing.Task.IsFaulted
+            equal [ for e in failing.Task.Exception.InnerExceptions -> e.Message ] [ "a"; "b" ]
+            raises (failing.SetResult 1)
+            raises (failing.SetCanceled())
+            raises (failing.SetException(exn "x"))
             let failing2 = TaskCompletionSource<int>()
             isTrue (failing2.TrySetException(exn "c"))
             equal failing2.Task.Exception.InnerException.Message "c"
+            isFalse (failing2.TrySetException [ exn "d" ])
             let canceled = TaskCompletionSource<int>()
             isTrue (canceled.TrySetCanceled())
             isTrue canceled.Task.IsCanceled
