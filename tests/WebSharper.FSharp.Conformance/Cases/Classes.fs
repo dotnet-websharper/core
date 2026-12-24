@@ -88,6 +88,20 @@ type StaticLet() =
     static member Created = created
     static member Names = names
 
+[<JavaScript>]
+type Steps(f: int -> int, start: int) =
+    let mutable log = ""
+    do log <- log + string (f start)
+    member this.Run x = log + "," + string (f (x + start))
+    // the functions need the argument after its place is used for the arguments of the other constructor
+    new (a: int) =
+        let g x = if x > 100 then x else a + x + 1
+        Steps(g, g 1)
+    new (a: string) =
+        let n = a.Length
+        let g x = n * x + a.Length
+        Steps((fun x -> g x + g 1), n)
+
 [<CustomComparison; CustomEquality; JavaScript>]
 type ByDifference =
     { N : int }
@@ -131,6 +145,7 @@ let Cases () =
             i.Name <- i.Name + "m"
             a.Name + "," + i.Name)
         C "class.auto.setter" (fun () -> let a = Auto(1, Count = 4, Items = [ 1; 2 ]) in string a.Total)
+        C "class.constructor.capture" (fun () -> J [ Steps(10).Run 1; Steps("abc").Run 2 ])
         C "class.static.let" (fun () ->
             let before = StaticLet.Created
             StaticLet() |> ignore

@@ -2952,6 +2952,9 @@
   "class.auto.setter": {
     "status": "pass"
   },
+  "class.constructor.capture": {
+    "status": "pass"
+  },
   "class.array.length": {
     "status": "pass"
   },

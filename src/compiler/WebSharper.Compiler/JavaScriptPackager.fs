@@ -1593,9 +1593,10 @@ let packageTypeWith (factories: bool) (output: O) (untrimmed: M.Info) (refMeta: 
                 let replaceIds (ids: list<Id * Id>) (st: Statement) = ReplaceIds(dict ids).TransformStatement st
                 let isUsedInFunction (v: Id) (st: Statement) =
                     let mutable found = false
-                    { new StatementVisitor() with
-                        override this.VisitFunction(_, _, _, b) =
-                            if CountVarOccurence(v).GetForStatement b > 0 then found <- true
+                    let check b = if CountVarOccurence(v).GetForStatement b > 0 then found <- true
+                    { new Visitor() with
+                        override this.VisitFunction(_, _, _, b) = check b
+                        override this.VisitFuncDeclaration(_, _, _, b, _) = check b
                     }.VisitStatement st
                     found
                 let cBody =
