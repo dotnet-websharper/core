@@ -54,7 +54,7 @@ const references =
   ["Core", "Core.JavaScript", "JavaScript", "StdLib", "Web", "Sitelets", "InterfaceGenerator"]
     .map(n => `    <Reference Include="${release}/netstandard2.0/WebSharper.${n}.dll" />`).join("\n");
 
-function projectFile(lang, { sdk = "Microsoft.NET.Sdk", frameworks = "net11.0", props = "", items = "", sources }) {
+function projectFile(lang, { sdk = "Microsoft.NET.Sdk", frameworks = "net11.0", props = "", items = "", sources, defaultTask = false }) {
   const l = langs[lang];
   const multi = frameworks.includes(";") ? "s" : "";
   return `<Project Sdk="${sdk}">
@@ -63,7 +63,7 @@ function projectFile(lang, { sdk = "Microsoft.NET.Sdk", frameworks = "net11.0", 
     <TargetFramework${multi}>${frameworks}</TargetFramework${multi}>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <WebSharperToolPath>${release}/${l.tool}</WebSharperToolPath>
-    <WebSharperTaskAssembly>${release}/${l.task}</WebSharperTaskAssembly>
+    ${defaultTask ? "" : `<WebSharperTaskAssembly>${release}/${l.task}</WebSharperTaskAssembly>`}
     <WebSharperStandalone>${booster ? "False" : "True"}</WebSharperStandalone>
     <LangVersion>latest</LangVersion>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
@@ -464,6 +464,14 @@ const tests = {
     assert.deepEqual(p.outputs(), all, "outputs after a design-time build");
     await p.clean("Debug", "-p:WebSharperRunCompiler=False");
     p.assertClean();
+  },
+
+  // Visual Studio loads projects with design-time builds: the targets have to be valid when WebSharper does not run
+  async "design-time"(name, lang) {
+    const p = new Project(name, lang, { [`Client.${lang}`]: client[lang] }, { sources: clientSources(lang), defaultTask: true });
+    await p.dotnet("restore");
+    await p.dotnet("msbuild", "-t:GetTargetPath", "-p:DesignTimeBuild=true");
+    await p.dotnet("msbuild", "-t:GetTargetPath", "-p:WebSharperRunCompiler=False");
   },
 
   // the files written by a compilation that failed: the second page throws

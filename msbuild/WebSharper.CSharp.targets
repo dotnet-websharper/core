@@ -23,9 +23,10 @@ $end{copyright}
   <PropertyGroup>
     <WebSharperRunCompiler Condition=" '$(DesignTimeBuild)' == 'true' " >False</WebSharperRunCompiler>
     <WebSharperRunCompiler Condition=" '$(WebSharperRunCompiler)' == '' ">True</WebSharperRunCompiler>
+    <!-- also needed when WebSharper does not run, as in design-time builds: MSBuild evaluates every UsingTask -->
+    <WebSharperTaskAssembly Condition=" '$(WebSharperTaskAssembly)' == '' ">$(MSBuildThisFileDirectory)/../tools/netstandard2.0/WebSharper.MSBuild.CSharp.dll</WebSharperTaskAssembly>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(WebSharperRunCompiler)' == 'True' ">
-    <WebSharperTaskAssembly Condition=" '$(WebSharperTaskAssembly)' == '' ">$(MSBuildThisFileDirectory)/../tools/netstandard2.0/WebSharper.MSBuild.CSharp.dll</WebSharperTaskAssembly>
     <!-- the compiler of this package: the WebSharper task uses an installed Booster tool of the same version instead -->
     <_WebSharperToolPathIsDefault Condition=" '$(WebSharperToolPath)' == '' ">True</_WebSharperToolPathIsDefault>
     <!-- portable compiler: a .dll tool path runs with $(DOTNET_HOST_PATH).
