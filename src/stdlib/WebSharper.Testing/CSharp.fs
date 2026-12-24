@@ -53,112 +53,124 @@ type TestCategory() =
     member this.Equal(x: 'T, y: 'T) =
         asserter.Push((x = y), x, y)
 
+    [<Name "EqualMsg">]
     member this.Equal(x: 'T, y: 'T, message) =
         asserter.Push((x = y), x, y, message)
 
     member this.NotEqual(x: 'T, y: 'T) =
         asserter.Push((x <> y), x, y)
 
+    [<Name "NotEqualMsg">]
     member this.NotEqual(x: 'T, y: 'T, message) =
         asserter.Push((x <> y), x, y, message)
 
     member this.JsEqual(x: 'T, y: 'T) =
         asserter.Equal(x, y)
 
+    [<Name "JsEqualMsg">]
     member this.JsEqual(x: 'T, y: 'T, message) =
         asserter.Equal(x, y, message)
 
     member this.NotJsEqual(x: 'T, y: 'T) =
         asserter.NotEqual(x, y)
 
+    [<Name "NotJsEqualMsg">]
     member this.NotJsEqual(x: 'T, y: 'T, message) =
         asserter.NotEqual(x, y, message)
 
     member this.DeepEqual(x: 'T, y: 'T) =
         asserter.DeepEqual(x, y)
 
+    [<Name "DeepEqualMsg">]
     member this.DeepEqual(x: 'T, y: 'T, message) =
         asserter.DeepEqual(x, y, message)
 
     member this.NotDeepEqual(x: 'T, y: 'T) =
         asserter.NotDeepEqual(x, y)
 
+    [<Name "NotDeepEqualMsg">]
     member this.NotDeepEqual(x: 'T, y: 'T, message) =
         asserter.NotDeepEqual(x, y, message)
 
     member this.StrictEqual(x: 'T, y: 'T) =
         asserter.StrictEqual(x, y)
 
+    [<Name "StrictEqualMsg">]
     member this.StrictEqual(x: 'T, y: 'T, message) =
         asserter.StrictEqual(x, y, message)
 
     member this.NotStrictEqual(x: 'T, y: 'T) =
         asserter.NotStrictEqual(x, y)
 
+    [<Name "NotStrictEqualMsg">]
     member this.NotStrictEqual(x: 'T, y: 'T, message) =
         asserter.NotStrictEqual(x, y, message)
 
     member this.PropEqual(x: 'T, y: 'T) =
         asserter.PropEqual(x, y)
 
+    [<Name "PropEqualMsg">]
     member this.PropEqual(x: 'T, y: 'T, message) =
         asserter.PropEqual(x, y, message)
 
     member this.NotPropEqual(x: 'T, y: 'T) =
         asserter.NotPropEqual(x, y)
 
+    [<Name "NotPropEqualMsg">]
     member this.NotPropEqual(x: 'T, y: 'T, message) =
         asserter.NotPropEqual(x, y, message)
 
+    [<Inline>]
     member this.ApproxEqual(x: float, y: float) =
-        asserter.Push(abs (x - y) < 0.0001, x, y)
+        this.ApproxEqual(x, y, 0.0001)
 
     member this.ApproxEqual(x: float, y: float, epsilon: float) =
         asserter.Push(abs (x - y) < epsilon, x, y)
 
-    member this.ApproxEqual(x: float, y: float, message) =
-        asserter.Push(abs (x - y) < 0.0001, x, y, message)
+    [<Inline>]
+    member this.ApproxEqual(x: float, y: float, message: string) =
+        this.ApproxEqual(x, y, 0.0001, message)
 
-    member this.ApproxEqual(x: float, y: float, epsilon: float, message) =
+    [<Name "ApproxEqualMsg">]
+    member this.ApproxEqual(x: float, y: float, epsilon: float, message: string) =
         asserter.Push(abs (x - y) < epsilon, x, y, message)
 
+    [<Inline>]
     member this.NotApproxEqual(x: float, y: float) =
-        asserter.Push(abs (x - y) > 0.0001, x, y)
+        this.NotApproxEqual(x, y, 0.0001)
 
     member this.NotApproxEqual(x: float, y: float, epsilon: float) =
         asserter.Push(abs (x - y) > epsilon, x, y)
 
-    member this.NotApproxEqual(x: float, y: float, message) =
-        asserter.Push(abs (x - y) > 0.0001, x, y, message)
+    [<Inline>]
+    member this.NotApproxEqual(x: float, y: float, message: string) =
+        this.NotApproxEqual(x, y, 0.0001, message)
 
-    member this.NotApproxEqual(x: float, y: float, epsilon: float, message) =
+    [<Name "NotApproxEqualMsg">]
+    member this.NotApproxEqual(x: float, y: float, epsilon: float, message: string) =
         asserter.Push(abs (x - y) > epsilon, x, y, message)
 
     member this.IsTrue(value) =
         asserter.Ok(value)
 
+    [<Name "IsTrueMsg">]
     member this.IsTrue(value, message) =
         asserter.Ok(value, message)
 
     member this.IsFalse(value) =
         asserter.NotOk(value)
 
+    [<Name "IsFalseMsg">]
     member this.IsFalse(value, message) =
-        asserter.NotOk(value)
+        asserter.NotOk(value, message)
 
+    [<Inline>]
     member this.Raises(expr: Func<'T>) =
-        try
-            expr.Invoke() |> ignore
-            asserter.Ok(false, "Expected raised exception")
-        with _ ->
-            asserter.Ok(true)
+        this.Raises(JavaScript.Pervasives.As<Action> expr)
 
-    member this.Raises(expr: Func<'T>, message) =
-        try
-            expr.Invoke() |> ignore
-            asserter.Ok(false, message)
-        with _ ->
-            asserter.Ok(true, message)
+    [<Inline>]
+    member this.Raises(expr: Func<'T>, message: string) =
+        this.Raises(JavaScript.Pervasives.As<Action> expr, message)
 
     member this.Raises(expr: Action) =
         try
@@ -167,6 +179,7 @@ type TestCategory() =
         with _ ->
             asserter.Ok(true)
 
+    [<Name "RaisesMsg">]
     member this.Raises(expr: Action, message) =
         try
             expr.Invoke()
@@ -182,6 +195,7 @@ type TestCategory() =
             asserter <- a
             f())
 
+    [<Name "RunAsync">]
     member internal this.Run(name: string, kind: TestKind, f: unit -> Task) =
         run kind name (fun a ->
             asserter <- a

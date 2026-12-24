@@ -342,11 +342,13 @@ type Route =
             Segments = [ s ]
         }
 
+    [<Name "Segments">]
     static member Segment s =
         { Route.Empty with
             Segments = s
         }
 
+    [<Name "SegmentsAndMethod">]
     static member Segment (s, m) =
         { Route.Empty with
             Segments = s
@@ -493,6 +495,7 @@ type Router =
                     Seq.singleton (Route.Segment parts)
             }
 
+    [<Name "Concat">]
     static member (/) (before: Router, after: Router) =
         {
             Parse = fun path ->
@@ -524,6 +527,7 @@ and [<JavaScript>] Router<'T when 'T: equality> =
         Write : 'T -> option<seq<Route>> 
     }
     
+    [<Name "Combine">]
     static member (/) (before: Router<'T>, after: Router<'U>) =
         {
             Parse = fun path ->
@@ -534,6 +538,7 @@ and [<JavaScript>] Router<'T when 'T: equality> =
                 | _ -> None
         }
 
+    [<Name "WithPrefix">]
     static member (/) (before: Router, after: Router<'T>) =
         {
             Parse = fun path ->
@@ -542,6 +547,7 @@ and [<JavaScript>] Router<'T when 'T: equality> =
                 after.Write v |> Option.map (Seq.append before.Segment)
         }
 
+    [<Name "WithSuffix">]
     static member (/) (before: Router<'T>, after: Router) =
         {
             Parse = fun path ->

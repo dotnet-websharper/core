@@ -514,6 +514,7 @@ type Sample<'A> (data: list<'A>) =
 
     member this.Data = data
 
+    [<Name "FromGenerator">]
     new (generator: Generator<'A>, count: int) =
         let data =
             [
@@ -528,9 +529,11 @@ type Sample<'A> (data: list<'A>) =
     [<Macro(typeof<Internal.SampleMacro>)>]
     new (count: int) = new Sample<'A>(Auto<'A>(), count)
 
+    [<Inline>]
     new (generator: Generator<'A>) = new Sample<'A>(generator, 100)
 
-    member this.GetEnumerator() = (Seq.ofList this.Data).GetEnumerator()
+    [<Inline>]
+    member this.GetEnumerator() = (this :> seq<'A>).GetEnumerator()
 
     interface seq<'A> with
         member this.GetEnumerator() = (Seq.ofList this.Data).GetEnumerator()
