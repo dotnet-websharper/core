@@ -2040,18 +2040,28 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
                 Appl(Base, args, NonPure, None)
             else 
                 Appl(JSThis, args, NonPure, None)
-        let def () =
-            match norm with
+        let rec chainedCall expr =
+            match expr with
             | New (func, _, a) ->
-                bcall func a
+                Some (bcall func a)
             // This is allowing some simple inlines
             | Let (i1, a1, New(func, _, [Var v1])) when i1 = v1 ->
-                bcall func [a1]
+                Some (bcall func [a1])
             | Let (i1, a1, Let (i2, a2, New(func, _, [Var v1; Var v2]))) when i1 = v1 && i2 = v2 ->
-                bcall func [a1; a2]
+                Some (bcall func [a1; a2])
             | Application (func, a, _) ->
-                bcall func a
-            | _ ->
+                Some (bcall func a)
+            // arguments that the inline does not use, or does not pass on as they are, are evaluated before the call
+            | Let (i, v, body) ->
+                chainedCall body |> Option.map (fun call -> Let (i, v, call))
+            | Sequential exprs when not (List.isEmpty exprs) ->
+                let before, last = exprs |> List.splitAt (exprs.Length - 1)
+                chainedCall last.Head |> Option.map (fun call -> Sequential (before @ [ call ]))
+            | _ -> None
+        let def () =
+            match chainedCall norm with
+            | Some call -> call
+            | None ->
                 let err = sprintf "Base constructor is an Inline that is not a single 'new' call: %s" (Debug.PrintExpression norm)
                 comp.AddError (this.CurrentSourcePos, SourceError err)
                 Appl((errorPlaceholderWith (string err)), args |> List.map this.TransformExpression, NonPure, None)
