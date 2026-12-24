@@ -1321,14 +1321,39 @@ let packageTypeWith (factories: bool) (output: O) (untrimmed: M.Info) (refMeta: 
 
         /// A static factory for a constructor taking a tag, `static New_1(x) { return new C("New_1", x); }`. Not for
         /// abstract classes and constructors that are not public. A subclass inherits the static members of its base
-        /// class, and TypeScript requires its own ones with the same name to be compatible: a factory that takes more
-        /// arguments than a base class factory of the same name is left out (the subclass inherits that one).
+        /// class, and TypeScript requires its own ones with the same name to be compatible: a factory is left out (the
+        /// subclass inherits that of the base class) if it takes more arguments than a base class factory of the same
+        /// name or arguments of other types, or if the base class is generic and the subclass sets its type arguments.
         let addFactory (ctor: Constructor) name (args: Id list) getSignature =
+            let rec inherits (sub: Type) (sup: Type) =
+                match sub, sup with
+                | ConcreteType s, ConcreteType b ->
+                    s.Entity = b.Entity ||
+                    match allClasses.TryFind s.Entity with
+                    | Some (_, _, Some { BaseClass = Some sb }) when sb.Entity <> Definitions.Object -> inherits (ConcreteType sb) sup
+                    | _ -> false
+                | _ -> false
+            let compatible (p: Type) (bp: Type) =
+                p = bp
+                || inherits p bp
+                || inherits bp p
+                ||
+                let tp = tsTypeOf gsArr p
+                tp = TSType.Any ||
+                let tbp = tsTypeOf gsArr bp
+                tbp = TSType.Any || tp = tbp
             let conflictsWithBase() =
-                baseClassInfos.Value.Values |> Seq.exists (fun (bcls: M.ClassInfo, _) ->
+                let ownGenerics = Array.init c.Generics.Length TypeParameter
+                baseClassInfos.Value.Values |> Seq.exists (fun (bcls: M.ClassInfo, bgen: Type[]) ->
                     bcls.Constructors |> Seq.exists (fun (KeyValue (bctor, bct)) ->
                         match withoutMacros bct.CompiledForm with
-                        | M.New (Some n) -> n = name && bctor.Value.CtorParameters.Length < ctor.Value.CtorParameters.Length
+                        | M.New (Some n) when n = name && not (bcls.NonPublic.ContainsKey (M.ConstructorId bctor)) ->
+                            let pars = ctor.Value.CtorParameters
+                            let bpars = bctor.Value.CtorParameters
+                            bgen.Length > 0 && bgen <> ownGenerics
+                            || pars.Length > bpars.Length
+                            || (pars, List.take pars.Length bpars)
+                               ||> List.exists2 (fun p bp -> not (compatible p (bp.SubstituteGenerics bgen)))
                         | _ -> false
                     )
                 )
@@ -1553,6 +1578,26 @@ let packageTypeWith (factories: bool) (output: O) (untrimmed: M.Info) (refMeta: 
 
             // implementation
             if output <> O.TypeScriptDeclaration then
+                // with a single constructor that chains to no other one, every constructor ends up there:
+                // no need to check the index, and the base constructor call is not inside a branch (TypeScript
+                // requires `super()` before `this` on every path)
+                let singleTerminal =
+                    orderedCtorData |> Seq.filter (fun (_, _, _, chainedCtor, _, _) -> Option.isNone chainedCtor) |> Seq.length = 1
+                // the parameters are then those of this constructor
+                let cArgs, terminalArgs =
+                    match orderedCtorData |> Seq.tryPick (fun (_, name, args, chainedCtor, _, _) -> if Option.isNone chainedCtor then Some (name, args) else None) with
+                    | Some (name, args) when singleTerminal && args |> List.forall (fun a -> not a.IsRest) ->
+                        let named = args |> List.map (fun a -> Id.New(?name = a.Name, opt = true))
+                        named @ List.skip named.Length cArgs, Some name
+                    | _ -> cArgs, None
+                let replaceIds (ids: list<Id * Id>) (st: Statement) = ReplaceIds(dict ids).TransformStatement st
+                let isUsedInFunction (v: Id) (st: Statement) =
+                    let mutable found = false
+                    { new StatementVisitor() with
+                        override this.VisitFunction(_, _, _, b) =
+                            if CountVarOccurence(v).GetForStatement b > 0 then found <- true
+                    }.VisitStatement st
+                    found
                 let cBody =
                     let origIndices = Dictionary()
                     [ 
@@ -1567,8 +1612,23 @@ let packageTypeWith (factories: bool) (output: O) (untrimmed: M.Info) (refMeta: 
                                     origIndices.Add(name, oi)
                                     oiOpt <- Some oi
                                 | _ -> ()
-                                for a in args do
-                                    yield VarDeclaration (a, Undefined)
+                                let isUsedAfter a =
+                                    match bodyRest with
+                                    | Some b -> CountVarOccurence(a).GetForStatement b > 0
+                                    | _ -> false
+                                // an argument has its own variable only if it is needed after its parameter gets the
+                                // value for the chained constructor
+                                let setsArgs = ccArgs |> List.map ExprStatement
+                                let direct, copied =
+                                    Seq.zip args cArgs |> Seq.indexed |> List.ofSeq |> List.partition (fun (i, (a, _)) ->
+                                        not a.IsRest && not (isUsedAfter a)
+                                        && setsArgs |> Seq.skip (min (i + 1) setsArgs.Length) |> Seq.forall (fun s -> CountVarOccurence(a).GetForStatement s = 0)
+                                        && Seq.append (Option.toList beforeCtor) setsArgs |> Seq.forall (fun s -> not (isUsedInFunction a s))
+                                    )
+                                let direct = direct |> List.map snd
+                                let copied = copied |> List.map (fun (_, (a, ca)) -> a, ca, isUsedAfter a)
+                                for a, _, usedAfter in copied do
+                                    if usedAfter then yield VarDeclaration (a, Undefined)
                                 let setters =
                                     [
                                         // set original arg vars
@@ -1576,29 +1636,30 @@ let packageTypeWith (factories: bool) (output: O) (untrimmed: M.Info) (refMeta: 
                                         | Some oi -> 
                                             yield VarSetStatement (oi, Value (Bool true))
                                         | _ -> ()
-                                        for (a, ca) in Seq.zip args cArgs do
-                                            yield VarSetStatement (a, Var ca)
+                                        for a, ca, usedAfter in copied do
+                                            if usedAfter then yield VarSetStatement (a, Var ca)
+                                            else yield VarDeclaration (a, Var ca)
                                         // code before calling chained constructor
                                         match beforeCtor with
                                         | Some bcOpt ->
-                                            yield bcOpt
+                                            yield replaceIds direct bcOpt
                                         | _ -> ()
                                         // redirect to chained constructor
-                                        yield VarSetStatement(index, Value (String ccName))
+                                        if terminalArgs <> Some ccName then
+                                            yield VarSetStatement(index, Value (String ccName))
                                         for v, vv in Seq.zip cArgs ccArgs do
-                                            yield VarSetStatement(v, vv)    
+                                            match VarSetStatement(v, vv) |> replaceIds direct with
+                                            | I.ExprStatement (I.VarSet (_, I.Var a)) when a = v -> ()
+                                            | s -> yield s
                                     ]
                                 yield If((Var index) ^== Value (String name), Block setters, Empty)
                             | _ -> ()
-                        // with a single constructor that chains to no other one, every constructor ends up there:
-                        // no need to check the index, and the base constructor call is not inside a branch (TypeScript
-                        // requires `super()` before `this` on every path)
-                        let singleTerminal =
-                            orderedCtorData |> Seq.filter (fun (_, _, _, chainedCtor, _, _) -> Option.isNone chainedCtor) |> Seq.length = 1
                         let terminals =
                             [
                                 for (_, name, args, chainedCtor, bodyRest, _) in orderedCtorData do
                                     match chainedCtor, bodyRest with
+                                    | None, Some br when terminalArgs = Some name ->
+                                        yield name, [ br |> replaceIds (List.zip args (List.take (List.length args) cArgs)) ]
                                     | None, Some br ->
                                         yield name, [
                                             // set original arg vars

@@ -129,11 +129,9 @@ module internal MapModule =
     let rec TryPick (f: 'K -> 'V -> option<'T>) (m: Map<'K, 'V>) : option<'T> =
         m |> Seq.tryPick (fun kv -> f kv.Key kv.Value)
          
-    let rec Map (f: 'K -> 'V -> 'T) (m: Map<'K,'V>) : Map<'K,'T> =
-        T.Ascend (ToTree m)
-        |> Seq.map (fun kv -> 
-            {Key = kv.Key; Value = f kv.Key kv.Value} : Pair<_,_>)
-        |> T.OfSeq
+    let Map (f: 'K -> 'V -> 'T) (m: Map<'K,'V>) : Map<'K,'T> =
+        ToTree m
+        |> T.Map (fun kv -> { Key = kv.Key; Value = f kv.Key kv.Value } : Pair<_,_>)
         |> OfTree
 
     [<Inline>]

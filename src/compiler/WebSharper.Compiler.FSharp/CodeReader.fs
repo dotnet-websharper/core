@@ -185,23 +185,79 @@ let (|NestedLambda|_|) x =
     | P.Lambda(arg, body) -> nestedLambda [ arg ] body |> Some
     | _ -> None
 
+/// F# adds a field `init@` to classes with a self-reference in the constructor (`type X() as self`) or with static
+/// values, for checks that the object is not used before it is initialized
+let isInitCheckField (name: string) = name.StartsWith "init@"
+
+/// For `as self` in a constructor, F# creates a reference cell, a local or a field if a member uses it, which it sets to
+/// `this` after the base constructor. All uses are translated to `this`, so removes the cell and the `init@` field.
+type SelfReferenceTransformer(thisVar: Id) =
+    inherit Transformer()
+
+    let mutable selfFields = []
+
+    let isThis expr =
+        match expr with
+        | I.Var v -> v = thisVar
+        | _ -> false
+
+    let isRef (t: Concrete<TypeDefinition>) = t.Entity.Value.FullName = "Microsoft.FSharp.Core.FSharpRef`1"
+
+    /// The type of the object does not match here, as the self-reference is already translated
+    let isCellSet expr =
+        match expr with
+        | I.FieldSet (Some o, t, "contents", v) when isRef t && isThis v ->
+            isThis o ||
+            match o with
+            | I.FieldGet (Some o, _, f) -> isThis o && selfFields |> List.contains f
+            | _ -> false
+        | _ -> false
+
+    let isInitSet expr =
+        match expr with
+        | I.FieldSet (Some o, _, f, _) -> isThis o && isInitCheckField f
+        | _ -> false
+
+    let hasCellSet expr =
+        let mutable found = false
+        { new Visitor() with
+            override this.VisitFieldSet(o, t, f, v) =
+                if isCellSet (FieldSet(o, t, f, v)) then found <- true
+                base.VisitFieldSet(o, t, f, v)
+        }.VisitExpression expr
+        found
+
+    member this.SelfFields = selfFields
+
+    override this.TransformSequential es =
+        let es =
+            match es with
+            | I.FieldSet (Some o, _, f, I.NewRecord (t, _)) :: I.Let (_, I.FieldGet (Some o2, _, f2), body) :: rest
+                when isThis o && isThis o2 && f = f2 && isRef t ->
+                    selfFields <- f :: selfFields
+                    body :: rest
+            | _ -> es
+        let res =
+            es |> List.choose (fun e ->
+                if isCellSet e || isInitSet e then None else Some (this.TransformExpression e)
+            )
+        match res with
+        | [ e ] -> e
+        | _ -> Sequential res
+
+    override this.TransformLet (var, value, body) =
+        match value with
+        | I.NewRecord (t, _) when isRef t && hasCellSet body -> this.TransformExpression body
+        | _ -> base.TransformLet(var, value, body)
+
 /// `fieldInits` run after the base constructor, and not if another constructor of the type is called
 type FixCtorTransformer(typ, btyp, thisVar, thisCtor, fieldInits: Expression list) =
     inherit Transformer()
 
     let mutable addedChainedCtor = false
-    let mutable cgenFieldNames = []
 
     override this.TransformSequential (es) =
         match es with
-        // handle class self alias, simplify to call to this.
-        | I.FieldSet(Some (This thisVar), _, f, I.NewRecord(_, [DefaultValueOf _])) 
-            :: I.Let (self, I.FieldGet _, o)
-            :: I.FieldSet(Some (I.FieldGet(Some (This thisVar), _, _)), _, _, (This thisVar))
-            :: I.FieldSet(Some (This thisVar), _, i, I.Value (Int 1))
-            :: t ->
-                cgenFieldNames <- [ f; i ]
-                Sequential (SubstituteVar(self, Var thisVar.Value).TransformExpression(this.TransformExpression(o)) :: t)  
         | h :: t -> Sequential (this.TransformExpression h :: t)
         | _ -> Undefined
 
@@ -253,10 +309,16 @@ type FixCtorTransformer(typ, btyp, thisVar, thisCtor, fieldInits: Expression lis
         | None when not addedChainedCtor && not (List.isEmpty fieldInits) ->
             Sequential (fieldInits @ [ res ])
         | _ -> res
-        , cgenFieldNames
 
-let fixCtor thisTyp baseTyp thisVar c fieldInits expr =
-    FixCtorTransformer(thisTyp, baseTyp, thisVar, c, fieldInits).Fix(expr)
+let fixCtor (thisTyp: TypeDefinition) baseTyp thisVar c fieldInits expr =
+    let expr, cgenFieldNames =
+        match thisVar with
+        | Some thisVar -> 
+            let tr = SelfReferenceTransformer(thisVar)
+            let expr = tr.TransformExpression(expr)
+            expr, tr.SelfFields
+        | None -> expr, []
+    FixCtorTransformer(thisTyp, baseTyp, thisVar, c, fieldInits).Fix(expr), cgenFieldNames
 
 module Definitions =
     let List =
@@ -1150,8 +1212,19 @@ and transformWithoutCopy (env: Environment) (expr: FSharpExpr) =
                     | None ->
                     match sr.ReadMember meth with
                     | Member.Method (isInstance, m) -> 
+                        /// `arr.Length` for T[]
+                        let lengthOfArray =
+                            if td = Definitions.Array && m = Definitions.ArrayLength then
+                                match this with
+                                | Some (P.Coerce (_, arr)) | Some arr
+                                    when arr.Type.HasTypeDefinition && arr.Type.TypeDefinition.IsArrayType && arr.Type.TypeDefinition.ArrayRank = 1 ->
+                                        Some arr
+                                | _ -> None
+                            else None
                         if td = Definitions.IntrinsicFunctions && m = Definitions.CheckThis then
                             env.ThisVar
+                        elif Option.isSome lengthOfArray then
+                            ItemGet(tr lengthOfArray.Value, Value (String "length"), NoSideEffect)
                         else
                             let mt = Generic m (methodGenerics |> List.map (sr.ReadType env.TParams) |> useInlineTypeArgs)
                             if isInstance then
@@ -1590,7 +1663,7 @@ and transformWithoutCopy (env: Environment) (expr: FSharpExpr) =
         | P.ILAsm ("[AI_ldnull; AI_cgt_un]", [], [ arr ]) ->
             tr arr  
         | P.ILAsm ("[I_ldlen; AI_conv DT_I4]", [], [ arr ]) ->
-            Call(Some (tr arr), NonGeneric Definitions.Array, NonGeneric Definitions.ArrayLength, [])
+            ItemGet(tr arr, Value (String "length"), NoSideEffect)
         | P.ILAsm (s, _, _) ->
             parsefailf "Unrecognized ILAsm: %s" s
         | P.TraitCall(sourceTypes, traitName, memberFlags, typeArgs, typeInstantiation, argExprs) ->

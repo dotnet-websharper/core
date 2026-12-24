@@ -31,11 +31,11 @@ type private AsyncBuilderProxy [<Inline "null">]() =
 
     [<Inline>]
     member this.Bind(x: Async<'T1>, f: 'T1 -> Async<'T2>) : Async<'T2> =
-        As (C.Bind (As x, As f))
+        As (C.Bind (As x, f))
 
     [<Inline>]
     member this.Delay(f: unit -> Async<'T>) : Async<'T> =
-        As (C.Delay (As f))
+        As (C.Delay f)
 
     [<Inline>]
     member this.Return(x: 'T) : Async<'T> = As (C.Return x)
@@ -53,12 +53,12 @@ type private AsyncBuilderProxy [<Inline "null">]() =
 
     [<Inline>]
     member this.TryWith(a: Async<'T>, f: exn -> Async<'T>) : Async<'T> =
-        As (C.TryWith (As a, As f))
+        As (C.TryWith (As a, f))
 
     [<Inline>]
     member this.Using<'T, 'TResult when 'T :> System.IDisposable>
                      (x: 'T, f: 'T -> Async<'TResult>) : Async<'TResult> =
-        As (C.Using (x, As f))
+        As (C.Using (x, f))
 
     [<Inline>]
     member this.Zero() : Async<unit> = As C.Zero
@@ -69,4 +69,4 @@ type private AsyncBuilderProxy [<Inline "null">]() =
 
     [<Inline>]
     member this.For(s: seq<'T>, b: 'T -> Async<unit>) : Async<unit> =
-        As (C.For (s, As b))
+        As (C.For (s, b))

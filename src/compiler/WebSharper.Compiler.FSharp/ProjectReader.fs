@@ -582,6 +582,12 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
 
     let mutable selfCtorFields = []
 
+    /// The getter or setter of a `member val`, which has a compiler-generated field
+    let isAutoProperty (meth: FSharpMemberOrFunctionOrValue) =
+        (meth.IsPropertyGetterMethod || meth.IsPropertySetterMethod)
+        && not meth.IsExtensionMember
+        && cls.FSharpFields |> Seq.exists (fun f -> f.IsCompilerGenerated && f.Name = meth.CompiledName[4 ..] + "@")
+
     /// Sets the fields with the DefaultValue attribute that have a default value other than null
     let defaultValueFields isStatic target =
         if not cls.IsClass then [] else
@@ -671,31 +677,6 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                 | Some t -> Some t
                 | None -> tsTypeAttribute meth.Attributes
 
-            /// TypeScript type from a WebSharper.Type attribute on a parameter, the return value or the member
-            let tsTypeAttribute (attrs: seq<FSharpAttribute>) =
-                attrs |> Seq.tryPick (fun a ->
-                    if a.AttributeType.TryFullName = Some "WebSharper.TypeAttribute" then
-                        match Seq.tryHead a.ConstructorArguments with
-                        | Some (_, (:? string as t)) ->
-                            let gs = meth.GenericParameters |> Seq.map (fun p -> p.Name) |> List.ofSeq
-                            try Some (TSType.ParseWith (fun n -> List.tryFindIndex ((=) n) gs) t)
-                            with e ->
-                                error ("Error parsing TypeScript type of Type attribute: " + e.Message)
-                                None
-                        | _ -> None
-                    else None
-                )
-
-            let withParamTSType (p: option<FSharpParameter>) (i: Id) =
-                match p |> Option.bind (fun p -> tsTypeAttribute p.Attributes) with
-                | Some t -> i.WithType(Some (TSType t))
-                | None -> i
-
-            let returnTSType () =
-                match tsTypeAttribute meth.ReturnParameter.Attributes with
-                | Some t -> Some t
-                | None -> tsTypeAttribute meth.Attributes
-
             match mAnnot.Kind with
             | Some A.MemberKind.Stub
             | Some (A.MemberKind.Remote _) -> ()
@@ -712,7 +693,11 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                         | FSharpInlineAnnotation.AlwaysInline ->
                             A.MemberKind.InlineJavaScript
                         | _ -> kind
-                    else kind
+                    else
+                        match kind, memdef with
+                        | A.MemberKind.JavaScript, Member.Method _ when not meth.IsDispatchSlot && isAutoProperty meth ->
+                            A.MemberKind.InlineJavaScript
+                        | _ -> kind
                 let getBody isInline = 
                     let noCurriedOpt =
                         match memdef with
@@ -820,7 +805,7 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                                     try 
                                         let fieldInits = defaultValueFields false (Some env.ThisVar)
                                         let b, cgenFieldNames = CodeReader.fixCtor def baseCls env.This c fieldInits b
-                                        selfCtorFields <- cgenFieldNames
+                                        selfCtorFields <- cgenFieldNames @ selfCtorFields
                                         b
                                     with e ->
                                         let tryGetExprSourcePos expr =
@@ -1468,19 +1453,21 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
         else
             { annot with IsJavaScript = true } // for F#, include all fields in JS by default, unless marked JavaScript(false)
     for i, f in cls.FSharpFields |> Seq.sortBy fieldLoc |> Seq.indexed do
-        if selfCtorFields |> List.contains f.Name then () else
-        let propertyAttributes =
+        if selfCtorFields |> List.contains f.Name || f.IsCompilerGenerated && CodeReader.isInitCheckField f.Name then () else
+        let autoProperty =
             if f.IsCompilerGenerated && f.Name.EndsWith "@" then
                 // `member val` backing field
                 let n = f.Name.TrimEnd('@')
-                match cls.MembersFunctionsAndValues |> Seq.tryFind (fun p -> p.IsProperty && p.LogicalName = n) with
-                | None ->
+                let p = cls.MembersFunctionsAndValues |> Seq.tryFind (fun p -> p.IsProperty && p.LogicalName = n)
+                if Option.isNone p then
                     comp.AddWarning(Some (CodeReader.getRange f.DeclarationLocation),
                         SourceWarning ("Cannot find original property for compiler-generated field " + f.Name))
-                    f.PropertyAttributes
-                | Some p -> p.Attributes
-            else
-                f.PropertyAttributes
+                p
+            else None
+        let propertyAttributes =
+            match autoProperty with
+            | Some p -> p.Attributes
+            | None -> f.PropertyAttributes
         let fAnnot = sr.AttributeReader.GetMemberAnnot(fBaseAnnot, Seq.append f.FieldAttributes propertyAttributes)
         match fAnnot.Kind with
         | None
@@ -1495,7 +1482,8 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                     FieldType = sr.ReadType clsTparams f.FieldType
                     Order = i
                 }
-            addAccess (Metadata.FieldId f.Name) f.Accessibility
+            // the backing field of an auto-property has the accessibility of the property
+            addAccess (Metadata.FieldId f.Name) (match autoProperty with Some p -> p.Accessibility | None -> f.Accessibility)
             clsMembers.Add (NotResolvedMember.Field (f.Name, nr))
 
     match defaultValueFields true None with

@@ -111,6 +111,19 @@ module internal BalancedTree =
         Array.sortInPlace a
         OfSorted a
 
+    /// Maps the nodes in ascending order and keeps the shape of the tree, for a mapping that does not change their order.
+    let rec Map (f: 'T -> 'U) (t: Tree<'T>) : Tree<'U> =
+        if IsEmpty t then Empty else
+        let left = Map f t.Left
+        let node = f t.Node
+        {
+            Node    = node
+            Left    = left
+            Right   = Map f t.Right
+            Height  = t.Height
+            Count   = t.Count
+        }
+
     [<Inline "$x.unshift($y)">]
     let private unshift (x: 'T) y = X<unit>
 
@@ -121,12 +134,13 @@ module internal BalancedTree =
         let mutable loop = true
         while loop do
             if IsEmpty t then loop <- false else
-                match compare k t.Node with
-                | 0 -> loop <- false
-                | 1 ->
+                let c = compare k t.Node
+                if c = 0 then
+                    loop <- false
+                elif c > 0 then
                     unshift spine (true, t.Node, t.Left)
                     t <- t.Right
-                | _ ->
+                else
                     unshift spine (false, t.Node, t.Right)
                     t <- t.Left
         (t, spine)

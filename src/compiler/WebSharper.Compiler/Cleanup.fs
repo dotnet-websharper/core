@@ -451,7 +451,8 @@ type private Cleaner(info: VarInfo) =
                             info.AddReads(b, aReads - 1)
                         elif not hasCast && (isTemp b || info.Reads b = 1) && not b.IsRest && not b.IsOptional then
                             arr[i] <- Empty
-                            renames[b] <- a
+                            // the type of `b` can be more specific, and it can have uses that need it
+                            renames[b] <- if Option.isSome b.VarType then a.WithType b.VarType else a
                             info.AddReads(a, info.Reads b - 1)
                     elif (isTemp a || sameName a b) && info.AssignedOnlyIn(b, scope) then
                         // a copy of a variable that changes later: it can be used directly

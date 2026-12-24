@@ -51,7 +51,9 @@ let internal noneCT =
 
 [<JavaScript>]
 let internal Register (ct: CT) (callback: unit -> unit) =
-    if ct ===. noneCT then
+    if ct ===. noneCT || ct.IsCancellationRequested then
+        // the callback for a canceled token runs right away, like in .NET
+        if ct.IsCancellationRequested then callback()
         { new System.IDisposable with
             member this.Dispose() = ()
         }
@@ -130,28 +132,31 @@ let Return (x: 'T) : C<'T> =
 let Zero =
     Return ()
 
+// Functions that return an async have the type `'T -> Async<'R>` as arguments below, not `'T -> C<'R>`: the compiler
+// would turn the latter into a function with two arguments, and every caller would need a wrapper for that.
+
 [<JavaScript; Pure>]
-let Bind (r: C<'T>, f: 'T -> C<'R>) =
+let Bind (r: C<'T>, f: 'T -> Async<'R>) : C<'R> =
     checkCancel <| fun c ->
         r { 
             k = function 
-                | Ok x -> fork (fun () -> try f x c with e -> c.k (No e))
+                | Ok x -> fork (fun () -> try As<C<'R>> (f x) c with e -> c.k (No e))
                 | res  -> fork (fun () -> c.k (As res)) // error or cancellation
             ct = c.ct
         }
 
 [<JavaScript; Pure>]
 let Combine (a: C<unit>, b: C<'T>) : C<'T> = 
-    Bind (a, fun _ -> b)
+    Bind (a, fun _ -> As b)
 
 [<Inline>]
 let Ignore (r: C<'T>): C<unit> = As<C<unit>> r
 
 [<JavaScript; Pure>]
-let Delay (mk: unit -> C<'T>) : C<'T> =
+let Delay (mk: unit -> Async<'T>) : C<'T> =
     ()
     fun c ->
-        try mk () c with e -> c.k (No e)
+        try As<C<'T>> (mk ()) c with e -> c.k (No e)
 
 [<JavaScript; Pure>]
 let TryFinally (run: C<'T>, f: unit -> unit) : C<'T> =
@@ -166,13 +171,13 @@ let TryFinally (run: C<'T>, f: unit -> unit) : C<'T> =
         }
 
 [<JavaScript; Pure>]
-let TryWith (r: C<'T>, f: exn -> C<'T>) : C<'T> =
+let TryWith (r: C<'T>, f: exn -> Async<'T>) : C<'T> =
     ()
     fun c ->
         r {
             k = function
                 | Ok x -> c.k (Ok x)
-                | No e as res -> try f e c with e -> c.k (As res)
+                | No e as res -> try As<C<'T>> (f e) c with e -> c.k (As res)
                 | res -> c.k (As res)
             ct = c.ct
         }
@@ -494,18 +499,18 @@ let TryCancelled (run: C<'T>, comp: OCE -> unit) : C<'T> =
         }
 
 [<JavaScript; Pure>]
-let Using (x: 'U, f: 'U -> C<'T>) =
-    TryFinally (f x, fun () -> (x :> System.IDisposable).Dispose())
+let Using (x: 'U, f: 'U -> Async<'T>) : C<'T> =
+    TryFinally (As (f x), fun () -> (x :> System.IDisposable).Dispose())
 
 [<JavaScript; Pure>]
 let rec While (g: unit -> bool, c: C<unit>) : C<unit> = 
     if g() then 
-        Bind (c, fun () -> While (g, c)) 
+        Bind (c, fun () -> As (While (g, c))) 
     else
         Return ()
 
 [<JavaScript; Pure>]
-let rec For (s: seq<'T>, b: 'T -> C<unit>) =
+let rec For (s: seq<'T>, b: 'T -> Async<unit>) : C<unit> =
     Using (s.GetEnumerator(), fun ie -> 
-        While ((fun () -> ie.MoveNext()), 
+        As <| While ((fun () -> ie.MoveNext()), 
             Delay (fun () -> b ie.Current)))

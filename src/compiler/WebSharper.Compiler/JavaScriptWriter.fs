@@ -45,6 +45,10 @@ type Environment =
         IsJSX : bool ref
         /// Variables assigned anywhere in the program, others are written as `const`
         Reassigned : HashSet<Id>
+        /// TypeScript only: the written types of variables and parameters
+        DeclaredTypes : Dictionary<Id, string>
+        /// TypeScript only: the types that `this` is known to have, its class with the base class and the interfaces
+        mutable ThisTypes : Set<string>
     }
     static member New(pref, ?mode) =
         {
@@ -58,6 +62,8 @@ type Environment =
             OuterScope = true
             IsJSX = ref false
             Reassigned = HashSet()
+            DeclaredTypes = Dictionary()
+            ThisTypes = Set.empty
         }
 
     member this.NewInner() =
@@ -72,6 +78,8 @@ type Environment =
             OuterScope = false
             IsJSX = this.IsJSX
             Reassigned = this.Reassigned
+            DeclaredTypes = this.DeclaredTypes
+            ThisTypes = this.ThisTypes
         }
 
     /// Declaration kind for a variable declared with a value
@@ -114,6 +122,27 @@ let transformId (env: Environment) (id: Id) =
         J.Id.New (Map.find id env.ScopeIds) 
     with _ -> 
         undefVar id
+
+/// Keeps the type written on a declared variable or parameter, to leave out assertions of the same type.
+/// An optional parameter can also be undefined.
+let noteType (env: Environment) (id: Id) (i: J.Id) =
+    if env.Output = O.TypeScript then
+        match i.Type with
+        | Some (J.Var t) when not (i.Optional || i.Rest) -> env.DeclaredTypes[id] <- t.Name
+        | _ -> env.DeclaredTypes.Remove id |> ignore
+    i
+
+/// `const x: T<U> = new T<U>()` does not need the type
+let inferredType (value: J.Expression) (i: J.Id) =
+    match i.Type, J.IgnoreExprPos value with
+    | Some (J.Var t), J.New (J.IgnoreEPos (J.Var c), g, _) ->
+        let created = if List.isEmpty g then c.Name else c.Name + "<" + (g |> List.map (fun g -> g.Name) |> String.concat ", ") + ">"
+        if t.Name = created then { i with Type = None } else i
+    | _ -> i
+
+/// A variable with its initial value
+let varWithValue env id (i: J.Id) value =
+    noteType env id i |> inferredType value, Some value
 
 let formatter = WebSharper.Core.JavaScript.Identifier.MakeFormatter()
 
@@ -510,6 +539,7 @@ let rec transformExpr (env: Environment) (expr: Expression) : J.Expression =
     | Function (ids, thisVar, _, b) ->
         let defaults, b = extractParamDefaults ids b
         let innerEnv = env.NewInner()
+        if thisVar.IsSome then innerEnv.ThisTypes <- Set.empty
         let args = getUsedArgs ids b innerEnv |> withDefaults innerEnv ids defaults
         CollectVariables(innerEnv).VisitStatement(b)
         let body = b |> transformStatement innerEnv |> flattenFuncBody
@@ -690,6 +720,32 @@ let rec transformExpr (env: Environment) (expr: Expression) : J.Expression =
         | MutatingUnaryOperator.``--()`` -> J.Unary(J.UnaryOperator.``--``, trE y)
         | MutatingUnaryOperator.delete   -> J.Unary(J.UnaryOperator.delete, trE y)
         | _ -> failwith "invalid MutatingUnaryOperator enum value"
+    | Cast (t, e) when env.Output = O.TypeScript ->
+        let rec hasType name e =
+            match e with
+            | IgnoreSourcePos.Var v ->
+                match env.DeclaredTypes.TryGetValue v with
+                | true, declared -> declared = name
+                | _ -> false
+            | IgnoreSourcePos.JSThis -> env.ThisTypes.Contains name
+            | IgnoreSourcePos.Cast (c, _) -> (transformTypeName env false c).Name = name
+            | _ -> false
+        let rec ignoreCasts e =
+            match e with
+            | IgnoreSourcePos.Cast (_, e) -> ignoreCasts e
+            | _ -> e
+        let typ = transformTypeName env false t
+        match e with
+        | _ when typ.Name <> "any" && hasType typ.Name e -> trE e
+        | IgnoreSourcePos.Cast (TSType.Any, inner) when typ.Name <> "any" ->
+            if hasType typ.Name inner then
+                trE inner
+            else
+                // `((x as T)as any)as U` is `(x as any)as U`
+                let inner = ignoreCasts inner
+                if hasType typ.Name inner then trE inner
+                else J.Cast(J.Var typ, J.Cast(transformType env TSType.Any, trE inner))
+        | _ -> J.Cast(J.Var typ, trE e)
     | Cast (t, e) ->
         J.Cast(transformType env t, trE e)
     | ClassExpr (n, b, m, g, bg) ->
@@ -775,9 +831,9 @@ and transformStatement (env: Environment) (statement: Statement) : J.Statement =
                 match undefined with
                 | [] -> ()
                 | xs ->
-                    yield J.Vars(xs |> List.map (fun (id, _) -> transformIdTyped env id, None), env.UndefinedDeclKind)
+                    yield J.Vars(xs |> List.map (fun (id, _) -> transformIdTyped env id |> noteType env id, None), env.UndefinedDeclKind)
                 for id, e in withValues do
-                    yield J.Vars([transformIdDecl env id e, Some (trE e)], env.DeclKind id)
+                    yield J.Vars([varWithValue env id (transformIdDecl env id e) (trE e)], env.DeclKind id)
             ]
         let rec addBlock s =
             let decls, rest = varDeclarationPrefix s
@@ -865,7 +921,7 @@ and transformStatement (env: Environment) (statement: Statement) : J.Statement =
     | VarDeclaration (id, e) ->
         match e with
         | IgnoreSourcePos.Undefined -> 
-            J.Vars([transformIdTyped env id, None], env.UndefinedDeclKind)
+            J.Vars([transformIdTyped env id |> noteType env id, None], env.UndefinedDeclKind)
             //J.Empty 
         //| IgnoreSourcePos.Application(Var importId, args, { Purity = NonPure; KnownLength = Some 0 }) when importId = Id.Import() ->
         //    match args with
@@ -875,7 +931,7 @@ and transformStatement (env: Environment) (statement: Statement) : J.Statement =
         //        J.Import(Some export, defineId env false id, from)  
         //    | _ -> failwith "unrecognized args for import"
         | _ -> 
-            J.Vars([transformIdDecl env id e, Some (trE e)], env.DeclKind id)
+            J.Vars([varWithValue env id (transformIdDecl env id e) (trE e)], env.DeclKind id)
             //J.Ignore(J.Binary(J.Var (transformId env id), J.BinaryOperator.``=``, trE e))
     | FuncDeclaration (x, ids, t, b, g) ->
         let x =
@@ -887,6 +943,7 @@ and transformStatement (env: Environment) (statement: Statement) : J.Statement =
         let jsgen = g |> transformGenericParams env
         let defaults, b = extractParamDefaults ids b
         let innerEnv = env.NewInner()
+        innerEnv.ThisTypes <- Set.empty
         let args = getUsedArgs ids b innerEnv |> withDefaults innerEnv ids defaults
         let id = transformIdTyped innerEnv x
         let id = id.WithGenerics(jsgen)
@@ -1003,6 +1060,17 @@ and transformStatement (env: Environment) (statement: Statement) : J.Statement =
             | Some b -> 
                 Some (trE b, transformGenerics env bg)
             | None -> None
+        if env.Output = O.TypeScript then
+            let generic (name: string) (g: string list) = if List.isEmpty g then name else name + "<" + String.concat ", " g + ">"
+            innerEnv.ThisTypes <-
+                Set [
+                    // without constraints
+                    generic jn.Name (g |> List.map (fun t -> (transformTypeName env false t).Name))
+                    match trB with
+                    | Some (J.IgnoreEPos (J.Var b), bg) -> generic b.Name (bg |> List.map (fun t -> t.Name))
+                    | _ -> ()
+                    for t in i -> (transformTypeName env false t).Name
+                ]
         J.Class(jn, isAbstract, trB, List.map (transformType env) i, List.map (transformMember innerEnv) m)
     | Interface (n, e, m, g) ->
         let jn = (transformId env n).WithGenerics(transformGenericParams env g)
@@ -1144,7 +1212,7 @@ and getUsedArgs (args: Id list) b env =
         // TypeScript checks argument counts against the declared parameters: keep the unused ones,
         // the trailing ones optional and untyped (callers may leave them out, their type may not be in scope)
         args |> List.mapi (fun i a ->
-            if i < argNum then defineIdTyped env a else
+            if i < argNum then defineIdTyped env a |> noteType env a else
             let j = defineId env a
             if j.Rest then j else { j with Optional = true }
         )
@@ -1186,6 +1254,7 @@ and transformMember (env: Environment) (mem: Statement) : J.Member =
                 d, Some b
             | None -> Dictionary(), None
         let innerEnv = env.NewInner()
+        if s.IsStatic then innerEnv.ThisTypes <- Set.empty
         let t, jsgen =
             match t with
             | TSType.Generic (t, g) -> t, g |> List.map (transformTypeName env true)
@@ -1196,7 +1265,7 @@ and transformMember (env: Environment) (mem: Statement) : J.Member =
                 p |> List.mapi (fun i a -> 
                     let ia = defineId innerEnv a 
                     if ta.Length > i then
-                        ia |> withType env (fst ta[i])
+                        ia |> withType env (fst ta[i]) |> noteType innerEnv a
                     else
                         ia
                 ) 
@@ -1240,7 +1309,7 @@ and transformMember (env: Environment) (mem: Statement) : J.Member =
                 p |> List.mapi (fun i (a, m) -> 
                     let ia = defineId innerEnv a 
                     if ta.Length > i then
-                        ia |> withType env ta[i], m
+                        ia |> withType env ta[i] |> noteType innerEnv a, m
                     else
                         ia, m
                 ) 
@@ -1262,6 +1331,7 @@ and transformMember (env: Environment) (mem: Statement) : J.Member =
         J.Property (s.IsStatic, m, id, v |> Option.map (transformExpr env))
     | ClassStatic (b) ->
         let innerEnv = env.NewInner()
+        innerEnv.ThisTypes <- Set.empty
         let body = 
             CollectVariables(innerEnv).VisitStatement(b)
             flattenJS [ b |> transformStatement innerEnv ]

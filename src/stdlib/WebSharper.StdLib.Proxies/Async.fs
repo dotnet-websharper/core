@@ -143,8 +143,30 @@ type private CancellationTokenProxy =
     member this.IsCancellationRequested = X<bool>
 
     [<Inline>]
+    static member CtorProxy() = CT.None
+
+    [<Inline "{c: $canceled, r: []}">]
+    new (canceled: bool) = {}
+
+    [<Inline>]
+    member this.CanBeCanceled = this !==. C.noneCT
+
+    [<Inline>]
+    member this.Equals(other: CT) = this ===. other
+
+    [<Inline "$left === $right">]
+    static member op_Equality(left: CT, right: CT) = X<bool>
+
+    [<Inline "$left !== $right">]
+    static member op_Inequality(left: CT, right: CT) = X<bool>
+
+    [<Inline>]
     member this.Register(callback: System.Action) =
         As<CTR> (C.Register (As this) callback.Invoke)
+
+    [<Inline>]
+    member this.Register(callback: System.Action<obj>, state: obj) =
+        As<CTR> (C.Register (As this) (fun () -> callback.Invoke state))
 
     [<Inline>]
     member this.ThrowIfCancellationRequested() =
@@ -213,6 +235,14 @@ type private CancellationTokenSourceProxy () =
     [<Inline>]
     static member CreateLinkedTokenSource(t1: CT, t2: CT) =
         CancellationTokenSourceProxy.CreateLinkedTokenSource [| t1; t2 |]
+
+    [<Inline>]
+    static member CreateLinkedTokenSource(token: CT) =
+        CancellationTokenSourceProxy.CreateLinkedTokenSource [| token |]
+
+    [<Inline>]
+    static member CreateLinkedTokenSource(tokens: ReadOnlySpanProxy<CT>) =
+        CancellationTokenSourceProxy.CreateLinkedTokenSource(As<CT[]> tokens)
 
 [<Proxy(typeof<System.Threading.CancellationTokenRegistration>)>]
 type private CancellationTokenRegistrationProxy =
