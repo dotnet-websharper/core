@@ -1216,9 +1216,12 @@ and transformWithoutCopy (env: Environment) (expr: FSharpExpr) =
                         let lengthOfArray =
                             if td = Definitions.Array && m = Definitions.ArrayLength then
                                 match this with
-                                | Some (P.Coerce (_, arr)) | Some arr
-                                    when arr.Type.HasTypeDefinition && arr.Type.TypeDefinition.IsArrayType && arr.Type.TypeDefinition.ArrayRank = 1 ->
+                                | Some (P.Coerce (_, arr)) | Some arr ->
+                                    // `T array` is an abbreviation
+                                    let t = getOrigType arr.Type
+                                    if t.HasTypeDefinition && t.TypeDefinition.IsArrayType && t.TypeDefinition.ArrayRank = 1 then
                                         Some arr
+                                    else None
                                 | _ -> None
                             else None
                         if td = Definitions.IntrinsicFunctions && m = Definitions.CheckThis then

@@ -150,7 +150,7 @@ let Cases () =
             let before = StaticLet.Created
             StaticLet() |> ignore
             string (StaticLet.Created - before) + J StaticLet.Names)
-        C "class.array.length" (fun () -> J [ string [| 1; 2 |].Length; string (Array.length [| 1 |]); string (Array2D.zeroCreate<int> 2 3).Length; string (lengthOf [| 1; 2; 3 |]); string ([| [| 1; 2 |] |].[0].Length) ])
+        C "class.array.length" (fun () -> J [ string [| 1; 2 |].Length; string (Array.length [| 1 |]); string (Array2D.zeroCreate<int> 2 3).Length; string (lengthOf [| 1; 2; 3 |]); string ([| [| 1; 2 |] |].[0].Length); string (Array.filter (fun x -> x > 1) [| 1; 2; 3 |]).Length ])
         C "map.comparer.difference" (fun () ->
             let m = [ 5; 1; 9; 3; 7 ] |> List.map (fun n -> { N = n }, string n) |> Map.ofList
             let s = set [ for n in [ 8; 2; 6; 4; 2 ] -> { N = n } ]
