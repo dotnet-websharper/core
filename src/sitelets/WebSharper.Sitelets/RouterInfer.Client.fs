@@ -526,6 +526,18 @@ module InferRouter =
             |> ServerInferredOperators.IWithCustomErrors typeof<ParseRequestResult<'T>>
             |> ServerInferredOperators.IUnbox<ParseRequestResult<'T>>
 
+        /// Calls an endpoint with fetch, using the router inferred from its type, and returns the response,
+        /// also when its status is not successful.
+        [<Inline>]
+        let InferFetchWith (baseUrl: option<string>) (options: WebSharper.JavaScript.RequestOptions) (endpoint: 'T) : Async<WebSharper.JavaScript.Response> =
+            WebSharper.Sitelets.Router.FetchWith baseUrl options (Infer<'T>()) endpoint
+
+        /// Calls an endpoint with fetch, using the router inferred from its type, and returns the response,
+        /// also when its status is not successful.
+        [<Inline>]
+        let InferFetch (endpoint: 'T) : Async<WebSharper.JavaScript.Response> =
+            WebSharper.Sitelets.Router.FetchWith None (WebSharper.JavaScript.RequestOptions()) (Infer<'T>()) endpoint
+
         /// Calls an endpoint with fetch, using the router inferred from its type, and returns the response text.
         /// A request body is sent with Content-Type: application/json, unless set in options.
         /// Raises FetchException if the response status is not successful.

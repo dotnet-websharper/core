@@ -780,7 +780,7 @@ module Router =
         | Some p -> p.ToLink()
         | None -> ""
 
-    let XHRWith (conf: XHRConfig) (router: Router<'A>) endpoint =
+    let internal CallXHR (conf: XHRConfig) (router: Router<'A>) endpoint =
         let xhr = XMLHttpRequest()
         match Write router endpoint with
         | Some path ->
@@ -822,6 +822,13 @@ module Router =
         | _ -> 
             failwith "Failed to map endpoint to request" 
 
+    /// Calls an endpoint with XMLHttpRequest and returns the response text.
+    [<System.Obsolete "Use Router.FetchTextWith, FetchJsonWith or FetchWith instead">]
+    let XHRWith (conf: XHRConfig) (router: Router<'A>) endpoint =
+        CallXHR conf router endpoint
+
+    /// Calls an endpoint with XMLHttpRequest and returns the response text.
+    [<System.Obsolete "Use Router.FetchText, FetchJson or Fetch instead">]
     let XHR router endpoint =
         let defaultXHRConfig =
             {
@@ -833,10 +840,10 @@ module Router =
                 Timeout = 0
                 WithCredentials = false
             }
-        XHRWith defaultXHRConfig router endpoint
+        CallXHR defaultXHRConfig router endpoint
 
     let internal FetchRoute (baseUrl: option<string>) (options: RequestOptions) (path: Route) : Promise<Response> =
-        options.Method <-defaultArg path.Method "POST"
+        options.Method <- defaultArg path.Method "POST"
         match path.Body.Value with
         | null ->
             if not (Map.isEmpty path.FormData) then
@@ -852,14 +859,19 @@ module Router =
             | None -> url
         JS.Fetch(url, options)
 
-    let FetchWith (baseUrl: option<string>) (options: RequestOptions) (router: Router<'A>) endpoint : Promise<Response> =
-        let options = if As options then options else RequestOptions()
+    /// Calls an endpoint with fetch and returns the response, also when its status is not successful.
+    let FetchWith (baseUrl: option<string>) (options: RequestOptions) (router: Router<'A>) endpoint : Async<Response> =
         match Write router endpoint with
-        | Some path -> FetchRoute baseUrl options path
+        | Some path ->
+            async {
+                let options : RequestOptions = JS.Inline("Object.assign({}, $0)", options)
+                return! FetchRoute baseUrl options path |> Promise.AsAsync
+            }
         | _ ->
             failwith "Failed to map endpoint to request"
 
-    let Fetch router endpoint =
+    /// Calls an endpoint with fetch and returns the response, also when its status is not successful.
+    let Fetch (router: Router<'A>) endpoint : Async<Response> =
         FetchWith None (RequestOptions()) router endpoint
 
     /// Fetch with request headers set on a copy of options, unless already set there:
@@ -1214,13 +1226,14 @@ type Router<'T when 'T: equality> with
     member this.FormData() =
         Router.FormData this
 
-    [<Inline>]
+    [<Inline; System.Obsolete "Use FetchText, FetchJson or Fetch instead">]
     member this.XHR(endpoint, [<Optional>] settings) =
-        Router.XHRWith settings this endpoint |> Async.StartAsTask
+        Router.CallXHR settings this endpoint |> Async.StartAsTask
 
+    /// Calls an endpoint with fetch and returns the response, also when its status is not successful.
     [<Inline>]
-    member this.Fetch(endpoint, [<Optional>] baseUrl, [<Optional>] settings) =
-        Router.FetchWith (Option.ofObj baseUrl) settings this endpoint
+    member this.Fetch(endpoint, [<Optional>] baseUrl, [<Optional>] settings) : System.Threading.Tasks.Task<Response> =
+        Router.FetchWith (Option.ofObj baseUrl) settings this endpoint |> Async.StartAsTask
 
     /// Calls an endpoint with fetch and returns the response text.
     /// A request body is sent with Content-Type: application/json, unless set in settings.

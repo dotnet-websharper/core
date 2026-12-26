@@ -27,6 +27,8 @@ open WebSharper.Sitelets
 open PerformanceTests
 open RouterOperators
 
+#nowarn "44" // Router.XHRWith is obsolete
+
 [<JavaScript>]
 module ClientServerTests =
 
@@ -147,7 +149,6 @@ module ClientServerTests =
                             try
                                 do! Expect testValue
                                 let! res = Router.FetchWith (baseUri testValue) (RequestOptions()) ShiftedRouter testValue
-                                            |> JavaScript.Promise.AsAsync
                                 let! text = res.Text() |> JavaScript.Promise.AsAsync
                                 arr.Add (text)
                             with e ->
@@ -214,6 +215,18 @@ module ClientServerTests =
                 let! (custom: FetchEcho) = Router.FetchJsonWith None options ShiftedRouter (UFetchEcho body)
                 equalMsg custom.Accept "application/json, text/plain" "Accept from options is kept"
                 isTrueMsg (isNull (As<obj> options.Body)) "Options are not modified"
+            }
+
+            TestIf runServerTests "#1534 Router.InferFetch" {
+                let body = { A = "fetch"; B = 42; C = true }
+                let options = RequestOptions()
+                let! response = Router.InferFetchWith (Some "/perf-tests") options (UFetchEcho body)
+                let! text = response.Text() |> JavaScript.Promise.AsAsync
+                equal (Json.Deserialize<FetchEcho> text).Body body
+                isTrueMsg (isNull (As<obj> options.Body)) "Options are not modified"
+                // no exception for the status
+                let! failed = ShiftedRouter.Fetch(UFetchStatus 418) |> Async.AwaitTask
+                equal failed.Status 418
             }
 
             TestIf runServerTests "Router.FetchText error status" {
