@@ -1204,6 +1204,21 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
         then NotResolvedClassKind.WithPrototype
         else NotResolvedClassKind.Class
 
+    // a record is compared by its fields unless it has an `Equals` method
+    if cls.IsFSharpRecord && annot.IsJavaScript && annot.Prototype <> Some false && cls.Attributes |> Seq.exists (fun a -> a.AttributeType.FullName = "Microsoft.FSharp.Core.ReferenceEqualityAttribute") then
+        let addOverride name pars ret (getBody: Expression -> list<Id> -> Expression) =
+            let mdef = Method { MethodName = name; Parameters = pars; ReturnType = NonGenericType ret; Generics = 0 }
+            let thisVar = Id.NewThis()
+            let vars = pars |> List.map (fun t -> Id.New("o", mut = false, typ = t))
+            let body = Function(vars, Some thisVar, Some (NonGenericType ret), Return (getBody (Var thisVar) vars))
+            addMethod None A.MemberAnnotation.BasicJavaScript mdef (N.Override Definitions.Obj) false None body
+        let objT = NonGenericType Definitions.Obj
+        addOverride "Equals" [ objT ] Definitions.Bool (fun this vars -> this ^=== Var vars.Head)
+        addOverride "GetHashCode" [] Definitions.Int (fun this _ ->
+            let runtimeHelpers = TypeDefinition { Assembly = "netstandard"; FullName = "System.Runtime.CompilerServices.RuntimeHelpers" }
+            let getHashCode = Method { MethodName = "GetHashCode"; Parameters = [ objT ]; ReturnType = NonGenericType Definitions.Int; Generics = 0 }
+            Call(None, NonGeneric runtimeHelpers, NonGeneric getHashCode, [ this ]))
+
     let hasWSPrototype =                
         hasWSPrototype ckind baseCls clsMembers
 

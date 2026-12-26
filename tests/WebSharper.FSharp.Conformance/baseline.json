@@ -3062,5 +3062,50 @@
   },
   "async.order": {
     "status": "pass"
+  },
+  "hash.class": {
+    "status": "pass"
+  },
+  "hash.records": {
+    "status": "pass"
+  },
+  "hash.unions": {
+    "status": "pass"
+  },
+  "hash.collections": {
+    "status": "pass"
+  },
+  "hash.tuples": {
+    "status": "pass"
+  },
+  "hash.reference": {
+    "status": "pass"
+  },
+  "hash.exception": {
+    "status": "pass"
+  },
+  "exception.equality": {
+    "status": "pass"
+  },
+  "hash.dates": {
+    "status": "pass"
+  },
+  "hash.dictionarykeys": {
+    "status": "pass"
+  },
+  "record.referenceequality": {
+    "status": "pass"
+  },
+  "hash.nullable": {
+    "status": "pass"
+  },
+  "hash.bigint": {
+    "status": "pass"
+  },
+  "hash.result": {
+    "status": "pass"
+  },
+  "hash.cancellation": {
+    "status": "pass"
   }
 }

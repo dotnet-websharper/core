@@ -32,6 +32,12 @@ let isArray (a: obj) = X<bool>
 [<Inline "$a instanceof Date">]
 let isDate (a: obj) = X<bool>
 
+/// Exceptions with fields are F# exceptions, which have structural equality. The message is not an enumerable property.
+/// Other exceptions are only equal if they are the same object, but in JavaScript only System.Exception is known not to be
+/// an F# exception, so for the others it compares the type and message.
+[<Inline "$a instanceof Error && ($a.constructor !== $b.constructor || $a.constructor === Error || $a.message !== $b.message)">]
+let areDifferentErrors (a: obj) (b: obj) = X<bool>
+
 let rec compareArrays (a: obj []) (b: obj []) =
     if a.Length < b.Length   then -1
     elif a.Length > b.Length then 1
@@ -150,6 +156,7 @@ let Equals (a: 'T) (b: 'T) : bool =
             elif isArray a && isArray b then arrayEquals (As a) (As b)
             elif isDate a && isDate b then dateEquals a b
             elif areDecimals a b then compareDecimals a b = 0
+            elif areDifferentErrors a b then false
             else objEquals (As a) (As b)
         | JS.Function ->
             if JS.In "$Func" a then

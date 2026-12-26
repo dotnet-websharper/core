@@ -37,6 +37,13 @@ namespace Conformance
     [JavaScript] public class HolderBase<T> { public T Item { get; set; } public U Map<U>(Func<T, U> f) => f(Item); }
     [JavaScript] public class IntHolder : HolderBase<int>, IHolder<int> { }
 
+    [JavaScript] public class NoHash { public int X; }
+    [JavaScript] public class WithEq { public int X; public override bool Equals(object o) => o is WithEq w && w.X == X; public override int GetHashCode() => X; }
+    [JavaScript] public struct St { public int X; public St(int x) { X = x; } }
+    [JavaScript] public record Rec(int A, string B);
+    [JavaScript] public class InitBase { public string Seen; public InitBase() { Seen = Read(); } public virtual string Read() => "base"; }
+    [JavaScript] public class InitDerived : InitBase { int n = 5; public override string Read() => $"n = {n}"; }
+
     [JavaScript] public class AutoBase { public virtual int Value { get; set; } = 1; public int Read() => Value; }
     [JavaScript] public class AutoDerived : AutoBase { public override int Value { get; set; } = 2; }
     [JavaScript] public abstract class Animal { public virtual string Sound() => "..."; public string Describe() => $"{GetName()} says {Sound()}"; protected abstract string GetName(); }
@@ -243,6 +250,18 @@ namespace Conformance
             C("valuetuple.compare", () => $"{Math.Sign((1, 2).CompareTo((1, 3)))}"),
             C("comparer.default", () => $"{Math.Sign(Comparer<string>.Default.Compare("a", "B"))},{Math.Sign(Comparer<int>.Default.Compare(2, 1))}"),
             C("equalitycomparer.default", () => B(EqualityComparer<Point>.Default.Equals(new Point(1, 1), new Point(1, 1)))),
+            C("hashcode.object", () => { var a = new NoHash { X = 1 }; var b = new NoHash { X = 1 }; return $"{a.GetHashCode() == a.GetHashCode()} {a.GetHashCode() == b.GetHashCode()} {a.Equals(b)}"; }),
+            C("hashcode.override", () => { var a = new WithEq { X = 1 }; var b = new WithEq { X = 1 }; return $"{a.GetHashCode() == b.GetHashCode()} {a.Equals(b)} {new HashSet<WithEq> { a, b }.Count}"; }),
+            C("hashcode.struct", () => { var a = new St(1); var b = new St(1); return $"{a.GetHashCode() == b.GetHashCode()} {a.Equals(b)} {new HashSet<St> { a, b, new St(2) }.Count}"; }),
+            C("hashcode.record", () => { var a = new Rec(1, "x"); var b = new Rec(1, "x"); return $"{a.GetHashCode() == b.GetHashCode()} {a.Equals(b)} {new HashSet<Rec> { a, b, new Rec(2, "x") }.Count}"; }),
+            C("hashcode.anonymous", () => { var a = new { X = 1 }; var b = new { X = 1 }; return $"{a.GetHashCode() == b.GetHashCode()} {a.Equals(b)}"; }),
+            C("hashcode.tuple", () => { var a = (1, "x"); var b = (1, "x"); return $"{a.GetHashCode() == b.GetHashCode()} {a.Equals(b)} {Tuple.Create(1, 2).GetHashCode() == Tuple.Create(1, 2).GetHashCode()}"; }),
+            C("hashcode.systemobject", () => { var a = new object(); var b = new object(); return $"{a.GetHashCode() == a.GetHashCode()} {a.GetHashCode() == b.GetHashCode()} {a.Equals(b)}"; }),
+            C("hashcode.dictionary", () => { var a = new Dictionary<int,int> { [1] = 1 }; var b = new Dictionary<int,int> { [1] = 1 }; return $"{a.GetHashCode() == a.GetHashCode()} {a.GetHashCode() == b.GetHashCode()} {a.Equals(b)}"; }),
+            C("hashcode.dictionarykey", () => { var a = new NoHash { X = 1 }; var d = new Dictionary<NoHash, string> { [a] = "a", [new NoHash { X = 1 }] = "b" }; a.X = 5; return $"{d.Count} {d[a]} {d.ContainsKey(new NoHash { X = 5 })}"; }),
+            C("hashcode.delegate", () => { Func<int> a = () => 1; Func<int> b = () => 2; return $"{a.GetHashCode() == a.GetHashCode()} {a.Equals(b)}"; }),
+            C("exception.equals", () => { var a = new Exception("a"); return $"{a.Equals(a)} {a.Equals(new Exception("a"))} {a.Equals(new Exception("b"))} {new InvalidOperationException("a").Equals(new InvalidOperationException("b"))}"; }),
+            C("field.initializer.order", () => new InitDerived().Seen),
         };
     }
 }

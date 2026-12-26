@@ -1,6 +1,7 @@
 {
   "string.equality.ref": "JavaScript strings are values: two equal strings are never different references. Compare strings with == or string.Equals.",
   "boxing.equality": "Values are not boxed in JavaScript: two boxed equal numbers compare equal by reference too. Compare unboxed values instead of relying on reference identity.",
+  "field.initializer.order": "Field initializers of a derived class run after the constructor of its base class, as JavaScript classes work. Don't call virtual members that need them from a base constructor, or set the fields in the constructor.",
   "float.precision": "`float` is a JavaScript number, so it keeps double precision instead of rounding to single. Use `double`, or a Float32Array from WebSharper.JavaScript when single-precision storage matters.",
   "array.outofrange": "Array accesses are not bounds-checked: reading past the end gives undefined instead of throwing IndexOutOfRangeException. Check Length before indexing.",
   "exception.null.deref": "Dereferencing null throws a JavaScript TypeError, not a NullReferenceException. Check for null (or use ?.) instead of catching NullReferenceException.",

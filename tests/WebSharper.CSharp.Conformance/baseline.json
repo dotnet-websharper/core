@@ -1364,6 +1364,45 @@
   "equalitycomparer.default": {
     "status": "pass"
   },
+  "hashcode.object": {
+    "status": "pass"
+  },
+  "hashcode.override": {
+    "status": "pass"
+  },
+  "hashcode.struct": {
+    "status": "pass"
+  },
+  "hashcode.record": {
+    "status": "pass"
+  },
+  "hashcode.anonymous": {
+    "status": "pass"
+  },
+  "hashcode.tuple": {
+    "status": "pass"
+  },
+  "hashcode.systemobject": {
+    "status": "pass"
+  },
+  "hashcode.dictionary": {
+    "status": "pass"
+  },
+  "hashcode.dictionarykey": {
+    "status": "pass"
+  },
+  "hashcode.delegate": {
+    "status": "pass"
+  },
+  "exception.equals": {
+    "status": "pass"
+  },
+  "field.initializer.order": {
+    "status": "known",
+    "reason": "Field initializers of a derived class run after the constructor of its base class, as JavaScript classes work. Don't call virtual members that need them from a base constructor, or set the fields in the constructor.",
+    "net": "n = 5",
+    "js": "n = undefined"
+  },
   "property.virtual.derived": {
     "status": "pass"
   },

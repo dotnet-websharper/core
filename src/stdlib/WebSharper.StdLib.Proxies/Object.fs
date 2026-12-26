@@ -23,12 +23,28 @@ namespace WebSharper
 #nowarn "864"
 open WebSharper.JavaScript
 
+/// Hash codes by the identity of objects
+[<JavaScript>]
+module private IdentityHash =
+    let private hashes : obj = JS.Inline "new WeakMap()"
+
+    let mutable private last = 0
+
+    let Get (o: obj) : int =
+        match JS.TypeOf o with
+        | JS.Object | JS.Function when not (isNull o) ->
+            if hashes?has(o) then
+                hashes?get(o)
+            else
+                last <- last + 1
+                JS.Inline("$0.set($1, $2)", hashes, o, last)
+                last
+        | _ -> Unchecked.hash o
+
 [<Proxy(typeof<System.Object>)>]
 [<Name "WebSharper.Obj">]
 [<Type "any">]
 type private ObjectProxy() =
-
-    //let mutable hash = JS.Undefined<int>
 
     [<Inline>]
     override this.GetHashCode() = Unchecked.hash this
@@ -38,11 +54,7 @@ type private ObjectProxy() =
 
     [<Name "GetHashCode">]
     member this.GetHashCodeImpl() =
-        -1
-        //if (hash ==. null) then
-        //    hash <- System.Random().Next(67108864)
-        //Object.DefineProperty(this, "GetHashCode", {| value = fun () -> hash |}) |> ignore
-        //hash
+        IdentityHash.Get this
 
     [<Name "Equals">]
     member this.EqualsImpl(obj: obj) = this ===. obj
@@ -61,24 +73,6 @@ type private ObjectProxy() =
 
     [<Inline>]
     override this.ToString() = string this
-
-/// Hash codes by the identity of objects
-[<JavaScript>]
-module private IdentityHash =
-    let private hashes : obj = JS.Inline "new WeakMap()"
-
-    let mutable private last = 0
-
-    let Get (o: obj) : int =
-        match JS.TypeOf o with
-        | JS.Object | JS.Function when not (isNull o) ->
-            if hashes?has(o) then
-                hashes?get(o)
-            else
-                last <- last + 1
-                JS.Inline("$0.set($1, $2)", hashes, o, last)
-                last
-        | _ -> Unchecked.hash o
 
 [<Proxy(typeof<System.Runtime.CompilerServices.RuntimeHelpers>)>]
 type private CompilerRuntimeHelpersProxy =
