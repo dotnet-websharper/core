@@ -1175,8 +1175,24 @@ let unmakeArrayDictionary<'K, 'V when 'K : equality> (dK: obj -> Value) (dV: obj
             Array [dK (box k); dV (box v)]
     ]
 
+/// System.DateOnly and System.TimeOnly are not in .NET Standard, so they are recognized by name.
+/// Their JSON is an ISO string like in System.Text.Json: "2024-02-29" and "13:05:09.1234567" (no fraction if it is zero).
+let (|DateOrTimeOnly|_|) (t: System.Type) =
+    match t.FullName with
+    | "System.DateOnly" -> Some "yyyy-MM-dd"
+    | "System.TimeOnly" -> Some "HH:mm:ss.FFFFFFF"
+    | _ -> None
+
 let objectEncoder dE (i: FormatSettings) (ta: TAttrs) =
     let t = ta.Type
+    match t with
+    | DateOrTimeOnly format ->
+        fun (x: obj) ->
+            match x with
+            | :? System.IFormattable as x ->
+                String (x.ToString(format, System.Globalization.CultureInfo.InvariantCulture))
+            | _ -> raise EncoderException
+    | _ ->
     if t = typeof<System.DateTime> then
         fun (x: obj) ->
             match x with
@@ -1271,6 +1287,17 @@ let rec decodeObj value =
 
 let objectDecoder dD (i: FormatSettings) (ta: TAttrs) =
     let t = ta.Type
+    match t with
+    | DateOrTimeOnly _ ->
+        let parse =
+            t.GetMethod("Parse", [| typeof<string>; typeof<System.IFormatProvider>; typeof<System.Globalization.DateTimeStyles> |])
+        fun (x: Value) ->
+            match x with
+            | String s ->
+                try parse.Invoke(null, [| box s; box System.Globalization.CultureInfo.InvariantCulture; box System.Globalization.DateTimeStyles.None |])
+                with _ -> raise (DecoderException(x, t))
+            | _ -> raise (DecoderException(x, t))
+    | _ ->
     if t = typeof<System.DateTime> then
         fun (x: Value) ->
             match i.DecodeDateTime ta x with

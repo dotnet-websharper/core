@@ -633,6 +633,17 @@ let formatValue (e: Expression) (format: string) =
 let formatNumber (e: Expression) (format: Expression) =
     Call(None, NonGeneric formattingTy, NonGeneric (formattingMeth "FormatNumber"), [ e; format ])
 
+/// Formats a DateOnly or TimeOnly value as its ToString() does
+let private formatDateValue name (e: Expression) =
+    let m =
+        Method {
+            MethodName = name
+            Parameters = [ NonGenericType Definitions.Float ]
+            ReturnType = NonGenericType Definitions.String
+            Generics = 0
+        }
+    Call(None, NonGeneric formattingTy, NonGeneric m, [ e ])
+
 [<Sealed>]
 type NumericMacro() =
     inherit Macro()
@@ -1184,7 +1195,7 @@ type String() =
             match t with
             | ConcreteType d ->
                 match d.Entity.Value.FullName with
-                | "System.Char" | "System.DateTime" | "System.Boolean" | "Microsoft.FSharp.Collections.FSharpList`1" -> stringOf t x
+                | "System.Char" | "System.DateTime" | "System.DateOnly" | "System.TimeOnly" | "System.Boolean" | "Microsoft.FSharp.Collections.FSharpList`1" -> stringOf t x
                 | "System.String" -> Binary(x, BinaryOperator.``??``, cString "null")
                 | "Microsoft.FSharp.Core.FSharpOption`1" -> optionStr "null" d.Generics.Head x
                 | n when scalarTypes.Contains n -> stringOf t x
@@ -1204,6 +1215,10 @@ type String() =
                     x
                 | "System.DateTime", _ ->
                     Appl(ItemGet(New(Global [ "Date" ], [], [x]), Value (Literal.String "toLocaleString"), Pure), [], Pure, None)
+                | "System.DateOnly", _ ->
+                    formatDateValue "FormatDateOnly" x
+                | "System.TimeOnly", _ ->
+                    formatDateValue "FormatTimeOnly" x
                 | "System.String", _ ->
                     Binary(x, BinaryOperator.``??``, cString "")
                 | "System.Boolean", _ ->
@@ -2043,6 +2058,13 @@ type DefaultOf() =
                 | "System.Double"
                 | "System.DateTime"
                 | "System.TimeSpan" -> true
+                | _ -> false)
+            -> MacroOk (Value (Int 0))
+        // not in .NET Standard
+        | ConcreteType td when
+            (match td.Entity.Value.FullName with
+                | "System.DateOnly"
+                | "System.TimeOnly" -> true
                 | _ -> false)
             -> MacroOk (Value (Int 0))
         | ConcreteType td when

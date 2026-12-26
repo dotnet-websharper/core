@@ -557,6 +557,12 @@ module Server =
     let EchoNullables (d: System.Nullable<DateTime>) (r: NullableRecord) =
         async.Return (d.HasValue && d.Value = r.D.Value && not r.N.HasValue, d, r)
 
+    type DateAndTime = { Day: DateOnly; At: TimeOnly; Until: option<TimeOnly>; Next: System.Nullable<DateOnly> }
+
+    [<Remote>]
+    let EchoDateAndTime (d: DateOnly) (t: TimeOnly) (r: DateAndTime) =
+        async.Return (d.ToString("yyyy-MM-dd") + " " + t.ToString("HH:mm:ss.fffffff"), d, t, r)
+
     /// #1629: decimal and 64-bit integer JSON is written and read with the
     /// invariant culture, also when the server culture uses a decimal comma.
     [<Remote>]
@@ -662,6 +668,25 @@ module Remoting =
                 equal x (System.Nullable d)
                 equal res r
                 equal (Json.Deserialize<Server.NullableRecord> (Json.Serialize r)) r
+            }
+
+            Test "#1235 DateOnly and TimeOnly" {
+                let d = System.DateOnly(2024, 2, 29)
+                let t = System.TimeOnly(13, 5, 9, 67)
+                let r : Server.DateAndTime = { Day = d; At = t; Until = Some System.TimeOnly.MaxValue; Next = System.Nullable (d.AddDays 1) }
+                let! s, d2, t2, r2 = Server.EchoDateAndTime d t r
+                equal s "2024-02-29 13:05:09.0670000"
+                equal d2 d
+                equal t2 t
+                equal r2 r
+                let json = Json.Serialize r
+                equal json """{"Day":"2024-02-29","At":"13:05:09.0670000","Until":"23:59:59.9999999","Next":"2024-03-01"}"""
+                equal (Json.Deserialize<Server.DateAndTime> json) r
+                let first : Server.DateAndTime = { Day = System.DateOnly.MinValue; At = System.TimeOnly(8, 30); Until = None; Next = System.Nullable() }
+                let! s, d2, t2, r2 = Server.EchoDateAndTime first.Day first.At first
+                equal s "0001-01-01 08:30:00.0000000"
+                equal d2 first.Day
+                equal r2 first
             }
 
             Test "Optional date in client-side JSON" {

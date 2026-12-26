@@ -1292,6 +1292,39 @@
   "dateonly.ops": {
     "status": "pass"
   },
+  "dateonly.parse": {
+    "status": "pass"
+  },
+  "dateonly.daynumber": {
+    "status": "pass"
+  },
+  "dateonly.todatetime": {
+    "status": "pass"
+  },
+  "dateonly.invalid": {
+    "status": "pass"
+  },
+  "timeonly": {
+    "status": "pass"
+  },
+  "timeonly.format": {
+    "status": "pass"
+  },
+  "timeonly.add": {
+    "status": "pass"
+  },
+  "timeonly.ops": {
+    "status": "pass"
+  },
+  "timeonly.convert": {
+    "status": "pass"
+  },
+  "timeonly.parse": {
+    "status": "pass"
+  },
+  "timeonly.invalid": {
+    "status": "pass"
+  },
   "dateonly.tostring": {
     "status": "pass"
   },

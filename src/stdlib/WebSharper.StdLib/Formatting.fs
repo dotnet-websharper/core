@@ -410,6 +410,10 @@ let FormatTimeSpanWith (value: float) (format: string) : string =
         | _ -> raise (System.FormatException("Input string was not in a correct format."))
     res
 
+/// TimeOnly.ToString() (a TimeOnly is the milliseconds since midnight): invariant culture, HH:mm
+let FormatTimeOnly (value: float) : string =
+    sub (FormatTimeSpan value) 0 5
+
 /// DateTime.ToString() (a DateTime is milliseconds): .NET's invariant culture "G" format, MM/dd/yyyy HH:mm:ss
 let FormatDateTime (value: float) : string =
     let d = date value

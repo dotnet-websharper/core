@@ -1316,6 +1316,8 @@ type RoslynTransformer(env: Environment) =
             Some (this.FormattingCall("FormatDateTime", [ NonGenericType Definitions.Float ], NonGenericType Definitions.String, [ e ]))
         | "System.DateOnly" ->
             Some (this.FormattingCall("FormatDateOnly", [ NonGenericType Definitions.Float ], NonGenericType Definitions.String, [ e ]))
+        | "System.TimeOnly" ->
+            Some (this.FormattingCall("FormatTimeOnly", [ NonGenericType Definitions.Float ], NonGenericType Definitions.String, [ e ]))
         | "System.Collections.Generic.KeyValuePair<TKey, TValue>" ->
             Some (withValue (fun v ->
                 Value (String "[") ^+ fmt (ItemGet(v, Value (String "K"), Pure)) ^+ Value (String ", ")
@@ -4351,7 +4353,7 @@ type RoslynTransformer(env: Environment) =
             // types whose ToString(string) proxy implements .NET format strings
             let formatted =
                 match x.FormatClause, env.SemanticModel.GetTypeInfo(x.Expression.Node).Type with
-                | Some f, (:? INamedTypeSymbol as t) when t.ContainingNamespace.ToDisplayString() = "System" && (t.Name = "DateTime" || t.Name = "DateOnly" || t.Name = "TimeSpan" || t.Name = "Guid") ->
+                | Some f, (:? INamedTypeSymbol as t) when t.ContainingNamespace.ToDisplayString() = "System" && (t.Name = "DateTime" || t.Name = "DateOnly" || t.Name = "TimeOnly" || t.Name = "TimeSpan" || t.Name = "Guid") ->
                     t.GetMembers("ToString") |> Seq.tryPick (function
                         | :? IMethodSymbol as m when not m.IsStatic && m.Parameters.Length = 1 && m.Parameters[0].Type.SpecialType = SpecialType.System_String ->
                             Some (call m (Some expr) [ Value (String f.Node.FormatStringToken.ValueText) ])

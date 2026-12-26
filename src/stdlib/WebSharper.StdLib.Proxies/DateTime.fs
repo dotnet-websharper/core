@@ -113,7 +113,7 @@ module private DateTimeHelpers =
     [<Direct "(new Date($d)).toLocaleTimeString(undefined, {hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false})">]
     let LongTime (d: obj) = X<string>
 
-    [<Direct "var d = new Date($y, $mo - 1, $d, $h, $m, $s, $ms); if ($y < 99) d.setFullYear($y); return d.getTime()">]
+    [<Direct "var d = new Date($y, $mo - 1, $d, $h, $m, $s, $ms); if ($y < 100) d.setFullYear($y); return d.getTime()">]
     let CreateUnchecked(y: int, mo: int, d: int, h: int, m: int, s: int, ms: int) = X<DateTime>
 
     /// The constructor throws for components outside the calendar (2023-02-29, month 13, hour 24), as in .NET,
@@ -461,16 +461,79 @@ type private DateTimeOffsetProxy [<Inline "{d: $d, o: $o}">] (d: D, o: int) =
     [<Inline "$a.d <= $b.d">]
     static member op_LessThanOrEqual (a: DO, b: DO) = X<bool>
 
+[<JavaScript>]
+module private DateOnlyHelpers =
+    /// days from 0001-01-01 to 1970-01-01
+    [<Literal>]
+    let EpochDayNumber = 719162
+
+    [<Inline "Math.round(($t - new Date($t).getTimezoneOffset() * 6E4) / 864E5)">]
+    let private daysFromEpoch (t: System.DateOnly) = X<int>
+
+    let DayNumber (t: System.DateOnly) = daysFromEpoch t + EpochDayNumber
+
+    let FromDayNumber (n: int) : System.DateOnly =
+        As (DateTimeHelpers.AddCalendarDays(DateTimeHelpers.CreateUnchecked(1970, 1, 1, 0, 0, 0, 0), n - EpochDayNumber))
+
+    [<Inline "new Date($t).setHours(0, 0, 0, $time)">]
+    let AddTime (t: System.DateOnly, time: System.TimeOnly) = X<D>
+
+    /// NaN if it is not a date
+    let private parse (s: string) : float =
+        // without a time, JavaScript reads the ISO format as UTC
+        if RegExp("^\\s*\\d{4}-\\d{2}-\\d{2}\\s*$").Test s then
+            Date.Parse(s.Trim() + "T00:00:00")
+        else
+            Date.Parse s
+
+    let TryParse (s: string, res: byref<System.DateOnly>) =
+        let d = parse s
+        if JS.IsNaN d then
+            res <- As D.MinValue
+            false
+        else
+            res <- As (DateTimeHelpers.DatePortion d)
+            true
+
+    let Parse (s: string) : System.DateOnly =
+        let d = parse s
+        if JS.IsNaN d then
+            raise (System.FormatException("String '" + s + "' was not recognized as a valid DateOnly."))
+        As (DateTimeHelpers.DatePortion d)
+
 /// System.DateOnly: like a DateTime, the milliseconds of local midnight of that day
 [<Proxy(typeof<System.DateOnly>)>]
 [<Type "number">]
 type private DateOnlyProxy =
 
-    [<Inline "new Date($y, $m - 1, $d).getTime()">]
-    new (y: int, m: int, d: int) = {}
+    [<Inline; Pure>]
+    static member CtorProxy (y: int, m: int, d: int) : System.DateOnly = As (DateTimeHelpers.Create(y, m, d, 0, 0, 0, 0))
 
     [<Inline>]
     static member FromDateTime(dt: D) : System.DateOnly = As (DateTimeHelpers.DatePortion(As dt))
+
+    [<Inline>]
+    static member FromDayNumber(dayNumber: int) : System.DateOnly = DateOnlyHelpers.FromDayNumber dayNumber
+
+    static member MinValue with [<Inline; JavaScript>] get() : System.DateOnly = As (DateTimeHelpers.CreateUnchecked(1, 1, 1, 0, 0, 0, 0))
+    static member MaxValue with [<Inline; JavaScript>] get() : System.DateOnly = As (DateTimeHelpers.CreateUnchecked(9999, 12, 31, 0, 0, 0, 0))
+
+    member this.DayNumber with [<Inline; JavaScript>] get() = DateOnlyHelpers.DayNumber (As this)
+
+    [<Inline>]
+    member this.ToDateTime(time: System.TimeOnly) : D = DateOnlyHelpers.AddTime(As this, time)
+
+    [<Inline>]
+    static member Parse(s: string) : System.DateOnly = DateOnlyHelpers.Parse s
+
+    [<Inline>]
+    static member TryParse(s: string, [<Out>] res: byref<System.DateOnly>) : bool = DateOnlyHelpers.TryParse(s, &res)
+
+    [<Inline>]
+    member this.CompareTo(d: System.DateOnly) = Unchecked.compare (this :> obj) (d :> obj)
+
+    [<Inline "$this == $d">]
+    member this.Equals(d: System.DateOnly) = X<bool>
 
     member this.Year with [<Inline; JavaScript>] get() = (As<D> this).Year
     member this.Month with [<Inline; JavaScript>] get() = (As<D> this).Month
@@ -490,7 +553,14 @@ type private DateOnlyProxy =
     override this.ToString() : string = WebSharper.Formatting.FormatDateOnly (As this)
 
     [<Inline>]
-    member this.ToString(format: string) : string = (As<D> this).ToString(format)
+    member this.ToString(format: string) : string =
+        (As<D> this).ToString(match format with "o" | "O" -> "yyyy-MM-dd" | f -> f)
+
+    [<Inline>]
+    member this.ToShortDateString() : string = WebSharper.Formatting.FormatDateOnly (As this)
+
+    [<Inline>]
+    member this.ToLongDateString() : string = (As<D> this).ToString("dddd, dd MMMM yyyy")
 
     [<Inline "$a == $b">]
     static member op_Equality (a: System.DateOnly, b: System.DateOnly) = X<bool>
@@ -504,3 +574,147 @@ type private DateOnlyProxy =
     static member op_LessThanOrEqual (a: System.DateOnly, b: System.DateOnly) = X<bool>
     [<Inline "$a >= $b">]
     static member op_GreaterThanOrEqual (a: System.DateOnly, b: System.DateOnly) = X<bool>
+
+[<JavaScript>]
+module private TimeOnlyHelpers =
+    let Create (h: int, m: int, s: int, ms: int) : System.TimeOnly =
+        // checks the ranges like .NET
+        DateTimeHelpers.Validate(1, 1, 1, h, m, s, ms)
+        As (((h * 60 + m) * 60 + s) * 1000 + ms)
+
+    let OfTimeSpan (t: float, paramName: string) : System.TimeOnly =
+        if t < 0. || t >= 864E5 then
+            raise (System.ArgumentOutOfRangeException(paramName, "Ticks must be between 0 and TimeOnly.MaxValue.Ticks."))
+        As t
+
+    /// Times after midnight start again from zero
+    [<Inline "($t % 864E5 + 864E5) % 864E5">]
+    let Wrap (t: float) = X<System.TimeOnly>
+
+    let IsBetween (t: System.TimeOnly, start: System.TimeOnly, ``end``: System.TimeOnly) =
+        if start <= ``end`` then start <= t && ``end`` > t
+        else start <= t || ``end`` > t
+
+    /// NaN if it is not a time
+    let private parse (s: string) : float =
+        let m = RegExp("^\\s*(\\d{1,2}):(\\d{1,2})(:(\\d{1,2})(\\.\\d+)?)?\\s*([ap]m)?\\s*$", "i").Exec s
+        if isNull m then nan else
+        let number i = JS.Inline("Number($0[$1] || 0)", m, i) : float
+        let h, min, sec = number 1, number 2, number 4
+        let fraction : float = JS.Inline("Math.round($0 * 1E7) / 1E4", number 5)
+        let pm : int = JS.Inline("$0[6] ? ($0[6].toLowerCase() == 'pm' ? 1 : 0) : -1", m)
+        if min > 59. || sec > 59. || h > 23. || pm >= 0 && (h < 1. || h > 12.) then nan else
+        let h = if pm >= 0 then h % 12. + float (pm * 12) else h
+        ((h * 60. + min) * 60. + sec) * 1000. + fraction
+
+    let TryParse (s: string, res: byref<System.TimeOnly>) =
+        let t = parse s
+        if JS.IsNaN t then
+            res <- As 0
+            false
+        else
+            res <- As t
+            true
+
+    let Parse (s: string) : System.TimeOnly =
+        let t = parse s
+        if JS.IsNaN t then
+            raise (System.FormatException("String '" + s + "' was not recognized as a valid TimeOnly."))
+        As t
+
+    let Format (t: System.TimeOnly) (format: string) =
+        match format with
+        | null | "" | "t" -> WebSharper.Formatting.FormatTimeOnly (As t)
+        | "o" | "O" -> WebSharper.Formatting.FormatTimeSpanWith (As t) "hh\\:mm\\:ss\\.fffffff"
+        | "r" | "R" | "T" -> WebSharper.Formatting.FormatTimeSpanWith (As t) "hh\\:mm\\:ss"
+        | _ -> DateTime.DateFormatter (DateTimeHelpers.CreateUnchecked(1, 1, 1, 0, 0, 0, As t)) format
+
+/// System.TimeOnly: the milliseconds since midnight, like a TimeSpan
+[<Proxy(typeof<System.TimeOnly>)>]
+[<Type "number">]
+type private TimeOnlyProxy =
+
+    [<Inline "0">]
+    new () = {}
+
+    [<Inline; Pure>]
+    static member CtorProxy (h: int, m: int) = TimeOnlyHelpers.Create(h, m, 0, 0)
+
+    [<Inline; Pure>]
+    static member CtorProxy (h: int, m: int, s: int) = TimeOnlyHelpers.Create(h, m, s, 0)
+
+    [<Inline; Pure>]
+    static member CtorProxy (h: int, m: int, s: int, ms: int) = TimeOnlyHelpers.Create(h, m, s, ms)
+
+    [<Inline; Pure>]
+    static member CtorProxy (ticks: int64) = TimeOnlyHelpers.OfTimeSpan(As (TS.FromTicks ticks), "ticks")
+
+    static member MinValue with [<Inline "0">] get() = X<System.TimeOnly>
+    static member MaxValue with [<Inline "86399999.9999">] get() = X<System.TimeOnly>
+
+    member this.Hour with [<Inline; JavaScript>] get() = (As<TS> this).Hours
+    member this.Minute with [<Inline; JavaScript>] get() = (As<TS> this).Minutes
+    member this.Second with [<Inline; JavaScript>] get() = (As<TS> this).Seconds
+    member this.Millisecond with [<Inline; JavaScript>] get() = (As<TS> this).Milliseconds
+    member this.Ticks with [<Inline; JavaScript>] get() = (As<TS> this).Ticks
+
+    [<Inline>]
+    static member FromTimeSpan(timeSpan: TS) = TimeOnlyHelpers.OfTimeSpan(As timeSpan, "ticks")
+
+    [<Inline>]
+    static member FromDateTime(dt: D) : System.TimeOnly = As (DateTimeHelpers.TimePortion(As dt))
+
+    [<Inline "$this">]
+    member this.ToTimeSpan() = X<TS>
+
+    [<Inline>]
+    member this.Add(value: TS) = TimeOnlyHelpers.Wrap (As<float> this + As<float> value)
+
+    [<Inline>]
+    member this.AddHours(value: float) = TimeOnlyHelpers.Wrap (As<float> this + value * 36E5)
+
+    [<Inline>]
+    member this.AddMinutes(value: float) = TimeOnlyHelpers.Wrap (As<float> this + value * 6E4)
+
+    [<Inline>]
+    member this.IsBetween(start: System.TimeOnly, ``end``: System.TimeOnly) = TimeOnlyHelpers.IsBetween(As this, start, ``end``)
+
+    [<Inline>]
+    static member Parse(s: string) : System.TimeOnly = TimeOnlyHelpers.Parse s
+
+    [<Inline>]
+    static member TryParse(s: string, [<Out>] res: byref<System.TimeOnly>) : bool = TimeOnlyHelpers.TryParse(s, &res)
+
+    [<Inline>]
+    override this.ToString() : string = WebSharper.Formatting.FormatTimeOnly (As this)
+
+    [<Inline>]
+    member this.ToString(format: string) : string = TimeOnlyHelpers.Format (As this) format
+
+    [<Inline>]
+    member this.ToShortTimeString() : string = WebSharper.Formatting.FormatTimeOnly (As this)
+
+    [<Inline>]
+    member this.ToLongTimeString() : string = TimeOnlyHelpers.Format (As this) "T"
+
+    [<Inline>]
+    member this.CompareTo(t: System.TimeOnly) = Unchecked.compare (this :> obj) (t :> obj)
+
+    [<Inline "$this == $t">]
+    member this.Equals(t: System.TimeOnly) = X<bool>
+
+    [<Inline>]
+    static member (-) (a: System.TimeOnly, b: System.TimeOnly) : TS = As (TimeOnlyHelpers.Wrap (As<float> a - As<float> b))
+
+    [<Inline "$a == $b">]
+    static member op_Equality (a: System.TimeOnly, b: System.TimeOnly) = X<bool>
+    [<Inline "$a != $b">]
+    static member op_Inequality (a: System.TimeOnly, b: System.TimeOnly) = X<bool>
+    [<Inline "$a < $b">]
+    static member op_LessThan (a: System.TimeOnly, b: System.TimeOnly) = X<bool>
+    [<Inline "$a > $b">]
+    static member op_GreaterThan (a: System.TimeOnly, b: System.TimeOnly) = X<bool>
+    [<Inline "$a <= $b">]
+    static member op_LessThanOrEqual (a: System.TimeOnly, b: System.TimeOnly) = X<bool>
+    [<Inline "$a >= $b">]
+    static member op_GreaterThanOrEqual (a: System.TimeOnly, b: System.TimeOnly) = X<bool>

@@ -42,7 +42,11 @@ let private getTypeDefinitionUnchecked (t: System.Type) =
     let asmName =
         match AssemblyConventions.StandardAssemblyNameForTypeNamed name with
         | Some n -> n
-        | None -> ReadAsmName t.Assembly
+        | None ->
+            match ReadAsmName t.Assembly with
+            // the implementation of what the compiler sees in the reference assembly System.Runtime, for example DateOnly
+            | "System.Private.CoreLib" -> "System.Runtime"
+            | n -> n
     Hashed {
         Assembly = asmName
         FullName = name

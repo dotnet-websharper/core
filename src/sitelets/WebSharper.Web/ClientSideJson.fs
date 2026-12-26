@@ -58,6 +58,18 @@ module Provider =
         fun () (x: System.DateTimeOffset) ->
             box (New [ "d" => x.DateTime.JS.ToISOString(); "o" => x?o ])
 
+    /// "yyyy-MM-dd"; the value of a DateOnly is the milliseconds of local midnight
+    let EncodeDateOnly () =
+        ()
+        fun () (x: System.DateTime) ->
+            box (x.ToString("yyyy-MM-dd"))
+
+    /// "HH:mm:ss", with a fraction if it is not zero; the value of a TimeOnly is the milliseconds since midnight
+    let EncodeTimeOnly () =
+        ()
+        fun () (x: System.TimeSpan) ->
+            box (x.ToString("c"))
+
     /// JSON has no NaN and infinite numbers, they are strings
     let EncodeFloat () =
         ()
@@ -209,6 +221,20 @@ module Provider =
                 System.DateTimeOffset(Date(x?d: string).Self, System.TimeSpan.FromMinutes x?o)
             else 
                 System.DateTimeOffset(Date(x :?> string).Self, System.TimeSpan.Zero)
+
+    let DecodeDateOnly() =
+        ()
+        fun () (x: obj) ->
+            // the time is there to read it as local, a date alone is UTC
+            Date(x :?> string + "T00:00:00").Self
+
+    let DecodeTimeOnly() =
+        ()
+        fun () (x: obj) ->
+            let p = (x :?> string).Split(':')
+            // as integers, so that the fraction is exact
+            let ticks : float = JS.Inline("Math.round(Number($0 || 0) * 1E7)", p.[2])
+            float p.[0] * 36E5 + float p.[1] * 6E4 + ticks / 1E4
 
     let DecodeFloat() =
         ()
@@ -557,6 +583,10 @@ module Macro =
                     ok (call "DateTime" [])
                 | C (T "System.DateTimeOffset", []) ->
                     ok (call "DateTimeOffset" [])
+                | C (T "System.DateOnly", []) ->
+                    ok (call "DateOnly" [])
+                | C (T "System.TimeOnly", []) ->
+                    ok (call "TimeOnly" [])
                 | C (T ("System.Numerics.BigInteger" | "System.Int64" | "System.UInt64"), []) ->
                     ok (call "BigInteger" [])
                 | C (td, args) ->                    

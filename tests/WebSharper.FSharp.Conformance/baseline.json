@@ -2826,6 +2826,24 @@
   "overload.dateonly": {
     "status": "pass"
   },
+  "dateonly.string": {
+    "status": "pass"
+  },
+  "dateonly.compare": {
+    "status": "pass"
+  },
+  "timeonly.string": {
+    "status": "pass"
+  },
+  "timeonly.ops": {
+    "status": "pass"
+  },
+  "timeonly.tryparse": {
+    "status": "pass"
+  },
+  "timeonly.default": {
+    "status": "pass"
+  },
   "overload.datetimeoffset": {
     "status": "pass"
   },
