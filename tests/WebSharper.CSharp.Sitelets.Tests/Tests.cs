@@ -18,6 +18,7 @@
 //
 // $end{copyright}
 using System;
+using System.Linq;
 using WebSharper;
 using WebSharper.Web;
 using WebSharper.Sitelets;
@@ -51,6 +52,29 @@ namespace WebSharper.CSharp.Sitelets.Tests
         {
             return C.Elt("div", C.Text($"Hello from an inline control with message: {msg}!"));
         }
+
+        [JavaScript]
+        public static C.Node SayHelloToAll(string msg, params string[] names)
+        {
+            return C.Elt("div", C.Text($"{msg} from an inline control to {names.Length} people: {string.Join(", ", names)}!"));
+        }
+
+        [JavaScript, Serializable]
+        public class Guest
+        {
+            public string Name;
+            public int? Age;
+        }
+
+        [JavaScript]
+        public static C.Node SayHelloToGuests(params Guest[] guests)
+        {
+            return C.Elt("div", C.Text($"Hello from an inline control to guests: {string.Join(", ", guests.Select(g => g == null ? "nobody" : g.Name + " " + g.Age))}!"));
+        }
+
+        static readonly string[] names = new[] { "Jane", "John", null };
+        static readonly string[] noNames = new string[0];
+        static readonly Guest[] guests = new[] { new Guest { Name = "Jane", Age = 42 }, null, new Guest { Name = "John" } };
 
         [JavaScript]
         public static C.Node Hello =>
@@ -88,6 +112,9 @@ namespace WebSharper.CSharp.Sitelets.Tests
                                 new WebSharper.Web.InlineControl(() => SayHello()),
                                 new WebSharper.Web.InlineControl(() => SayHello("ok")),
                                 new WebSharper.Web.InlineControl(() => SayHello(null)),
+                                new WebSharper.Web.InlineControl(() => SayHelloToAll("Hello", names)),
+                                new WebSharper.Web.InlineControl(() => SayHelloToAll("Hello", noNames)),
+                                new WebSharper.Web.InlineControl(() => SayHelloToGuests(guests)),
                                 new WebSharper.Web.InlineControl(() => Hello)
                                 ),
                         Bundle: "csharptestshome"))

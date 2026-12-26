@@ -135,6 +135,16 @@ module ClientSideInternals =
     module J = WebSharper.Core.Json
     module P = FSharp.Quotations.Patterns
 
+    /// The items of a ParamArray argument are separate arguments in JavaScript
+    let internal separateRestArg (opts: M.Optimizations) (args: obj[]) =
+        match opts.HasRestArg, Array.tryLast args with
+        | true, Some (:? System.Array as items) ->
+            let itemType = items.GetType().GetElementType()
+            Array.append args.[.. args.Length - 2] [|
+                for i in items -> if isNull i then J.Internal.MakeTypedNull itemType else i
+            |]
+        | _ -> args
+
     let getLocation' (q: Expr) =
         let (|Val|_|) e : 't option =
             match e with
@@ -343,14 +353,14 @@ type InlineControl<'T when 'T :> IControlBody>([<JavaScript; ReflectedDefinition
             let fail() =
                 failwithf "Error in InlineControl at %s: Couldn't find translation of method %s.%s. The method or type should have JavaScript attribute or a proxy, and the assembly needs to be compiled with WsFsc.exe" 
                     (getLocation' elt) declType.Value.FullName meth.Value.MethodName
-            let funcAddr =
+            let funcAddr, opts =
                 match meta.Classes.TryFind declType with
                 | Some (clsAddr, _, Some cls) ->
                     match cls.Methods.TryFind meth with
-                    | Some { CompiledForm = M.Static (a, false, AST.MemberKind.Simple) } ->
-                        clsAddr.Static(a)
-                    | Some { CompiledForm = M.Func (a, false) } ->
-                        clsAddr.Func(a)
+                    | Some { CompiledForm = M.Static (a, false, AST.MemberKind.Simple); Optimizations = opts } ->
+                        clsAddr.Static(a), opts
+                    | Some { CompiledForm = M.Func (a, false); Optimizations = opts } ->
+                        clsAddr.Func(a), opts
                     | Some _ ->
                         failwithf "Error in InlineControl at %s: Method %s.%s must be static and not inlined"
                             (getLocation' elt) declType.Value.FullName meth.Value.MethodName
@@ -358,7 +368,7 @@ type InlineControl<'T when 'T :> IControlBody>([<JavaScript; ReflectedDefinition
                 | _ -> fail()
 
             let data = 
-                args |> Seq.map (fun a ->
+                separateRestArg opts args |> Seq.map (fun a ->
                     Control.EncodeClientObject(meta, json, a)
                 )
 
@@ -430,7 +440,7 @@ type CSharpInlineControl([<JavaScript>] elt: System.Linq.Expressions.Expression<
                 let reqs = fReqs @ argReqs
                 args, declType, meth, reqs
             
-            let funcAddr =
+            let funcAddr, opts =
                 let fail() =
                     failwithf "Error in InlineControl: Couldn't find translation of method %s.%s. The method or type should have JavaScript attribute or a proxy, and the project file needs to include WebSharper.CSharp.targets" 
                         declType.Value.FullName meth.Value.MethodName
@@ -440,10 +450,10 @@ type CSharpInlineControl([<JavaScript>] elt: System.Linq.Expressions.Expression<
                     match meta.Classes.TryFind declType with
                     | Some (clsAddr, _, Some cls) ->
                         match cls.Methods.TryFind meth with
-                        | Some { CompiledForm = M.Static (a, false, AST.MemberKind.Simple) } ->
-                            clsAddr.Static(a)
-                        | Some  { CompiledForm = M.Func (a, false) } ->
-                            clsAddr.Func(a)
+                        | Some { CompiledForm = M.Static (a, false, AST.MemberKind.Simple); Optimizations = opts } ->
+                            clsAddr.Static(a), opts
+                        | Some  { CompiledForm = M.Func (a, false); Optimizations = opts } ->
+                            clsAddr.Func(a), opts
                         | Some _ -> 
                             failwithf "Error in InlineControl: Method %s.%s must be static and not inlined"
                                 declType.Value.FullName meth.Value.MethodName
@@ -451,7 +461,7 @@ type CSharpInlineControl([<JavaScript>] elt: System.Linq.Expressions.Expression<
                     | _ -> fail()
             
             let data = 
-                args |> Seq.map (fun a ->
+                separateRestArg opts args |> Seq.map (fun a ->
                     Control.EncodeClientObject(meta, json, a)
                 )
 

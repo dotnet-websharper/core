@@ -4682,6 +4682,12 @@ let scanExpression (env: Environment) (node: SyntaxNode) =
         let meth = Generic (env.SymbolReader.ReadMethod eSymbol) ma
         typ.Entity, meth.Entity
 
+    /// The type of the values passed to a parameter, the items of a `params` array can be passed separately
+    let argumentTypes (p: IParameterSymbol) =
+        match env.SymbolReader.ReadType p.Type with
+        | ArrayType (t, 1) as a when p.IsParams -> [ a; t ]
+        | t -> [ t ]
+
     let rec scan bundleScope (node: SyntaxNode) =
 
         let default'() =
@@ -4699,7 +4705,7 @@ let scanExpression (env: Environment) (node: SyntaxNode) =
                                 let etyp, emeth = getTypeAndMethod esymbol
                                 env.Compilation.AddQuotedMethod(etyp, emeth, bundleScope)
                             let pos = getSourcePos e
-                            let argTypes = esymbol.Parameters |> Seq.map (fun p -> env.SymbolReader.ReadType p.Type)
+                            let argTypes = esymbol.Parameters |> Seq.collect argumentTypes
                             for t in argTypes do
                                 if t.CanHaveDeserializer then
                                     env.Compilation.AddTypeNeedingDeserialization(t, pos, bundleScope)
@@ -4717,7 +4723,7 @@ let scanExpression (env: Environment) (node: SyntaxNode) =
                             let etyp, emeth = getTypeAndMethod esymbol
                             env.Compilation.AddQuotedMethod(etyp, emeth, bundleScope)
                         let pos = getSourcePos e
-                        let argTypes = esymbol.Parameters |> Seq.map (fun p -> env.SymbolReader.ReadType p.Type)
+                        let argTypes = esymbol.Parameters |> Seq.collect argumentTypes
                         for t in argTypes do
                             if t.CanHaveDeserializer then
                                 env.Compilation.AddTypeNeedingDeserialization(t, pos, bundleScope)

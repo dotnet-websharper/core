@@ -171,6 +171,8 @@ type FuncArgOptimization =
     | TupledFuncArg of int    
     | OutRefArg
     | InRefArg
+    /// The array of a ParamArray parameter, passed as separate arguments
+    | RestArg
 
 type Purity =
     /// Marks that a function call/property get has a side effect or depends on execution order.

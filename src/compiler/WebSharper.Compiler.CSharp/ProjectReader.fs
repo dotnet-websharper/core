@@ -485,7 +485,11 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                 // C# passes `ref`, `out` and `in` arguments as full references (get and set), and reads `out`
                 // parameters after setting them: they are typed as ByRef, no InRef/OutRef optimization
                 let ra =
-                    m.Parameters |> Seq.map (fun _ -> NotOptimizedFuncArg) 
+                    m.Parameters |> Seq.map (fun p ->
+                        match p.Type with
+                        | :? IArrayTypeSymbol when p.IsParams && m.MethodKind <> MethodKind.Constructor -> RestArg
+                        | _ -> NotOptimizedFuncArg
+                    )
                     |> List.ofSeq
                 if ra |> List.forall (fun o -> o = NotOptimizedFuncArg) then None else Some ra
         {

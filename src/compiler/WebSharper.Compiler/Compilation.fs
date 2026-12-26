@@ -1922,6 +1922,33 @@ type Compilation(meta: Info, ?hasGraph) =
             | _ -> failwith "Invalid not compiled member kind"
             |> withMacros nr
 
+        /// A function that only reads the array in its last parameter
+        let (|RestArgFunction|_|) e =
+            match e with
+            | IgnoreSourcePos.Function (ids, thisVar, ret, body) when not ids.IsEmpty ->
+                let body = RemoveRestArgDefault(List.last ids).TransformStatement(body)
+                if OnlyReadsArray(List.last ids).Get(body) then Some (ids, thisVar, ret, body) else None
+            | _ -> None
+
+        /// The project readers mark every ParamArray parameter with RestArg. It becomes a JavaScript rest parameter
+        /// here, unless the method can be called through another type or another member can be called through it
+        /// (virtual methods and interface implementations), or it could tell that it got a copy of an array passed to it.
+        let resolveRestArg isProxy (nr: NotResolvedMethod) =
+            match nr.FuncArgs with
+            | Some args when args |> List.contains RestArg ->
+                let isCallable =
+                    match nr.Kind with
+                    | N.Static | N.AsStatic | N.Instance -> not isProxy && nr.Macros.IsEmpty && nr.Generator.IsNone
+                    | _ -> false
+                match nr.Body with
+                | RestArgFunction (ids, thisVar, ret, body) when isCallable && ids.Length = args.Length ->
+                    let ids = ids |> List.mapi (fun i a -> if i = ids.Length - 1 then a.ToNonOptional().ToRest() else a)
+                    nr.Body <- Function (ids, thisVar, ret, body) |> WithSourcePosOfExpr nr.Body
+                | _ ->
+                    let args = args |> List.map (function RestArg -> NotOptimizedFuncArg | a -> a)
+                    nr.FuncArgs <- if args |> List.forall ((=) NotOptimizedFuncArg) then None else Some args
+            | _ -> ()
+
         let compiledInstanceMember (name: string) k (nr: NotResolvedMethod) =
             match nr.Kind with
             | N.Instance  
@@ -2025,7 +2052,9 @@ type Compilation(meta: Info, ?hasGraph) =
             let mutable hasInlinedCtor = false
 
             for m in members do
-                
+                match m with
+                | M.Method (_, nr) -> resolveRestArg cls.IsProxy nr
+                | _ -> ()
                 let strongName, isStatic, isError =  
                     match m with
                     | M.Constructor (_, { StrongName = sn; Kind = k }) 

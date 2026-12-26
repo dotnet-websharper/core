@@ -1132,6 +1132,7 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
         | NotOptimizedFuncArg 
         | OutRefArg
         | InRefArg -> expr
+        | RestArg -> Spread expr
         | CurriedFuncArg currying ->
             match IgnoreExprSourcePos expr with 
             | OptimizedFSharpArg(f, CurriedFuncArg arity) when arity = currying ->
@@ -1296,7 +1297,8 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
         let staticCall func =
             // for methods compiled as static because of Prototype(false)
             let trThisArg = trThisObj()
-            ApplTyped(func, (Option.toList trThisArg) @ trCallArgs(), opts.Purity, Some (meth.Entity.Value.Parameters.Length + Option.count trThisArg), funcParams true)
+            let length = if opts.HasRestArg then None else Some (meth.Entity.Value.Parameters.Length + Option.count trThisArg)
+            ApplTyped(func, (Option.toList trThisArg) @ trCallArgs(), opts.Purity, length, funcParams true)
         match info with
         | M.Instance (name, kind, _) ->
             match baseCall with
@@ -1603,8 +1605,13 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
             this.Warning("Creating delegate from inlined call, equality may not work.")
             call        
         match comp.LookupMethodInfo(typ.Entity, meth.Entity, false) with
-        | Compiled (info, _, _, _)
-        | Compiling ({ CompiledMember = info }, _, _) ->
+        | Compiled (info, opts, _, _)
+        | Compiling ({ CompiledMember = info; Optimizations = opts }, _, _) ->
+            // the delegate gets the array as a single argument
+            let withRestArg func =
+                if opts.HasRestArg then
+                    JSRuntime.ArrayAsRest func (opts.FuncArgs.Value.Length - 1)
+                else func
             match info with 
             | M.Static (name, _, kind) ->
                 match kind with
@@ -1613,10 +1620,10 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
                 | MemberKind.Setter ->
                     JSRuntime.SetterOf (this.Static(typ)) name      
                 | MemberKind.Simple ->
-                    this.Static(typ, name)
+                    this.Static(typ, name) |> withRestArg
             | M.Func (name, _)
             | M.Remote (name, _, _) ->
-                this.Static(typ, name, true)   
+                this.Static(typ, name, true) |> withRestArg
             | M.GlobalFunc (address, _) ->
                 GlobalAccess address
             | M.Instance (name, kind, _) -> 
@@ -1630,7 +1637,7 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
                         | MemberKind.Setter ->
                             JSRuntime.SetterOf (GlobalAccess addr |> getItem "prototype") name      
                         | MemberKind.Simple ->
-                            GlobalAccess addr |> getItem "prototype" |> getItem name
+                            GlobalAccess addr |> getItem "prototype" |> getItem name |> withRestArg
                     JSRuntime.BindDelegate func (this.TransformExpression thisObj.Value) 
                 | _ -> this.Error ("Cannot look up prototype for delegate creating")
             | M.Inline _ 

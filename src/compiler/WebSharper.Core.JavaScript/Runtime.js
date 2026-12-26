@@ -118,6 +118,14 @@ export function CreateFuncWithArgsRest(length, f) {
   return function (...args) { return f([args.slice(0, length), args.slice(length)]) };
 }
 
+// For a function with a rest parameter at the given index, a function that takes the items as an array.
+// It is always the same object for the same function, so that delegates made from it are equal.
+export function ArrayAsRest(func, index) {
+  return func.$ArrayAsRest ??= function (...args) {
+    return func.apply(this, args.slice(0, index).concat(args[index] ?? []));
+  };
+}
+
 export function BindDelegate(func, obj) {
   var res = func.bind(obj);
   res.$Func = func;

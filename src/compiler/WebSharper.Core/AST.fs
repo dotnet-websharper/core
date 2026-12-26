@@ -1531,6 +1531,7 @@ module JSRuntime =
     let SetOptional obj field value = runtimeFunc "SetOptional" NonPure [obj; field; value]
     let DeleteEmptyFields obj fields = runtimeFunc "DeleteEmptyFields" NonPure [obj; NewArray fields] 
     let CombineDelegates dels = runtimeFunc "CombineDelegates" Pure [dels]  
+    let ArrayAsRest func index = runtimeFunc "ArrayAsRest" Pure [func; Value (Int index)]
     let BindDelegate func obj = runtimeFunc "BindDelegate" Pure [func; obj]    
     let DelegateEqual d1 d2 = runtimeFunc "DelegateEqual" Pure [d1; d2]
     //let Curried f n = runtimeFuncI "Curried" Pure 3 [f; Value (Int n)]

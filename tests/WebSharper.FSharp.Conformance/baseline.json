@@ -3254,5 +3254,80 @@
   },
   "loop.comprehension.enumerator": {
     "status": "pass"
+  },
+  "paramarray.items": {
+    "status": "pass"
+  },
+  "paramarray.array": {
+    "status": "pass"
+  },
+  "paramarray.after.others": {
+    "status": "pass"
+  },
+  "paramarray.objects": {
+    "status": "pass"
+  },
+  "paramarray.returned": {
+    "status": "pass"
+  },
+  "paramarray.changed": {
+    "status": "pass"
+  },
+  "paramarray.null": {
+    "status": "pass"
+  },
+  "paramarray.pattern": {
+    "status": "pass"
+  },
+  "paramarray.functions": {
+    "status": "pass"
+  },
+  "paramarray.closure": {
+    "status": "pass"
+  },
+  "paramarray.sequence": {
+    "status": "pass"
+  },
+  "paramarray.tuples": {
+    "status": "pass"
+  },
+  "paramarray.kept": {
+    "status": "pass"
+  },
+  "paramarray.passed.on": {
+    "status": "pass"
+  },
+  "paramarray.arrays": {
+    "status": "pass"
+  },
+  "paramarray.inline": {
+    "status": "pass"
+  },
+  "paramarray.instance": {
+    "status": "pass"
+  },
+  "paramarray.virtual": {
+    "status": "pass"
+  },
+  "paramarray.constructor": {
+    "status": "pass"
+  },
+  "paramarray.extension": {
+    "status": "pass"
+  },
+  "paramarray.function.value": {
+    "status": "pass"
+  },
+  "paramarray.delegate": {
+    "status": "pass"
+  },
+  "paramarray.object.expression": {
+    "status": "pass"
+  },
+  "paramarray.collected": {
+    "status": "pass"
+  },
+  "paramarray.lists": {
+    "status": "pass"
   }
 }

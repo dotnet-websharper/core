@@ -251,6 +251,9 @@ let defaultValueOfParam (p: FSharpParameter) =
         else None
     )
 
+let private isParamArray (p: FSharpParameter) =
+    p.IsParamArrayArg && p.Type.HasTypeDefinition && p.Type.TypeDefinition.IsArrayType
+
 let refKindOfParam (p: FSharpParameter) =
     p.Attributes |> Seq.tryPick (fun a ->
         match a.AttributeType.FullName with
@@ -777,6 +780,8 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                                     | NotOptimizedFuncArg, Some p ->
                                         if CodeReader.isByRef x.FullType then
                                             refKindOfParam p
+                                        elif isParamArray p && (match memdef with Member.Method _ -> true | _ -> false) then
+                                            RestArg
                                         else
                                             NotOptimizedFuncArg     
                                     | _ -> fa

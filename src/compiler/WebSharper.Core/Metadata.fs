@@ -133,6 +133,12 @@ type Optimizations =
 
     member this.Purity = if this.IsPure then Pure else NonPure
 
+    /// The array of a ParamArray parameter is passed as separate arguments
+    member this.HasRestArg =
+        match this.FuncArgs with
+        | Some args -> args |> List.contains RestArg
+        | None -> false
+
 type GenericParam = 
     {
         Type : option<TSType>
@@ -592,7 +598,8 @@ type Info =
                     ci.Methods |> Seq.choose (fun (KeyValue(m, mi)) ->
                         match mi.CompiledForm with
                         | Static _ | Func _ | GlobalFunc _ ->
-                            Some (m, { CompiledForm = mi.CompiledForm; Optimizations = Optimizations.None; Generics = []; Expression = Undefined })
+                            let opts = if mi.Optimizations.HasRestArg then { Optimizations.None with FuncArgs = mi.Optimizations.FuncArgs } else Optimizations.None
+                            Some (m, { CompiledForm = mi.CompiledForm; Optimizations = opts; Generics = []; Expression = Undefined })
                         | _ -> None
                     ) |> dict
                 | None -> dict []

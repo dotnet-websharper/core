@@ -803,6 +803,143 @@ type CountVarOccurence(v) =
         this.VisitStatement(s) 
         occ
 
+/// Checks that a function works the same with a copy of the array in the variable: does not change the array,
+/// compare it with another value or null, return it, or hold it in another variable or object.
+type OnlyReadsArray(v: Id) =
+    inherit Visitor()
+
+    // methods that change or keep an argument, or check its identity
+    static let excluded =
+        HashSet [
+            "SetArray"; "SetValue"; "Fill"; "Clear"; "Sort"; "Reverse"; "Resize"
+            "SortInPlace"; "SortInPlaceBy"; "SortInPlaceWith"
+            "Add"; "Insert"; "Enqueue"; "Push"; "AddFirst"; "AddLast"
+            "IsNull"; "Equals"; "ReferenceEquals"; "PhysicalEquality"; "op_Equality"; "op_Inequality"
+        ]
+
+    let mutable ok = true
+
+    let rec isArray e =
+        match e with
+        | I.Var a -> a = v
+        | I.Cast (_, e)
+        | I.Coerce (e, _, _) -> isArray e
+        | I.Call (None, _, m, [ e ]) when m.Entity.Value.MethodName = "Box" -> isArray e
+        | _ -> false
+
+    let check e = if isArray e then ok <- false
+
+    let checkItem e =
+        match IgnoreExprSourcePos e with
+        | ItemGet (a, _, _) -> check a
+        | _ -> ()
+
+    let rec checkResult e =
+        match e with
+        | I.Conditional (_, a, b) ->
+            checkResult a
+            checkResult b
+        | I.Let (_, _, a) -> checkResult a
+        | I.Sequential es when not es.IsEmpty -> checkResult (List.last es)
+        | _ -> check e
+
+    override this.VisitReturn(a) =
+        checkResult a
+        base.VisitReturn(a)
+
+    override this.VisitItemSet(a, b, c) =
+        check a
+        check c
+        base.VisitItemSet(a, b, c)
+
+    override this.VisitVarSet(a, b) =
+        if a <> v then check b
+        base.VisitVarSet(a, b)
+
+    override this.VisitFieldSet(a, b, c, d) =
+        check d
+        base.VisitFieldSet(a, b, c, d)
+
+    override this.VisitNewTuple(a, b) =
+        List.iter check a
+        base.VisitNewTuple(a, b)
+
+    override this.VisitNewRecord(a, b) =
+        List.iter check b
+        base.VisitNewRecord(a, b)
+
+    override this.VisitNewUnionCase(a, b, c) =
+        List.iter check c
+        base.VisitNewUnionCase(a, b, c)
+
+    override this.VisitObject(a) =
+        for _, _, e in a do check e
+        base.VisitObject(a)
+
+    override this.VisitMutatingUnary(op, a) =
+        checkItem a
+        base.VisitMutatingUnary(op, a)
+
+    override this.VisitMutatingBinary(a, op, b) =
+        checkItem a
+        base.VisitMutatingBinary(a, op, b)
+
+    override this.VisitBinary(a, op, b) =
+        check a
+        check b
+        base.VisitBinary(a, op, b)
+
+    override this.VisitCoalesce(a, t, b) =
+        check a
+        base.VisitCoalesce(a, t, b)
+
+    override this.VisitCall(thisObj, typ, meth, args) =
+        let name = meth.Entity.Value.MethodName
+        if excluded.Contains name || name.StartsWith "set_" then
+            Option.iter check thisObj
+            List.iter check args
+        base.VisitCall(thisObj, typ, meth, args)
+
+    override this.VisitLet(a, b, c) =
+        check b
+        base.VisitLet(a, b, c)
+
+    override this.VisitNewVar(a, b) =
+        check b
+        base.VisitNewVar(a, b)
+
+    override this.VisitVarDeclaration(a, b) =
+        check b
+        base.VisitVarDeclaration(a, b)
+
+    member this.Get(s) =
+        this.VisitStatement s
+        ok
+
+/// Removes setting the default value `[]` of an omitted ParamArray argument, a JavaScript rest parameter does not need it
+type RemoveRestArgDefault(v: Id) =
+    inherit Transformer()
+
+    let isDefault e =
+        match e with
+        | I.VarSet (a, I.Conditional (I.Binary (I.Var b, BinaryOperator.``===``, I.Undefined), I.NewArray [], I.Var c)) ->
+            a = v && b = v && c = v
+        | _ -> false
+
+    override this.TransformSequential(es) =
+        if List.exists isDefault es then
+            match es |> List.filter (isDefault >> not) with
+            | [] -> Undefined
+            | [ e ] -> this.TransformExpression e
+            | es -> base.TransformSequential es
+        else base.TransformSequential es
+
+    override this.TransformExprStatement(e) =
+        if isDefault e then Empty else
+        match base.TransformExprStatement(e) with
+        | ExprStatement Undefined -> Empty
+        | s -> s
+
 /// Substitutes every access to an Id to a given expression
 type SubstituteVar(v, e) =
     inherit Transformer()

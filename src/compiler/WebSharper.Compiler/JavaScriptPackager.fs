@@ -881,7 +881,8 @@ let packageTypeWith (factories: bool) (output: O) (untrimmed: M.Info) (refMeta: 
             | Some fa -> 
                 (ps, fa) ||> List.map2 (fun p o ->
                     match o with
-                    | NotOptimizedFuncArg -> tsTypeOf gsArr p
+                    | NotOptimizedFuncArg
+                    | RestArg -> tsTypeOf gsArr p
                     | CurriedFuncArg i ->
                         let rec decurry i acc t =
                             if i = 0 then

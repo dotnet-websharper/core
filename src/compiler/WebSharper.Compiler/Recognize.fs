@@ -295,6 +295,7 @@ let wsRuntimeFunctions =
         "CreateFuncWithThisArgs"
         "CreateFuncWithRest"
         "CreateFuncWithArgsRest"
+        "ArrayAsRest"
         "BindDelegate"
         "CreateDelegate"
         "CombineDelegates"

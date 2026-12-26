@@ -129,6 +129,14 @@ export interface Delegate<F extends (...a: any[]) => any = (...a: any[]) => any>
   readonly $Target?: unknown
 }
 
+// For a function with a rest parameter at the given index, a function that takes the items as an array.
+// It is always the same object for the same function, so that delegates made from it are equal.
+export function ArrayAsRest(func: any, index: number) {
+  return func.$ArrayAsRest ??= function (this: any, ...args: any[]) {
+    return func.apply(this, args.slice(0, index).concat(args[index] ?? []));
+  };
+}
+
 export function BindDelegate(func: any, obj: any) {
   var res = func.bind(obj);
   res.$Func = func;

@@ -66,6 +66,7 @@ module Runner =
                 Classes.Cases ()
                 Equality.Cases ()
                 Loops.Cases ()
+                ParamArrays.Cases ()
             ]
         [|
             for (name, f) in all ->

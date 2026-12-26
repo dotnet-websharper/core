@@ -92,6 +92,11 @@ module Client =
         member this.Text = text
 
     [<JavaScript>]
+    type Widgets =
+        static member TextOf([<ParamArray>] texts: ButtonText[]) =
+            Text (texts |> Array.map (fun t -> t.Text) |> String.concat ", ")
+
+    [<JavaScript>]
     let Widget (buttonText: ButtonText) =
         Elt "button" [|Text buttonText.Text|]
 
@@ -197,6 +202,7 @@ module SampleSite =
         async {
             let! t = t
             let bt = Client.ButtonText("click me!")
+            let bts = [| Client.ButtonText("several"); Client.ButtonText("texts") |]
             return! Content.Page(
                 Title = t.Title,
                 Bundle = "samplehome",
@@ -205,6 +211,8 @@ module SampleSite =
                     yield! t.Menu
                     yield! t.Body
                     yield Content.BundleScopes [| "samplehome"; "samplecontact"; "samplelogin" |] (new Web.InlineControl<_>( Client.Widget bt )) :> _
+                    yield Content.BundleScopes [| "samplehome"; "samplecontact"; "samplelogin" |] (new Web.InlineControl<_>( Client.Widgets.TextOf bts )) :> _
+                    yield Content.BundleScopes [| "samplehome"; "samplecontact"; "samplelogin" |] (new Web.InlineControl<_>( Client.Widgets.TextOf(bt, bt) )) :> _
                 ]
             )
         }

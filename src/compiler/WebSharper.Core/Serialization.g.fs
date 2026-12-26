@@ -564,6 +564,8 @@ and w_FuncArgOptimization (w: MetaWriter) (x: WebSharper.Core.AST.FuncArgOptimiz
         w.Tag 3
     | T_FuncArgOptimization.InRefArg ->
         w.Tag 4
+    | T_FuncArgOptimization.RestArg ->
+        w.Tag 5
 
 and w_Expression (w: MetaWriter) (x: WebSharper.Core.AST.Expression) =
     match x with
@@ -1636,6 +1638,7 @@ and r_FuncArgOptimization (r: MetaReader) : WebSharper.Core.AST.FuncArgOptimizat
         T_FuncArgOptimization.TupledFuncArg(a2)
     | 3 -> T_FuncArgOptimization.OutRefArg
     | 4 -> T_FuncArgOptimization.InRefArg
+    | 5 -> T_FuncArgOptimization.RestArg
     | i -> failTag "WebSharper.Core.AST.FuncArgOptimization" i
 
 and r_Expression (r: MetaReader) : WebSharper.Core.AST.Expression =
