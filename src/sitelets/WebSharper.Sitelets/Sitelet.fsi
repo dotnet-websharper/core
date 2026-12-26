@@ -46,6 +46,11 @@ type Sitelet<'T when 'T : equality> =
     /// Constructs a protected sitelet given the filter specification.
     member Protect : verifyUser: Func<string, bool> * loginRedirect: Func<'T, 'T> -> Sitelet<'T>
 
+    /// Protects the endpoints of the sitelet, such as the targets of HTML forms, from cross-site request forgery.
+    /// Requests other than GET, HEAD and OPTIONS that a browser sends from another site get a 403 Forbidden response,
+    /// except from the given origins (for example "https://example.com").
+    member WithCsrfProtection : [<ParamArray>] allowedOrigins: string[] -> Sitelet<'T>
+
     /// Maps over the sitelet endpoint type. Can be partial if embed/unembed returns null.
     member Map<'U when 'U : equality> : embed: Func<'T, 'U> * unembed: Func<'U, 'T> -> Sitelet<'U>
         
@@ -74,6 +79,14 @@ module Sitelet =
     /// Constructs a protected sitelet given the filter specification.
     val Protect<'T when 'T : equality> :
         filter: Filter<'T> ->
+        site: Sitelet<'T> ->
+        Sitelet<'T>
+
+    /// Protects the endpoints of the sitelet, such as the targets of HTML forms, from cross-site request forgery.
+    /// Requests other than GET, HEAD and OPTIONS that a browser sends from another site get a 403 Forbidden response,
+    /// except from the given origins (for example "https://example.com").
+    val WithCsrfProtection<'T when 'T : equality> :
+        allowedOrigins: seq<string> ->
         site: Sitelet<'T> ->
         Sitelet<'T>
 

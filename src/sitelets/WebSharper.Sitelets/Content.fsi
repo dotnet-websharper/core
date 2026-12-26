@@ -188,6 +188,9 @@ module Content =
             -> ('EndPoint -> Async<Content<'OuterEndPoint>>)
             -> Async<Content<'OuterEndPoint>>
 
+    /// Responds with 403 Forbidden to requests that may be cross-site request forgeries, see Sitelet.WithCsrfProtection.
+    val internal ProtectFromCsrf : allowedOrigins: seq<string> -> content: Content<'T> -> Content<'T>
+
     /// Compiler will check the `contents` expression for any client-side calls to include in a bundle, `name` should be a constant string specifying the bundle file name without extension.
     /// The runtime will also set the given bundle to use if all required exports are found.
     val Bundle : name: string -> contents: #seq<#WebSharper.Web.INode> -> seq<WebSharper.Web.INode>

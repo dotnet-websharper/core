@@ -336,6 +336,11 @@ module ClientServerTests =
                 equal uints [| Some 12u; None; None |]
             }
 
+            TestIf runServerTests "#457 Sitelet.WithCsrfProtection" {
+                let! statuses = HttpMethods.CsrfStatuses()
+                equal statuses [| 200; 403; 403; 200; 200; 200 |]
+            }
+
             TestIf runServerTests "#960 Encoded slash in a path segment" {
                 // the server responds with the link of the parsed endpoint
                 let! text =

@@ -126,6 +126,11 @@ module Sitelet =
                 }
         }
 
+    let WithCsrfProtection (allowedOrigins: seq<string>) (site: Sitelet<'T>) : Sitelet<'T> =
+        { site with
+            Controller = { Handle = fun endpoint -> Content.ProtectFromCsrf allowedOrigins (site.Controller.Handle endpoint) }
+        }
+
     /// Constructs a singleton sitelet that contains exactly one endpoint with CORS support
     /// and serves a single content value at a given location.
     let CorsContent (location: string) (endpoint: 'T) allows (cnt: Context<'T> -> Async<Content<'T>>) =
@@ -417,6 +422,9 @@ type Sitelet<'T when 'T : equality> with
             VerifyUser = verifyUser.Invoke 
             LoginRedirect = loginRedirect.Invoke
         }
+
+    member this.WithCsrfProtection ([<ParamArray>] allowedOrigins: string[]) =
+        Sitelet.WithCsrfProtection allowedOrigins this
 
     member this.Map (embed: Func<'T, 'U>, unembed: Func<'U, 'T>) =
         Sitelet.TryMap (embed.Invoke >> ofObjNoConstraint) (unembed.Invoke >> ofObjNoConstraint) this

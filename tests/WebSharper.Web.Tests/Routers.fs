@@ -389,14 +389,14 @@ module Bug555 =
 module HttpMethods =
     open WebSharper.Sitelets.UrlHelpers
 
-    let private requestWith (m: Http.Method) (uri: string) (query: list<string * string>) =
+    let private requestWithHeaders (m: Http.Method) (uri: string) (query: list<string * string>) (headers: list<string * string>) =
         let get = Http.ParametersFromMap (Map.ofList query)
         let post = Http.ParametersFromMap (Map.ofList [ ("f", "2") ])
         let empty = Http.Request.Empty "/"
         { new Http.Request() with
             override x.Method = m
             override x.Uri = Uri(uri, UriKind.RelativeOrAbsolute)
-            override x.Headers = empty.Headers
+            override x.Headers = headers |> Seq.map (fun (n, v) -> Http.Header.Custom n v)
             override x.Post = post
             override x.Get = get
             override x.ServerVariables = empty.ServerVariables
@@ -407,7 +407,37 @@ module HttpMethods =
             override x.IsBodyTextCompleted = empty.IsBodyTextCompleted
         }
 
+    let private requestWith m uri query = requestWithHeaders m uri query []
+
     let private request m uri = requestWith m uri []
+
+    /// #457 The response statuses of a sitelet that has cross-site request forgery protection.
+    [<Remote>]
+    let CsrfStatuses () =
+        let site =
+            Sitelet.Content "/form" "form" (fun _ -> Content.Text "ok")
+            |> Sitelet.WithCsrfProtection [ "https://trusted.example" ]
+        let status m headers =
+            async {
+                let ctx =
+                    Context<string>(
+                        ApplicationPath = "/", Link = id, Json = Unchecked.defaultof<_>, Metadata = Unchecked.defaultof<_>,
+                        Dependencies = Unchecked.defaultof<_>, ResourceContext = Unchecked.defaultof<_>,
+                        Request = requestWithHeaders m "https://my.example/form" [] headers,
+                        RootFolder = "", WebRootFolder = "", UserSession = Unchecked.defaultof<_>, Environment = dict []
+                    )
+                let! response = Content.ToResponse (site.Controller.Handle "form") ctx
+                return response.Status.Code
+            }
+        async {
+            let! sameSite = status Http.Method.Post [ "Sec-Fetch-Site", "same-origin"; "Origin", "https://my.example" ]
+            let! crossSite = status Http.Method.Post [ "Sec-Fetch-Site", "cross-site"; "Origin", "https://evil.example" ]
+            let! crossSiteOld = status Http.Method.Post [ "Origin", "https://evil.example" ]
+            let! trusted = status Http.Method.Post [ "Sec-Fetch-Site", "cross-site"; "Origin", "https://trusted.example" ]
+            let! link = status Http.Method.Get [ "Sec-Fetch-Site", "cross-site" ]
+            let! notBrowser = status Http.Method.Post []
+            return [| sameSite; crossSite; crossSiteOld; trusted; link; notBrowser |]
+        }
 
     let private describe (req: Http.Request) =
         [

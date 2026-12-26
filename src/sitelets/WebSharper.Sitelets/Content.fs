@@ -682,8 +682,15 @@ module Content =
 
     let private csrfErrorBody = System.Text.Encoding.UTF8.GetBytes "CSRF"
 
+    let private csrfError headers : Http.Response =
+        {
+            Status = Http.Status.Forbidden
+            Headers = headers
+            WriteBody = Http.WriteBody (fun s -> s.Write(csrfErrorBody, 0, csrfErrorBody.Length))
+        }
+
     // Same check as for RPCs, with only explicitly listed origins trusted for cross-origin calls.
-    let private isCsrfSafe (allows: CorsAllows) (request: Http.Request) =
+    let private isCsrfSafe (allowedOrigins: seq<string>) (request: Http.Request) =
         match request.Method with
         | Http.Method.Get | Http.Method.Head | Http.Method.Options -> true
         | m ->
@@ -692,8 +699,18 @@ module Content =
                 |> Seq.tryFind (fun h -> String.Equals(h.Name, name, StringComparison.OrdinalIgnoreCase))
                 |> Option.map (fun h -> h.Value)
             let isAllowedOrigin (origin: string) =
-                allows.Origins |> Seq.exists (fun o -> String.Equals(o, origin, StringComparison.OrdinalIgnoreCase))
+                allowedOrigins |> Seq.exists (fun o -> String.Equals(o, origin, StringComparison.OrdinalIgnoreCase))
             snd (Web.CsrfCheck.Check(m.ToString(), request.Uri, getHeader, isAllowedOrigin))
+
+    let ProtectFromCsrf (allowedOrigins: seq<string>) (content: Content<'T>) : Content<'T> =
+        let allowedOrigins = Array.ofSeq allowedOrigins
+        CustomContentAsync <| fun ctx ->
+            if isCsrfSafe allowedOrigins ctx.Request then
+                match content with
+                | CustomContent f -> async.Return (f ctx)
+                | CustomContentAsync f -> f ctx
+            else
+                async.Return (csrfError [])
 
     let Cors (cors: Cors<'T>) (allows: CorsAllows -> CorsAllows) (content: 'T -> Async<Content<'U>>) : Async<Content<'U>> =
         let allows = allows (defaultArg cors.DefaultAllows CorsAllows.Empty)
@@ -731,12 +748,8 @@ module Content =
             |> async.Return
         | Some ep ->
             CustomContentAsync <| fun ctx -> async {
-                if allows.CsrfProtection && not (isCsrfSafe allows ctx.Request) then
-                    return {
-                        Status = Http.Status.Forbidden
-                        Headers = headers ctx
-                        WriteBody = Http.WriteBody (fun s -> s.Write(csrfErrorBody, 0, csrfErrorBody.Length))
-                    }
+                if allows.CsrfProtection && not (isCsrfSafe allows.Origins ctx.Request) then
+                    return csrfError (headers ctx)
                 else
                     let! content = content ep
                     let! resp =
