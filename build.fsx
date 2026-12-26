@@ -167,9 +167,12 @@ Target.create "Prepare" <| fun _ ->
     // make netstandardtypes.txt
     let f = FileInfo("src/compiler/WebSharper.Core/netstandardtypes.txt")
     if not f.Exists then
-        let asm =
-            "packages/includes/NETStandard.Library.Ref/ref/netstandard2.1/netstandard.dll"
-            |> Mono.Cecil.AssemblyDefinition.ReadAssembly
+        let asmPath = "packages/includes/NETStandard.Library.Ref/ref/netstandard2.1/netstandard.dll"
+        // `paket restore` trusts its cache file in paket-files, and does nothing when only the packages folder is missing
+        if not (File.Exists asmPath) then
+            let res = DotNet.exec id "paket" "restore --group includes --force"
+            if not res.OK then failwith "dotnet paket restore failed"
+        let asm = Mono.Cecil.AssemblyDefinition.ReadAssembly asmPath
         use s = f.OpenWrite()
         use w = new StreamWriter(s)
         w.WriteLine(asm.FullName)
