@@ -391,6 +391,7 @@ type QuotationCompiler (meta : M.Info) =
                             IsStatic = f.IsStatic
                             IsOptional = fAnnot.Kind = Some A.MemberKind.OptionalField 
                             IsReadonly = f.IsInitOnly
+                            IsOverride = false
                             FieldType = Reflection.ReadType f.FieldType
                             Order = i 
                         }

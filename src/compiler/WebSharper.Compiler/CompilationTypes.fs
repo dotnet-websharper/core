@@ -78,6 +78,8 @@ module NotResolved =
             IsStatic : bool
             IsOptional : bool 
             IsReadonly : bool
+            /// The backing field of an auto-property that overrides an inherited one, both properties use the same JavaScript field
+            IsOverride : bool
             FieldType : Type
             Order : int
         }

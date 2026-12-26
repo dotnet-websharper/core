@@ -2559,6 +2559,10 @@ type Compilation(meta: Info, ?hasGraph) =
             match m with
             | M.Method (_, { Kind = N.Implementation _ }) -> true
             | _ -> false
+        let isOverridingField m =
+            match m with
+            | M.Field (_, { IsOverride = true }) -> true
+            | _ -> false
            
         // TODO: check nothing is hiding (exclude overrides and implementations)
         for KeyValue(typ, ms) in namedInstanceMembers do
@@ -2566,7 +2570,7 @@ type Compilation(meta: Info, ?hasGraph) =
             for m, n in ms do
                 //pr.Add n |> ignore
                 let (_, k) = this.GetMemberNameAndKind(m)
-                if not (Resolve.addInstanceMemberToClass pr (n, k) || objectMethods.Contains n || isImplementation m) then
+                if not (Resolve.addInstanceMemberToClass pr (n, k) || objectMethods.Contains n || isImplementation m || isOverridingField m) then
                     printerrf "Instance member name conflict on type %s name %s" typ.Value.FullName n
                 nameInstanceMember typ n k m      
 

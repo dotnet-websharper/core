@@ -37,6 +37,8 @@ namespace Conformance
     [JavaScript] public class HolderBase<T> { public T Item { get; set; } public U Map<U>(Func<T, U> f) => f(Item); }
     [JavaScript] public class IntHolder : HolderBase<int>, IHolder<int> { }
 
+    [JavaScript] public class AutoBase { public virtual int Value { get; set; } = 1; public int Read() => Value; }
+    [JavaScript] public class AutoDerived : AutoBase { public override int Value { get; set; } = 2; }
     [JavaScript] public abstract class Animal { public virtual string Sound() => "..."; public string Describe() => $"{GetName()} says {Sound()}"; protected abstract string GetName(); }
     [JavaScript] public class Dog : Animal { public override string Sound() => "woof"; protected override string GetName() => "dog"; }
     [JavaScript] public class Puppy : Dog { public override string Sound() => base.Sound() + "!"; protected override string GetName() => "puppy"; }
@@ -181,6 +183,7 @@ namespace Conformance
             C("interface.abstract.member", () => { IGreeter a = new ConcreteGreeter(); return a.Name + "|" + a.Greet(); }),
             C("interface.inherited.generic", () => { IHolder<int> a = new IntHolder(); a.Item = 4; return $"{a.Item}" + "|" + a.Map(x => "m" + x); }),
             C("virtual.dispatch", () => new Dog().Describe() + "|" + new Puppy().Describe()),
+            C("property.override.auto", () => { var d = new AutoDerived(); AutoBase b = d; var before = b.Value; b.Value = 5; return $"{before},{d.Value},{b.Read()},{new AutoBase().Value}"; }),
             C("new.hiding", () => { var h = new Hider(); Dog d = h; return h.Sound() + "|" + d.Sound(); }),
             C("generic.constraint", () => B(new Box<int>(5).Bigger(3)) + "," + B(new Box<string>("a").Bigger("b"))),
             C("generic.default", () => $"{Box<int>.Default()}|{Box<string>.Default() ?? "null"}"),

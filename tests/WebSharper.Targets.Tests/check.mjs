@@ -599,6 +599,25 @@ let Main () =
   },
 };
 
+/** Tests of what the compiler reports */
+Object.assign(bundleTests, {
+  // #1775 both properties use the same JavaScript field, hiding a property with another one is still an error
+  async "override-auto-property-cs"(name) {
+    const p = new Project(name, "cs", {
+      "Main.cs": `using WebSharper;
+namespace App;
+[JavaScript] public class Base { public virtual int Value { get; set; } = 1; public int Hidden { get; set; } = 1; }
+[JavaScript] public class Derived : Base { public override int Value { get; set; } = 2; }
+[JavaScript] public class Hiding : Base { public new int Hidden { get; set; } = 2; }
+`,
+      "wsconfig.json": `{ "project": "library" }`,
+    }, { sources: ["Main.cs"] });
+    const output = await p.build().then(() => "", e => e.message);
+    const conflicts = [...new Set(output.match(/Instance member name conflict.*?(?= \[|\r|\n)/g))];
+    assert.deepEqual(conflicts, ["Instance member name conflict on type App.Hiding name Hidden"]);
+  },
+});
+
 fs.rmSync(work, { recursive: true, force: true });
 const runs = Object.entries(tests).flatMap(([name, test]) => Object.keys(langs).map(lang => ({ name: `${name}-${lang}`, lang, test })))
   .concat(Object.entries(bundleTests).map(([name, test]) => ({ name, test })))

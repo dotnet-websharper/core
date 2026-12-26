@@ -1175,6 +1175,9 @@
   "virtual.dispatch": {
     "status": "pass"
   },
+  "property.override.auto": {
+    "status": "pass"
+  },
   "new.hiding": {
     "status": "pass"
   },

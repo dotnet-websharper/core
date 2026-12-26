@@ -1250,7 +1250,11 @@ let packageTypeWith (factories: bool) (output: O) (untrimmed: M.Info) (refMeta: 
                     tsTypeOf gsArr ft
                 match f.CompiledForm with
                 | M.InstanceField name ->
-                    members.Add <| ClassProperty(propInfo false access false, name, fTyp, None)
+                    // the field of an overriding auto-property, TypeScript only accepts it again with an initial value
+                    let isRedeclared =
+                        output = O.TypeScript && baseClassInfos.Value.Values |> Seq.exists (fun (b, _) ->
+                            b.Fields.Values |> Seq.exists (fun bf -> bf.CompiledForm = M.InstanceField name))
+                    members.Add <| ClassProperty(propInfo false access false, name, fTyp, if isRedeclared then Some Undefined else None)
                 | M.OptionalField name ->
                     // holds the value itself, and is left out when None
                     let fTyp =

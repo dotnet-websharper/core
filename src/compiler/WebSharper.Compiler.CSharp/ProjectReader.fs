@@ -1662,6 +1662,7 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                     IsStatic = false
                     IsOptional = false
                     IsReadonly = false
+                    IsOverride = false
                     FieldType = ftype 
                     Order = i
                 }
@@ -1714,6 +1715,7 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                         IsStatic = f.IsStatic
                         IsOptional = k = A.MemberKind.OptionalField 
                         IsReadonly = f.IsReadOnly
+                        IsOverride = (match backingForProp with Some p -> p.IsOverride | _ -> false)
                         FieldType = sr.ReadType f.Type 
                         Order = i
                     }
@@ -1731,6 +1733,7 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                 IsStatic = f.IsStatic
                 IsOptional = false
                 IsReadonly = false
+                IsOverride = false
                 FieldType = sr.ReadType f.Type 
                 Order = i
             }
