@@ -155,6 +155,12 @@
   "int.compareto": {
     "status": "pass"
   },
+  "parse.formatprovider": {
+    "status": "pass"
+  },
+  "tryparse.formatprovider": {
+    "status": "pass"
+  },
   "split.basic": {
     "status": "pass"
   },

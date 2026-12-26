@@ -85,6 +85,8 @@ namespace Conformance
             C("double.equality.nan", () => $"{B(double.NaN == double.NaN)},{B(double.NaN.Equals(double.NaN))}"),
             C("float.precision", () => { float f = 0.1f; return $"{f}|{(double)f}"; }),
             C("int.compareto", () => $"{3.CompareTo(5)},{5.CompareTo(5)}," + "b".CompareTo("a")),
+            C("parse.formatprovider", () => $"{int.Parse("12", CultureInfo.InvariantCulture)} {long.Parse("13", CultureInfo.InvariantCulture)} {double.Parse("1.5", CultureInfo.InvariantCulture)} {byte.Parse("7", CultureInfo.InvariantCulture)} {float.Parse("2.5", CultureInfo.InvariantCulture)}"),
+            C("tryparse.formatprovider", () => $"{int.TryParse("12", CultureInfo.InvariantCulture, out var a)} {a} {double.TryParse("x", CultureInfo.InvariantCulture, out var b)} {b}"),
         };
     }
 }
