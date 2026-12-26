@@ -395,6 +395,10 @@ type internal TypeBuilder(resolver: ReferenceResolver) =
     member b.SystemType = systemType
     member b.Void = voidType
 
+/// A type parameter is used where it is not defined
+exception internal TypeParameterNotFound with
+    override this.Message = "Generic parameter not found."
+
 [<Sealed>]
 type internal TypeConverter private (tB: TypeBuilder, types: Types, genTypes: GenericTypes, 
                                 genericsByPosition: GenericParam [], genericsById: Type.Id -> GenericParam) =
@@ -406,7 +410,7 @@ type internal TypeConverter private (tB: TypeBuilder, types: Types, genTypes: Ge
             if id.Name = "" then tB.Object else
             failwithf "Type definition not included in assembly definition: %s" id.Name
 
-    static let noGenerics _ = failwith "Generic parameter not found."
+    static let noGenerics _ = raise TypeParameterNotFound
 
     new (tB, types, genTypes) =
         TypeConverter(tB, types, genTypes, Array.empty, noGenerics)
@@ -789,7 +793,10 @@ type internal MemberConverter
             | Some (Code.BasicInline _), _
             | _, Some (Code.BasicInline _) -> Type.Normalize p.Type
             | _ -> Type.TransformOption true (Type.Normalize p.Type)
-        let ty = tC.TypeReference (t, td)
+        let ty =
+            try tC.TypeReference (t, td)
+            with TypeParameterNotFound ->
+                failwithf "Property '%s' of type '%s' has a type parameter: only types and methods can be generic, define a method instead" p.Name td.Name
         //let name = iG.GetPropertySourceName p
         let pD = PropertyDef(name, ty)
         do
