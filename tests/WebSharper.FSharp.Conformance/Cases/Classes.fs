@@ -115,6 +115,46 @@ type ByDifference =
 let private lengthOf (a: Array) = a.Length
 
 [<JavaScript>]
+type GetSet() =
+    let mutable v = 1
+    abstract V : int with get, set
+    default this.V with get() = v and set x = v <- x
+
+[<JavaScript>]
+type GetOnly() =
+    inherit GetSet()
+    override this.V with get() = base.V + 100
+
+[<JavaScript>]
+type SetOnly() =
+    inherit GetOnly()
+    override this.V with set x = base.V <- x * 2
+
+[<JavaScript>]
+type BaseF() =
+    member val P = 2 with get, set
+    abstract VP : int with get, set
+    default val VP = 3 with get, set
+
+[<JavaScript>]
+type DerF() =
+    inherit BaseF()
+    member this.R() =
+        base.P <- base.P + 5
+        base.VP <- base.VP * 2
+        base.P * 100 + base.VP
+
+[<JavaScript>]
+type DerV() =
+    inherit BaseF()
+    override this.VP with get() = base.VP + 1 and set x = base.VP <- x + 1
+
+[<JavaScript>]
+type DerVal() =
+    inherit BaseF()
+    override val VP = 30 with get, set
+
+[<JavaScript>]
 let Cases () =
     [
         C "class.self.let" (fun () -> let s = SelfLet 3 in J [ s.Show(); s.Show(); s.Text ])
@@ -151,6 +191,18 @@ let Cases () =
             StaticLet() |> ignore
             string (StaticLet.Created - before) + J StaticLet.Names)
         C "class.array.length" (fun () -> J [ string [| 1; 2 |].Length; string (Array.length [| 1 |]); string (Array2D.zeroCreate<int> 2 3).Length; string (lengthOf [| 1; 2; 3 |]); string ([| [| 1; 2 |] |].[0].Length); string (Array.filter (fun x -> x > 1) [| 1; 2; 3 |]).Length ])
+        C "class.property.override.oneaccessor" (fun () ->
+            let a = GetOnly() :> GetSet
+            let b = SetOnly() :> GetSet
+            a.V <- 5; b.V <- 5
+            sprintf "%d %d" a.V b.V)
+        C "class.property.base.field" (fun () -> string (DerF().R()))
+        C "class.property.override.val" (fun () ->
+            let d = DerV() :> BaseF
+            d.VP <- 5
+            let e = DerVal() :> BaseF
+            e.VP <- e.VP + 1
+            sprintf "%d %d" d.VP e.VP)
         C "map.comparer.difference" (fun () ->
             let m = [ 5; 1; 9; 3; 7 ] |> List.map (fun n -> { N = n }, string n) |> Map.ofList
             let s = set [ for n in [ 8; 2; 6; 4; 2 ] -> { N = n } ]

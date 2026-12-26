@@ -64,6 +64,7 @@ namespace Conformance
             all.AddRange(LinqCases.Cases());
             all.AddRange(Language.Cases());
             all.AddRange(Types.Cases());
+            all.AddRange(Properties.Cases());
             all.AddRange(Ordering.Cases());
             all.AddRange(StdLibOverloads.Cases());
             var res = new List<string>();

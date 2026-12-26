@@ -1358,6 +1358,63 @@
   "equalitycomparer.default": {
     "status": "pass"
   },
+  "property.virtual.derived": {
+    "status": "pass"
+  },
+  "property.virtual.derived2": {
+    "status": "pass"
+  },
+  "property.virtual.plain": {
+    "status": "pass"
+  },
+  "property.virtual.init": {
+    "status": "pass"
+  },
+  "property.virtual.abstract.body": {
+    "status": "pass"
+  },
+  "property.virtual.field": {
+    "status": "pass"
+  },
+  "property.virtual.generic": {
+    "status": "pass"
+  },
+  "property.virtual.roctor": {
+    "status": "pass"
+  },
+  "property.virtual.record": {
+    "status": "pass"
+  },
+  "property.virtual.name": {
+    "status": "pass"
+  },
+  "property.virtual.sealed": {
+    "status": "pass"
+  },
+  "property.virtual.intf": {
+    "status": "pass"
+  },
+  "property.virtual.ctor": {
+    "status": "pass"
+  },
+  "property.abstract.auto": {
+    "status": "pass"
+  },
+  "property.interface.auto": {
+    "status": "pass"
+  },
+  "property.override.oneaccessor": {
+    "status": "pass"
+  },
+  "property.base.field": {
+    "status": "pass"
+  },
+  "property.body.overridden.by.auto": {
+    "status": "pass"
+  },
+  "property.hiding": {
+    "status": "pass"
+  },
   "order.field": {
     "status": "pass"
   },

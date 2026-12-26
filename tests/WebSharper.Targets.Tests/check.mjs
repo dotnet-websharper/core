@@ -645,7 +645,7 @@ async function proxyWarnings(name, lang, main) {
 
 /** Tests of what the compiler reports */
 Object.assign(bundleTests, {
-  // #1775 both properties use the same JavaScript field, hiding a property with another one is still an error
+  // #1775 no name conflicts for overriding and hiding a property
   async "override-auto-property-cs"(name) {
     const p = new Project(name, "cs", {
       "Main.cs": `using WebSharper;
@@ -656,9 +656,7 @@ namespace App;
 `,
       "wsconfig.json": `{ "project": "library" }`,
     }, { sources: ["Main.cs"] });
-    const output = await p.build().then(() => "", e => e.message);
-    const conflicts = [...new Set(output.match(/Instance member name conflict.*?(?= \[|\r|\n)/g))];
-    assert.deepEqual(conflicts, ["Instance member name conflict on type App.Hiding name Hidden"]);
+    assert.doesNotMatch(await p.build(), /Instance member name conflict/);
   },
 
   // #962 decimal and Complex are only supported by WebSharper.MathJS

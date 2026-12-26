@@ -115,6 +115,17 @@ module Provider =
                 | _ -> failwith "Invalid field option kind")
             o
 
+    /// For classes having fields with another name in JSON: pairs of the name in the object and in JSON
+    let EncodeFieldNames (enc: unit -> 'T -> obj) (names: (string * string)[]) : (unit -> 'T -> obj) =
+        ()
+        fun () x ->
+            let o = enc () x
+            for field, name in names do
+                if JS.HasOwnProperty o field then
+                    o?(name) <- o?(field)
+                    JS.Delete o field
+            o
+
     let EncodeUnion (_: obj) (discr: obj) (cases: (string * (string * string * (unit -> obj -> obj) * OptionalFieldKind)[])[]) : (unit -> 'T -> obj) =
         ()
         fun () x ->
@@ -287,6 +298,16 @@ module Provider =
                         o?(name) <- (dec () x?(name))
                 | _ -> failwith "Invalid field option kind")
             if t ===. JS.Undefined then As<'T> o else t o
+
+    /// For classes having fields with another name in JSON: pairs of the name in the object and in JSON
+    let DecodeFieldNames (dec: unit -> obj -> 'T) (names: (string * string)[]) : (unit -> obj -> 'T) =
+        ()
+        fun () (x: obj) ->
+            let o = JS.Inline("Object.assign({}, $0)", x) : obj
+            for field, name in names do
+                if JS.HasOwnProperty x name then
+                    o?(field) <- x?(name)
+            dec () o
 
     let DecodeClass (t: obj -> 'T) (fields: (string * (unit -> obj -> obj) * OptionalFieldKind)[]) (subClassDecoders: (unit -> obj -> 'T)[]) : (unit -> obj -> 'T) =
         ()
@@ -881,6 +902,25 @@ module Macro =
                                 | _ -> None
                             )
                             |> Array.ofSeq
+                        // the field of an auto-property that has its own accessors is named `Name$field`, see
+                        // AutoProperties in the C# ProjectReader
+                        let fieldNames =
+                            let rec collect (cls: M.IClassInfo) =
+                                [
+                                    for KeyValue(n, f) in cls.Fields do
+                                        match f.CompiledForm with
+                                        | M.InstanceField jsName when n.EndsWith ">k__BackingField" && jsName.EndsWith "$field" ->
+                                            NewArray [ cString jsName; cString (jsName.Substring(0, jsName.Length - 6)) ]
+                                        | _ -> ()
+                                    match cls.BaseClass |> Option.bind (fun b -> comp.GetClassInfo b.Entity) with
+                                    | Some bCls -> yield! collect bCls
+                                    | None -> ()
+                                ]
+                            collect cls
+                        let ok e =
+                            match fieldNames with
+                            | [] -> ok e
+                            | _ -> ok (call "FieldNames" [ e; NewArray fieldNames ])
                         let getFields (cls: M.IClassInfo) =
                             let rec collect acc (cls: M.IClassInfo) =
                                 match cls.BaseClass with

@@ -458,7 +458,7 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
             let a = 
                 sr.AttributeReader.GetMemberAnnot(annot, x.Attributes)
                 |> fixMemberAnnot getAnnot cls x
-            annotations.Add(mem, a)
+            annotations[mem] <- a // an overriding property with a single accessor is read as that accessor
             a
 
     let stubs = HashSet()
@@ -1490,7 +1490,8 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                     IsStatic = f.IsStatic
                     IsOptional = fAnnot.Kind = Some A.MemberKind.OptionalField && CodeReader.isOption f.FieldType
                     IsReadonly = not f.IsMutable
-                    IsOverride = false
+                    NameHint = None
+                    Overrides = None
                     FieldType = sr.ReadType clsTparams f.FieldType
                     Order = i
                 }
@@ -1960,7 +1961,8 @@ let transformAssemblyWith (logger: LoggerBase) (comp : Compilation) assemblyName
                                     IsStatic = true
                                     IsOptional = false
                                     IsReadonly = not (sc.MutableFields.Contains f)
-                                    IsOverride = false
+                                    NameHint = None
+                                    Overrides = None
                                     FieldType = t
                                     Order = 0
                                 } 

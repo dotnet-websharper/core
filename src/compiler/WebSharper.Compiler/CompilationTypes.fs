@@ -78,8 +78,11 @@ module NotResolved =
             IsStatic : bool
             IsOptional : bool 
             IsReadonly : bool
-            /// The backing field of an auto-property that overrides an inherited one, both properties use the same JavaScript field
-            IsOverride : bool
+            /// Preferred JavaScript name if there is no StrongName, instead of the .NET name
+            NameHint : option<string>
+            /// For the backing field of an auto-property that overrides an inherited one: the type and an accessor method
+            /// of the original property. The field uses the JavaScript name of the original property.
+            Overrides : option<TypeDefinition * Method>
             FieldType : Type
             Order : int
         }

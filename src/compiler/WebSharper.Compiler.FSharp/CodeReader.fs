@@ -1230,6 +1230,12 @@ and transformWithoutCopy (env: Environment) (expr: FSharpExpr) =
                             ItemGet(tr lengthOfArray.Value, Value (String "length"), NoSideEffect)
                         else
                             let mt = Generic m (methodGenerics |> List.map (sr.ReadType env.TParams) |> useInlineTypeArgs)
+                            // `super` only has the methods and accessors, the field of a `member val` is on `this`
+                            let trTarget e =
+                                match e with
+                                | P.BaseValue _ when (meth.IsPropertyGetterMethod || meth.IsPropertySetterMethod) && not meth.IsDispatchSlot ->
+                                    env.ThisVar
+                                | _ -> trTarget e
                             if isInstance then
                                 Call (Option.map trTarget this, t, mt, args)
                             else 

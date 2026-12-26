@@ -285,7 +285,16 @@ let rec outerTypeParameterCount (m: IMethodSymbol) =
         outerTypeParameterCount c + c.TypeParameters.Length
     | _ -> Seq.length (allTypeParameters m.ContainingType)
 
+/// The getter of a property, inherited if the property is an override of only the setter
+let rec getMethodOf (p: IPropertySymbol) =
+    if isNull p.GetMethod && not (isNull p.OverriddenProperty) then getMethodOf p.OverriddenProperty else p.GetMethod
+
+/// The setter of a property, inherited if the property is an override of only the getter
+let rec setMethodOf (p: IPropertySymbol) =
+    if isNull p.SetMethod && not (isNull p.OverriddenProperty) then setMethodOf p.OverriddenProperty else p.SetMethod
+
 type SymbolReader(comp : WebSharper.Compiler.Compilation) as self =
+    let mutable isFieldProperty = fun (_: IPropertySymbol) -> false
     let getTypeFullName (t: ITypeSymbol) =
         let rec getNamespaceOrTypeAddress acc (symbol: INamespaceOrTypeSymbol) =
             match symbol.ContainingNamespace with
@@ -541,6 +550,11 @@ type SymbolReader(comp : WebSharper.Compiler.Compilation) as self =
                 let o = x.OriginalDefinition
                 Member.Method (not o.IsStatic, getMeth o)
         |> comp.ResolveProxySignature
+
+    /// Checks if the property is an auto-property compiled to a JavaScript field alone. Set for the types being compiled.
+    member this.IsFieldProperty
+        with get() = isFieldProperty
+        and set f = isFieldProperty <- f
 
     member this.ReadMemberImpl (x: IMethodSymbol) =
         getMeth x.OriginalDefinition    
@@ -1120,7 +1134,7 @@ type RoslynTransformer(env: Environment) =
         | :? IFieldSymbol as f -> FieldGet((getTarget()), sr.ReadNamedType f.ContainingType, f.Name) 
         | :? IEventSymbol as e -> FieldGet((getTarget()), sr.ReadNamedType e.ContainingType, e.Name)
         | :? IPropertySymbol as p ->
-            call p.GetMethod (getTarget()) [] // TODO: indexed properties?
+            call (getMethodOf p) (getTarget()) [] // TODO: indexed properties?
         | :? IMethodSymbol as m -> 
             let conv = env.SemanticModel.GetConversion(x.Node)
             if not conv.Exists || conv.IsIdentity then Var env.This.Value
@@ -1736,12 +1750,12 @@ type RoslynTransformer(env: Environment) =
         let inst = Id.New("$i", mut = false)
         let length =
             match op.LengthSymbol with
-            | :? IPropertySymbol as p -> call p.GetMethod (Some (Var inst)) []
+            | :? IPropertySymbol as p -> call (getMethodOf p) (Some (Var inst)) []
             | s -> failwithf "Unexpected length symbol for implicit indexer: %O" s
         let body =
             match op.IndexerSymbol with
             | :? IPropertySymbol as p ->
-                call p.GetMethod (Some (Var inst)) [ this.IndexOffset(argument, length) ]
+                call (getMethodOf p) (Some (Var inst)) [ this.IndexOffset(argument, length) ]
             | :? IMethodSymbol as m ->
                 let getOffsetAndLength = this.IndexOrRangeType("Range").GetMembers("GetOffsetAndLength") |> Seq.exactlyOne :?> IMethodSymbol
                 let range = this.TransformExpression (ExpressionData.FromNode argument)
@@ -1801,7 +1815,7 @@ type RoslynTransformer(env: Environment) =
             List.fold (fun e a -> ItemGet(e, a, NoSideEffect)) expression argumentList
         else
             let bindings, target, arguments = this.ReadIndexerTarget(node, expression)
-            call symbol.GetMethod (Some target) arguments
+            call (getMethodOf symbol) (Some target) arguments
             |> List.foldBack (fun (v, e) body -> Let(v, e, body)) bindings
 
     member this.TransformElementAccessExpression (x: ElementAccessExpressionData) : _ =
@@ -2264,22 +2278,22 @@ type RoslynTransformer(env: Environment) =
                         | Some i -> Var i
                         | None -> Var env.Conditional.Value
                 let bindings, target, arguments = this.ReadIndexerTarget(x.Left.Node, expression)
-                let set value = call leftSymbol.SetMethod (Some target) (arguments @ [ value ])
+                let set value = call (setMethodOf leftSymbol) (Some target) (arguments @ [ value ])
                 let right = x.Right |> trR.TransformExpression |> this.CopyIfMutableStruct x.Right.Node
                 let result =
                     match x.Kind with
                     | AssignmentExpressionKind.SimpleAssignmentExpression -> withResultValue right set
                     | AssignmentExpressionKind.CoalesceAssignmentExpression ->
                         let old = Id.New(mut = false)
-                        Let(old, call leftSymbol.GetMethod (Some target) arguments,
+                        Let(old, call (getMethodOf leftSymbol) (Some target) arguments,
                             Conditional(Var old ^== Value Null, withResultValue right set, Var old))
                     | _ ->
                         let symbol = env.SemanticModel.GetSymbolInfo(x.Node).Symbol :?> IMethodSymbol
                         let opTyp, operator = getTypeAndMethod symbol
-                        let left = call leftSymbol.GetMethod (Some target) arguments
+                        let left = call (getMethodOf leftSymbol) (Some target) arguments
                         withResultValue (opCall opTyp operator left right) set
                 List.foldBack (fun (v, e) body -> Let(v, e, body)) bindings result
-            elif leftSymbol.IsReadOnly then
+            elif isNull (setMethodOf leftSymbol) then
                 // init property
                 let td = leftSymbol.ContainingType |> sr.ReadNamedTypeDefinition
                 let right = x.Right |> trR.TransformExpression |> this.CopyIfMutableStruct x.Right.Node
@@ -2288,7 +2302,7 @@ type RoslynTransformer(env: Environment) =
                 else
                     withResultValue right <| fun rv -> FieldSet(Some (Var env.This.Value), NonGeneric td, leftSymbol.Name, rv)
             else
-                let typ, setter = getTypeAndMethod leftSymbol.SetMethod
+                let typ, setter = getTypeAndMethod (setMethodOf leftSymbol)
                 //if leftSymbol.IsIndexer // TODO property indexers
                 match x.Kind with
                 | AssignmentExpressionKind.SimpleAssignmentExpression ->
@@ -3549,7 +3563,17 @@ type RoslynTransformer(env: Environment) =
     member this.TransformInstanceExpression (x: InstanceExpressionData) : _ =
         match x with
         | InstanceExpressionData.ThisExpression x -> Var env.This.Value
-        | InstanceExpressionData.BaseExpression x -> Base
+        | InstanceExpressionData.BaseExpression x ->
+            // `super` only has the methods and accessors, the fields of the base class are on `this`
+            let isField =
+                match x.Node.Parent with
+                | :? MemberAccessExpressionSyntax as ma when ma.Expression = x.Node ->
+                    match env.SemanticModel.GetSymbolInfo(ma).Symbol with
+                    | :? IFieldSymbol -> true
+                    | :? IPropertySymbol as p -> sr.IsFieldProperty p
+                    | _ -> false
+                | _ -> false
+            if isField then Var env.This.Value else Base
         |> withExprSourcePos x.Node
 
     member this.TransformMemberAccess (node: ExpressionSyntax, expr: option<ExpressionData>, name: SimpleNameData) =
@@ -3567,7 +3591,7 @@ type RoslynTransformer(env: Environment) =
             if symbol.ContainingType.IsAnonymousType then
                 ItemGet(getExpression().Value, Value (String (symbol.Name)), NoSideEffect)
             else
-                call symbol.GetMethod (getExpression()) [] // TODO property indexers
+                call (getMethodOf symbol) (getExpression()) [] // TODO property indexers
         | :? IMethodSymbol as symbol ->
             // TODO: this works for invocations but not always
             let expression = getExpression()
@@ -4126,7 +4150,7 @@ type RoslynTransformer(env: Environment) =
                 match symbol with
                 | :? IPropertySymbol as propSymbol ->
                     fun v ->
-                        Let (id, call propSymbol.GetMethod (Some (Var v)) [], pattern id)
+                        Let (id, call (getMethodOf propSymbol) (Some (Var v)) [], pattern id)
                             // TODO property indexers
                 | :? IFieldSymbol as fieldSymbol ->
                     let typ = sr.ReadNamedType symbol.ContainingType
@@ -4153,7 +4177,7 @@ type RoslynTransformer(env: Environment) =
                         else
                             match symbol with
                             | :? IPropertySymbol as propSymbol ->
-                                call propSymbol.GetMethod (Some e) []
+                                call (getMethodOf propSymbol) (Some e) []
                             | :? IFieldSymbol as fieldSymbol ->
                                 let typ = sr.ReadNamedType symbol.ContainingType
                                 FieldGet(Some e, typ, fieldSymbol.Name)
@@ -4306,7 +4330,7 @@ type RoslynTransformer(env: Environment) =
                 let value = Id.New(mut = false)
                 let afterMatch = if isNullPattern then next v else next value
                 let matched =
-                    Let(value, call valueProperty.GetMethod (Some (Var v)) [], pattern value ^&& afterMatch)
+                    Let(value, call (getMethodOf valueProperty) (Some (Var v)) [], pattern value ^&& afterMatch)
                 if nullable then
                     if isNullPattern then Conditional(Var v ^== Value Null, next v, matched)
                     else (Var v ^!= Value Null) ^&& matched
@@ -4677,7 +4701,7 @@ let scanExpression (env: Environment) (node: SyntaxNode) =
                         | :? IdentifierNameSyntax as e ->
                             let esymbol = env.SemanticModel.GetSymbolInfo(e).Symbol :?> IPropertySymbol
                             if not (isNull esymbol) then
-                                let etyp, emeth = getTypeAndMethod esymbol.GetMethod
+                                let etyp, emeth = getTypeAndMethod (getMethodOf esymbol)
                                 env.Compilation.AddQuotedMethod(etyp, emeth, bundleScope)
                         | e -> 
                             failwithf "Unexpected form in Client-side LINQ lambda body: %s" (e.ToString())

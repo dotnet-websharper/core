@@ -2559,10 +2559,6 @@ type Compilation(meta: Info, ?hasGraph) =
             match m with
             | M.Method (_, { Kind = N.Implementation _ }) -> true
             | _ -> false
-        let isOverridingField m =
-            match m with
-            | M.Field (_, { IsOverride = true }) -> true
-            | _ -> false
            
         // TODO: check nothing is hiding (exclude overrides and implementations)
         for KeyValue(typ, ms) in namedInstanceMembers do
@@ -2570,7 +2566,7 @@ type Compilation(meta: Info, ?hasGraph) =
             for m, n in ms do
                 //pr.Add n |> ignore
                 let (_, k) = this.GetMemberNameAndKind(m)
-                if not (Resolve.addInstanceMemberToClass pr (n, k) || objectMethods.Contains n || isImplementation m || isOverridingField m) then
+                if not (Resolve.addInstanceMemberToClass pr (n, k) || objectMethods.Contains n || isImplementation m) then
                     printerrf "Instance member name conflict on type %s name %s" typ.Value.FullName n
                 nameInstanceMember typ n k m      
 
@@ -2633,17 +2629,45 @@ type Compilation(meta: Info, ?hasGraph) =
                     let nonOverrides, overrides = 
                         ms |> List.partition (fun m ->
                             match m with
-                            | M.Method (_, { Kind = N.Override _ }) -> false
+                            | M.Method (_, { Kind = N.Override _ })
+                            | M.Field (_, { Overrides = Some _ }) -> false
                             | _ -> true 
                         )
                     Seq.append nonOverrides overrides
 
+                let tryFindCompiled td (tCls: ClassInfo) mDef =
+                    match tCls.Methods.TryFind mDef with
+                    | Some smi -> Some smi.CompiledForm
+                    | _ ->
+                    match compilingMethods.TryFind (td, mDef) with
+                    | Some (cm, _, _) -> Some cm.CompiledMember
+                    | None -> None
+
                 for m in ms do
                     let name, k = 
                         match m with
-                        | M.Field (fName, _) -> 
-                            Resolve.getRenamedInstanceMemberForClass (simplifyFieldName fName) MemberKind.Simple pr |> Some,
-                            MemberKind.Simple
+                        | M.Field (fName, f) -> 
+                            // the JavaScript name of the property overridden by an auto-property, which is a field
+                            // itself (then the accessors are inlined) or has accessors without an implementation
+                            let overriddenName =
+                                f.Overrides |> Option.bind (fun (td, mDef) ->
+                                    let td = this.FindProxied td
+                                    match classes.TryFind td with
+                                    | Some (_, _, Some tCls) ->
+                                        match tryFindCompiled td tCls mDef with
+                                        | Some (Instance (n, _, _)) -> Some n
+                                        | _ ->
+                                            match tCls.Fields.TryFind fName with
+                                            | Some { CompiledForm = InstanceField n | OptionalField n } -> Some n
+                                            | _ -> None
+                                    | _ -> None
+                                )
+                            match overriddenName with
+                            | Some n -> Some n
+                            | _ ->
+                                let n = f.NameHint |> Option.defaultWith (fun () -> simplifyFieldName fName)
+                                Resolve.getRenamedInstanceMemberForClass n MemberKind.Simple pr |> Some
+                            , MemberKind.Simple
                         | M.Method (mDef, { Kind = N.Instance | N.Abstract }) -> 
                             let n, k = this.GetMemberNameAndKind(m)
                             let n = cleanName n
@@ -2657,20 +2681,17 @@ type Compilation(meta: Info, ?hasGraph) =
                         | M.Method (mDef, { Kind = N.Override td }) ->
                             match classes.TryFind td with
                             | Some (_, _, Some tCls) -> 
-                                let smi = 
-                                    match tCls.Methods.TryFind mDef with
-                                    | Some smi -> Some smi.CompiledForm
-                                    | _ ->
-                                    match compilingMethods.TryFind (td, mDef) with
-                                    | Some (cm,_,_) -> Some cm.CompiledMember
-                                    | None ->
-                                        printerrf "Abstract method not found in compilation: %s in %s" (string mDef.Value) td.Value.FullName
-                                        None
-                                match smi with
+                                match tryFindCompiled td tCls mDef with
                                 | Some (Instance (n, kind, _)) -> Some n, kind
-                                | None -> None, MemberKind.Simple
+                                | None ->
+                                    printerrf "Abstract method not found in compilation: %s in %s" (string mDef.Value) td.Value.FullName
+                                    None, MemberKind.Simple
                                 | _ -> 
-                                    printerrf "Abstract method must be compiled as instance member: %s in %s" (string mDef.Value) td.Value.FullName
+                                    let mName = mDef.Value.MethodName
+                                    if (mName.StartsWith "get_" || mName.StartsWith "set_") && tCls.Fields.ContainsKey("<" + mName[4 ..] + ">k__BackingField") then
+                                        printerrf "The auto-property %s of %s is compiled to a JavaScript field, so in another project it can only be overridden by an auto-property. Write the accessors of the base property to override it with accessors in %s" mName[4 ..] td.Value.FullName typ.Value.FullName
+                                    else
+                                        printerrf "Abstract method must be compiled as instance member: %s in %s" (string mDef.Value) td.Value.FullName
                                     None, MemberKind.Simple
                             | _ ->
                                 printerrf "Base type not found in compilation: %s" td.Value.FullName
@@ -2679,6 +2700,59 @@ type Compilation(meta: Info, ?hasGraph) =
                             failwith "Invalid instance member kind"
                             None, MemberKind.Simple
                     name |> Option.iter (fun n -> nameInstanceMember typ n k m)
+
+                // In JavaScript, overriding only the getter or the setter of a property hides the inherited one of the
+                // two, so add that calling the base class.
+                for m in ms do
+                    match m with
+                    | M.Method (mDef, ({ Kind = N.Override td } as nr)) when td <> typ ->
+                        let me = mDef.Value
+                        let other =
+                            match me.MethodName, me.Parameters with
+                            | n, [] when n.StartsWith "get_" ->
+                                Some (Method { me with MethodName = "set_" + n[4 ..]; Parameters = [ me.ReturnType ]; ReturnType = VoidType })
+                            | n, [ t ] when n.StartsWith "set_" ->
+                                Some (Method { me with MethodName = "get_" + n[4 ..]; Parameters = []; ReturnType = t })
+                            | _ -> None
+                        match other with
+                        | Some other when Option.isNone (tryFindCompiled typ cls other) ->
+                            let rec findImplementation (b: Concrete<TypeDefinition>) =
+                                match classes.TryFind b.Entity with
+                                | Some (_, _, Some bCls) ->
+                                    match tryFindCompiled b.Entity bCls other with
+                                    | Some (Instance (_, _, Modifier.Abstract)) -> None
+                                    | Some (Instance (n, (MemberKind.Getter | MemberKind.Setter as k), _)) -> Some (b, n, k)
+                                    | _ ->
+                                        bCls.BaseClass |> Option.bind (fun bb ->
+                                            let gs = Array.ofList b.Generics
+                                            findImplementation { bb with Generics = bb.Generics |> List.map (fun t -> t.SubstituteGenerics gs) }
+                                        )
+                                | _ -> None
+                            match cls.BaseClass |> Option.bind findImplementation with
+                            | Some (b, n, k) ->
+                                let args = if k = MemberKind.Setter then [ Id.New("value", mut = false) ] else []
+                                let baseCall = Call(Some Base, b, NonGeneric other, args |> List.map Var)
+                                let body = if k = MemberKind.Setter then ExprStatement baseCall else Return baseCall
+                                let nr =
+                                    {
+                                        Kind = N.Override td
+                                        StrongName = None
+                                        Generics = nr.Generics
+                                        Macros = []
+                                        Generator = None
+                                        Compiled = false
+                                        Pure = false
+                                        FuncArgs = None
+                                        Args = args
+                                        Body = Function(args, Some (Id.NewThis()), Some other.Value.ReturnType, body)
+                                        Requires = []
+                                        Warn = None
+                                        JavaScriptOptions = nr.JavaScriptOptions
+                                    }
+                                nameInstanceMember typ n k (M.Method (other, nr))
+                            | _ -> ()
+                        | _ -> ()
+                    | _ -> ()
 
         for KeyValue(typ, ms) in remainingInstanceMembers do
             resolveRemainingInstanceMembers typ (assumeClass typ) ms

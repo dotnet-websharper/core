@@ -56,6 +56,19 @@ namespace WebSharper.CSharp.Tests
     }
 
     [JavaScript]
+    public class TestClassVirtual
+    {
+        public virtual int X { get; set; }
+        public virtual int Y { get; set; }
+    }
+
+    [JavaScript]
+    public class TestClassAccessors : TestClassVirtual
+    {
+        public override int X { get => base.X; set => base.X = value; }
+    }
+
+    [JavaScript]
     public record TestRecordPos(int X, int Y);
 
     [JavaScript]
@@ -148,6 +161,14 @@ namespace WebSharper.CSharp.Tests
 
         [Remote]
         public static Task<TestClass> IncrementXY(TestClass o)
+        {
+            o.X++;
+            o.Y++;
+            return Task.FromResult(o);
+        }
+
+        [Remote]
+        public static Task<TestClassAccessors> IncrementXYAccessors(TestClassAccessors o)
         {
             o.X++;
             o.Y++;
@@ -337,6 +358,15 @@ namespace WebSharper.CSharp.Tests
             o = await CSharpServer.IncrementXYSub(o);
             Equal(o.X, 2);
             Equal(o.Y, 2);
+        }
+
+        [Test]
+        public async Task OverriddenProperty()
+        {
+            if (!ShouldRun) { Expect(0); return; }
+            var o = await CSharpServer.IncrementXYAccessors(new TestClassAccessors { X = 1, Y = 2 });
+            Equal(o.X, 2);
+            Equal(o.Y, 3);
         }
 
         [Test]

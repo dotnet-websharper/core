@@ -3045,6 +3045,15 @@
   "class.array.length": {
     "status": "pass"
   },
+  "class.property.override.oneaccessor": {
+    "status": "pass"
+  },
+  "class.property.base.field": {
+    "status": "pass"
+  },
+  "class.property.override.val": {
+    "status": "pass"
+  },
   "map.comparer.difference": {
     "status": "pass"
   },
