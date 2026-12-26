@@ -87,6 +87,7 @@ namespace WebSharper.CSharp.Sitelets.Tests
                                 new TestControl(),
                                 new WebSharper.Web.InlineControl(() => SayHello()),
                                 new WebSharper.Web.InlineControl(() => SayHello("ok")),
+                                new WebSharper.Web.InlineControl(() => SayHello(null)),
                                 new WebSharper.Web.InlineControl(() => Hello)
                                 ),
                         Bundle: "csharptestshome"))

@@ -958,7 +958,8 @@ let unionEncoder dE (i: FormatSettings) (ta: TAttrs) =
         if t.IsGenericType && t.GetGenericTypeDefinition() = typedefof<TypedNull<_>> then
             t.GetGenericArguments().[0], true
         else t, false
-    if t.IsGenericType && t.GetGenericTypeDefinition() = typedefof<list<_>>
+    if isTypedNull then fun _ -> Null
+    elif t.IsGenericType && t.GetGenericTypeDefinition() = typedefof<list<_>>
     then
         let x =
             t.GetGenericArguments().[0]
@@ -993,7 +994,6 @@ let unionEncoder dE (i: FormatSettings) (ta: TAttrs) =
                 Choice2Of2 (r, fs))
     let encodeTag = i.EncodeUnionTag t
     let addTag = i.AddTag t
-    if isTypedNull then fun _ -> Null else
     fun (x: obj) ->
         match x with
         | null -> Null
