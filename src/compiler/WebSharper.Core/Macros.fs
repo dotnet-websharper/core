@@ -637,23 +637,8 @@ let formatNumber (e: Expression) (format: Expression) =
 type NumericMacro() =
     inherit Macro()
 
-    let exprParse parsed tru fls =
-        let id = Id.New(mut = false)
-        Let (id, parsed,
-            Conditional(Appl(Global ["isNaN"], [Var id], Pure, Some 1),
-                tru id,
-                fls id
-            )
-        )
     override this.TranslateCall(c) =
         let name = c.DefiningType.Entity.Value.FullName
-
-        let ex =
-            Ctor(
-                NonGeneric formatExceptionTy,
-                formatExceptionCtor,
-                [Value (String "Input string was not in a correct format.")]
-            )
 
         let isNble t =
             match t with
@@ -776,26 +761,7 @@ type NumericMacro() =
             // Parse(s, IFormatProvider): invariant culture, like Parse(s)
             | [x; _] | [x] ->
                 if name = "System.Single" || name = "System.Double" then
-                    exprParse
-                    <| toNumber x
-                    <| fun _ -> StatementExpr(Throw ex, None)
-                    <| fun id -> Var id
-                    |> MacroOk
-                else MacroFallback
-            | _ -> MacroError "numericMacro error"
-        | "TryParse" ->
-            match c.Arguments with
-            | [x; y] ->
-                if name = "System.Single" || name = "System.Double" then
-                    exprParse
-                    <| toNumber x
-                    <| fun _ -> Expression.Sequential [ SetRef y (Value (Int 0)); Value (Bool false) ]
-                    <| fun id ->
-                        Expression.Sequential [
-                            SetRef y (Var id)
-                            Value (Bool true)
-                        ]
-                    |> MacroOk
+                    MacroOk (ParseFloating x)
                 else MacroFallback
             | _ -> MacroError "numericMacro error"
         | "Equals" when (name = "System.Double" || name = "System.Single") && c.Arguments.Length = 1 ->

@@ -42,6 +42,28 @@ module internal BigIntProxyHelpers =
         |> String.concat ""
         |> fun x -> "0b" + x
 
+    /// What the Parse methods of the integer types accept: digits with a sign and surrounding whitespace
+    let isInteger (s: string) : bool =
+        JS.Inline("/^[\\t-\\r ]*[+-]?\\d+[\\t-\\r ]*$/.test($0)", s)
+
+    let checkInteger (s: string) =
+        if isNull s then nullArg "s"
+        if not (isInteger s) then
+            raise (System.FormatException ("The input string '" + s + "' was not in a correct format."))
+
+    // BigInt does not accept a + sign
+    let ofInteger (s: string) : bigint =
+        JS.Inline("BigInt($0.replace('+', ''))", s)
+
+    let parse (s: string) : bigint =
+        checkInteger s
+        ofInteger s
+
+    let tryParse (s: string, r: outref<bigint>) : bool =
+        let ok = isInteger s
+        r <- if ok then ofInteger s else 0I
+        ok
+
 [<Proxy(typeof<System.Numerics.BigInteger>)>]
 [<Type "bigint">]
 [<Prototype(false)>]
@@ -70,15 +92,12 @@ type private BigIntegerProxy =
         let binString = BigIntProxyHelpers.ToBinaryStr v
         As<BigIntegerProxy> (WebSharper.JavaScript.BigInt binString)
             
-    [<Inline "BigInt($s)"; Pure>]
-    static member Parse(s: string) = X<bigint>
+    [<Inline>]
+    static member Parse(s: string) : bigint = BigIntProxyHelpers.parse s
 
     [<Inline>]
-    static member TryParse(s: string, r: byref<bigint>) : bool =
-        try
-            r <- bigint.Parse s
-            true
-        with _ -> false
+    static member TryParse(s: string, r: outref<bigint>) : bool =
+        BigIntProxyHelpers.tryParse (s, &r)
     
     [<Inline "$n1 + $n2">]
     static member op_Addition(n1 : bigint, n2 : bigint) = X<bigint>

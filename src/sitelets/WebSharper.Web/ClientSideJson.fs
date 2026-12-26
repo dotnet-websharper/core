@@ -202,7 +202,8 @@ module Provider =
     let DecodeBigInteger() =
         ()
         fun () (x: obj) ->
-            bigint.Parse (As x)
+            // a string or a number
+            JS.Inline("BigInt($0)", x) : bigint
 
     let DecodeList (decEl: (unit -> obj -> 'T)) : (unit -> obj -> list<'T>) =
         ()

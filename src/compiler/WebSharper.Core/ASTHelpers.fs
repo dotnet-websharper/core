@@ -409,6 +409,26 @@ let private parseIntegralMeth =
         Generics = 0      
     } |> NonGeneric
 
+let private parseBigIntegralMeth =
+    Method {
+        MethodName = "parseBigIntegral"
+        Parameters = [ NonGenericType Definitions.String ]
+        ReturnType = NonGenericType (TypeDefinition { Assembly = "netstandard"; FullName = "System.Int64" })
+        Generics = 0      
+    } |> NonGeneric
+
+let private parseFloatingMeth =
+    Method {
+        MethodName = "parseFloating"
+        Parameters = [ NonGenericType Definitions.String ]
+        ReturnType = NonGenericType Definitions.Float
+        Generics = 0      
+    } |> NonGeneric
+
+/// Double.Parse: throws a FormatException if the string is not a number
+let ParseFloating expr =
+    Call(None, opModule, parseFloatingMeth, [expr])
+
 let MathTrunc expr =
     Appl(ItemGet(Global ["Math"], Value (String "trunc"), Pure), [expr], Pure, Some 1)
 
@@ -478,9 +498,13 @@ let NumericConversion (fromTyp: TypeDefinition) (toTyp: TypeDefinition) expr =
         -> charCode expr |> toDecimal
     | (SmallIntegralType _ | BigIntegralType | ScalarType | DecimalType | NonNumericType), StringType
         -> toString expr
-    | (StringType | DecimalType | NonNumericType), ScalarType
+    | StringType, ScalarType
+        -> ParseFloating expr
+    | (DecimalType | NonNumericType), ScalarType
         -> toNumber expr
-    | (StringType | NonNumericType), BigIntegralType
+    | StringType, BigIntegralType
+        -> Call(None, opModule, parseBigIntegralMeth, [expr])
+    | NonNumericType, BigIntegralType
         -> toBigInt expr
     | DecimalType, BigIntegralType
         -> toBigInt (toString (Appl(ItemGet(expr, Value (String "trunc"), Pure), [], Pure, Some 0)))

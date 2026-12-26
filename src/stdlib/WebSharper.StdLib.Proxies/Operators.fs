@@ -320,13 +320,43 @@ let toInt (x: float) : int =
 
 /// `int "..."` and the other integer conversions from string accept what FSharp.Core's ParseInt32 accepts
 /// (surrounding whitespace, a sign, decimal digits or a 0x/0o/0b literal) and throw FormatException otherwise.
-let parseIntegral (s: string) : float =
+let integralLiteral (s: string) : string =
+    if isNull s then nullArg "s"
     let t = s.Trim()
     if not (JS.Inline("/^[+-]?(\\d+|0[xX][0-9a-fA-F]+|0[oO][0-7]+|0[bB][01]+)$/.test($0)", t)) then
         raise (System.FormatException ("The input string '" + s + "' was not in a correct format."))
-    elif t.StartsWith "-" then -(JS.Inline("Number($0)", t.Substring 1))
+    t
+
+let parseIntegral (s: string) : float =
+    let t = integralLiteral s
+    if t.StartsWith "-" then -(JS.Inline("Number($0)", t.Substring 1))
     elif t.StartsWith "+" then JS.Inline("Number($0)", t.Substring 1)
     else JS.Inline("Number($0)", t)
+
+let parseBigIntegral (s: string) : int64 =
+    let t = integralLiteral s
+    if t.StartsWith "-" then JS.Inline("-BigInt($0)", t.Substring 1)
+    elif t.StartsWith "+" then JS.Inline("BigInt($0)", t.Substring 1)
+    else JS.Inline("BigInt($0)", t)
+
+/// What Double.Parse accepts: surrounding whitespace, a sign, digits with thousands separators, a decimal point,
+/// an exponent, or Infinity and NaN in any casing.
+let isFloating (s: string) : bool =
+    JS.Inline("/^[\\t-\\r ]*[+-]?(\\d[\\d,]*\\.?\\d*(e[+-]?\\d+)?|\\.\\d+(e[+-]?\\d+)?|infinity|nan)[\\t-\\r ]*$/i.test($0)", s)
+
+let floatingValue (s: string) : float =
+    if JS.Inline("/n/i.test($0)", s) then
+        if JS.Inline("/nan/i.test($0)", s) then nan
+        elif s.IndexOf '-' >= 0 then -infinity
+        else infinity
+    else JS.Inline("Number($0.replace(/,/g, ''))", s)
+
+/// Double.Parse, Single.Parse and `float "..."`
+let parseFloating (s: string) : float =
+    if isNull s then nullArg "s"
+    if not (isFloating s) then
+        raise (System.FormatException ("The input string '" + s + "' was not in a correct format."))
+    floatingValue s
 
 [<Inline "$x">]
 let ToEnum<'T> (x: int) = X<'T>

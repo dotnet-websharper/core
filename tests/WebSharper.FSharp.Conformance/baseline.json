@@ -89,6 +89,15 @@
   "conversion.float.of.string": {
     "status": "pass"
   },
+  "conversion.float.of.bad.string": {
+    "status": "pass"
+  },
+  "conversion.int64.of.string": {
+    "status": "pass"
+  },
+  "conversion.int64.of.bad.string": {
+    "status": "pass"
+  },
   "conversion.int.of.char": {
     "status": "pass"
   },
@@ -114,6 +123,12 @@
     "status": "pass"
   },
   "int.tryparse.bad": {
+    "status": "pass"
+  },
+  "int.tryparse.formats": {
+    "status": "pass"
+  },
+  "int64.tryparse.formats": {
     "status": "pass"
   },
   "float.tostring": {
@@ -166,6 +181,15 @@
     "status": "pass"
   },
   "float.parse": {
+    "status": "pass"
+  },
+  "float.parse.bad": {
+    "status": "pass"
+  },
+  "float.parse.formats": {
+    "status": "pass"
+  },
+  "float.tryparse.formats": {
     "status": "pass"
   },
   "float.tostring.format": {
