@@ -44,6 +44,26 @@ namespace WebSharper.CSharp.Tests
             Equal(one, 1);
         }
 
+        static async Task<int> FailAsync(string message)
+        {
+            await Task.Delay(1);
+            throw new InvalidOperationException(message);
+        }
+
+        [Test("ConfigureAwait")]
+        public async Task ConfigureAwait()
+        {
+            Equal(await GetOneAsync().ConfigureAwait(false), 1);
+            await Task.Delay(1).ConfigureAwait(false);
+            await Task.CompletedTask.ConfigureAwait(true);
+            Equal(await new ValueTask<int>(3).ConfigureAwait(false), 3);
+            await new ValueTask(Task.Delay(1)).ConfigureAwait(false);
+            var message = "";
+            try { await FailAsync("failed").ConfigureAwait(false); }
+            catch (InvalidOperationException e) { message = e.Message; }
+            Equal(message, "failed");
+        }
+
         [Test("loop inside Async")]
         public async Task AsyncLoop()
         {

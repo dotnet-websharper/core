@@ -355,6 +355,10 @@ type internal TaskProxy(action: System.Action, token: CT, status, exc) =
     static member Yield() =
         new Task(fun () -> ()) |> As<System.Runtime.CompilerServices.YieldAwaitable>  
 
+    /// JavaScript has a single thread, there is no context to continue on
+    [<Inline "$this">]
+    member this.ConfigureAwait(continueOnCapturedContext: bool) = X<System.Runtime.CompilerServices.ConfiguredTaskAwaitable>
+
 and [<Proxy(typeof<Task<_>>); Name "Task1">] internal TaskProxy<'T>(func: System.Func<'T>, token: CT, status: TaskStatus, exc: System.AggregateException, result: 'T) =
     inherit TaskProxy(null, token, status, exc)
     
@@ -414,6 +418,9 @@ and [<Proxy(typeof<Task<_>>); Name "Task1">] internal TaskProxy<'T>(func: System
     [<Inline>]
     member this.ContinueWith<'R>(func: System.Func<Task<'T>, obj, 'R>, obj: obj, ct) =
         this.ContinueWith((fun t -> func.Invoke(t, obj)), ct) 
+
+    [<Inline "$this">]
+    member this.ConfigureAwait(continueOnCapturedContext: bool) = X<System.Runtime.CompilerServices.ConfiguredTaskAwaitable<'T>>
 
 [<Proxy(typeof<TaskCompletionSource<_>>)>]
 [<Name "TaskCompletionSource">]
@@ -480,6 +487,9 @@ type private ValueTaskProxy =
     [<Inline "$this">]
     member this.Preserve() = X<ValueTask>
 
+    [<Inline "$this">]
+    member this.ConfigureAwait(continueOnCapturedContext: bool) = X<System.Runtime.CompilerServices.ConfiguredValueTaskAwaitable>
+
     [<Inline "$this.status === 5">]
     member this.IsCompletedSuccessfully = X<bool>
 
@@ -509,6 +519,9 @@ type private ValueTaskProxy<'T> =
 
     [<Inline "$this">]
     member this.Preserve() = X<ValueTask<'T>>
+
+    [<Inline "$this">]
+    member this.ConfigureAwait(continueOnCapturedContext: bool) = X<System.Runtime.CompilerServices.ConfiguredValueTaskAwaitable<'T>>
 
     [<Inline>]
     member this.Result = (As<Task<'T>> this).Result
