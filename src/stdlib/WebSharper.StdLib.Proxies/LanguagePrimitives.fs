@@ -69,4 +69,7 @@ let inline EnumOfValue (value : 'T) : 'Enum when 'Enum : enum<'T> = As<'Enum> va
 let PhysicalEquality (a: 'T) (b: 'T) = X<bool>
 
 [<Inline>]
+let PhysicalHash (x: 'T) = System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(box x)
+
+[<Inline>]
 let inline EnumToValue (enum : 'Enum) : 'T when 'Enum : enum<'T> = As<'T> enum 

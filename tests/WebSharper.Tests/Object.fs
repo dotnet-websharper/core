@@ -723,6 +723,19 @@ let Tests =
             equal orig.NextLine.pos_fname "File"
         }
 
+        Test "#1072 Hash code by identity" {
+            let hash (x: obj) = System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode x
+            let a = [| 1; 2 |]
+            let b = [| 1; 2 |]
+            equal (hash a) (hash a)
+            notEqual (hash a) (hash b)
+            let before = hash a
+            a.[0] <- 5
+            equal (hash a) before
+            equal (hash null) 0
+            equal (LanguagePrimitives.PhysicalHash a) before
+        }
+
         Test "Nullable reference types" {
             let len (str: string | null) =
                 match str with

@@ -62,6 +62,29 @@ type private ObjectProxy() =
     [<Inline>]
     override this.ToString() = string this
 
+/// Hash codes by the identity of objects
+[<JavaScript>]
+module private IdentityHash =
+    let private hashes : obj = JS.Inline "new WeakMap()"
+
+    let mutable private last = 0
+
+    let Get (o: obj) : int =
+        match JS.TypeOf o with
+        | JS.Object | JS.Function when not (isNull o) ->
+            if hashes?has(o) then
+                hashes?get(o)
+            else
+                last <- last + 1
+                JS.Inline("$0.set($1, $2)", hashes, o, last)
+                last
+        | _ -> Unchecked.hash o
+
+[<Proxy(typeof<System.Runtime.CompilerServices.RuntimeHelpers>)>]
+type private CompilerRuntimeHelpersProxy =
+    [<Inline>]
+    static member GetHashCode(o: obj) = IdentityHash.Get o
+
 [<Proxy(typeof<System.ValueType>)>]
 [<Type "any">]
 type private ValueTypeProxy =
