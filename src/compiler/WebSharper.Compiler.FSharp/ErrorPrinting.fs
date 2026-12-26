@@ -99,7 +99,7 @@ let PrintFSharpErrors (settings: WarnSettings) (logger: LoggerBase) (errs: FShar
             let pos =
                 let fn = err.FileName
                 if fn <> "unknown" && fn <> "startup" && fn <> "commandLineArgs" then
-                    let file = fn.Replace("/","\\")
+                    let file = fn.Replace('/', System.IO.Path.DirectorySeparatorChar)
                     sprintf "%s(%d,%d,%d,%d): " file err.StartLine (err.StartColumn + 1) err.EndLine (err.EndColumn + 1)
                 else ""
             let info =
