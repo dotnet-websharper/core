@@ -681,6 +681,28 @@ let complex () = System.Numerics.Complex(1., 2.)
     }
   },
 
+  // #1515 what an interface generator prints, also when the booster runs it (--booster)
+  async "interface-generator-output"(name) {
+    const p = new Project(name, "fs", {
+      "Main.fs": `module App.Definition
+open WebSharper.InterfaceGenerator
+let Library =
+    printfn "Generating %s" "App"
+    printf "Without line end"
+    Assembly [ Namespace "App" [ Class "Library" |+> Static [ "run" => T<unit> ^-> T<unit> ] ] ]
+[<Sealed>]
+type Extension() =
+    interface IExtension with
+        member this.Assembly = Library
+[<assembly: Extension(typeof<Extension>)>]
+do ()
+`,
+      "wsconfig.json": `{ "project": "extension" }`,
+    }, { sources: ["Main.fs"], props: "<WebSharperLogImportance>High</WebSharperLogImportance>" });
+    const output = (await p.build()).split(/\r?\n/).map(l => l.trim());
+    for (const line of ["Generating App", "Without line end"]) assert(output.some(l => l.startsWith(line)), `no "${line}" in the output`);
+  },
+
   // #774 a private member of a proxy can have the name of a public one of the proxied type
   async "warning-private-proxy-fs"(name) {
     assert.deepEqual(await proxyWarnings(name, "fs", `module App.Main

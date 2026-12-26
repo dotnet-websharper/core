@@ -94,6 +94,7 @@ let startListening() =
     AgentTools.hostLog <- fun msg -> nLogger.Info msg
     AgentTools.hostVersion <- AssemblyVersionInformation.WSVersion
     AgentTools.hostIsBooster <- true
+    CompilationConsole.install ()
     // one shared checker per mode, so a project opting out of the TransparentCompiler
     // still benefits from the IncrementalBuilder's caching across compilations
     let transparentChecker = lazy FSharpChecker.Create(keepAssemblyContents = true, useTransparentCompiler = true)
@@ -224,7 +225,8 @@ let startListening() =
                     let stopwatch = System.Diagnostics.Stopwatch.StartNew()
                     let compilationResultForDebugOrRelease() =
                         try
-                            CompileOnWorker wsConfig warnSettings logger (checkerFactory wsConfig) tryGetMetadata
+                            CompilationConsole.redirect logger <| fun () ->
+                                CompileOnWorker wsConfig warnSettings logger (checkerFactory wsConfig) tryGetMetadata
                         with 
                         | ArgumentError msg -> 
                             PrintGlobalError logger (msg + " - args: " + (args |> String.concat " "))
