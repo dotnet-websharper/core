@@ -278,6 +278,20 @@ module Server =
         }
 
     [<Remote>]
+    let LoginWithId (username: string, id: string) =
+        let ctx = Web.Remoting.GetContext()
+        ctx.UserSession.LoginUser(username, id)
+
+    [<Remote>]
+    let GetLoggedInUserAndId () =
+        let ctx = Web.Remoting.GetContext()
+        async {
+            let! user = ctx.UserSession.GetLoggedInUser()
+            let! id = ctx.UserSession.GetLoggedInUserId()
+            return user, id
+        }
+
+    [<Remote>]
     let GetLoggedInUser () =
         async {
             do! Async.SwitchToNewThread() // test AsyncLocal behavior
@@ -911,6 +925,12 @@ module Remoting =
             Test "LoginUser()" {
                 equalAsync (Server.LoginAs("some_test_user")) (Some "some_test_user")
                 equalAsync (Server.GetLoggedInUser()) (Some "some_test_user")
+                equalAsync (Server.GetLoggedInUserAndId()) (Some "some_test_user", None)
+            }
+
+            Test "#1540 LoginUser() with an id" {
+                do! Server.LoginWithId("some_test_user", "42")
+                equalAsync (Server.GetLoggedInUserAndId()) (Some "some_test_user", Some "42")
             }
 
             Test "Logout()" {

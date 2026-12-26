@@ -31,6 +31,10 @@ type IUserSession =
     /// Retrieve the currently logged in user.
     abstract GetLoggedInUser : unit -> Async<option<string>>
 
+    /// Retrieve the id of the currently logged in user, `None` if it was not set at login.
+    /// The id is stored as the `NameIdentifier` claim.
+    abstract GetLoggedInUserId : unit -> Async<option<string>>
+
     /// Log in the given user.
     /// Set `persistent` to true to persist the login indefinitely across browser sessions.
     abstract LoginUser : string * ?persistent: bool -> Async<unit>
@@ -38,6 +42,14 @@ type IUserSession =
     /// Log in the given user.
     /// Persist the login across browser sessions for the given amount of time.
     abstract LoginUser : string * duration: TimeSpan -> Async<unit>
+
+    /// Log in the given user with an id, which can be read with `GetLoggedInUserId`.
+    /// Set `persistent` to true to persist the login indefinitely across browser sessions.
+    abstract LoginUser : string * userId: string * ?persistent: bool -> Async<unit>
+
+    /// Log in the given user with an id, which can be read with `GetLoggedInUserId`.
+    /// Persist the login across browser sessions for the given amount of time.
+    abstract LoginUser : string * userId: string * duration: TimeSpan -> Async<unit>
 
     /// Log out the current user.
     abstract Logout : unit -> Async<unit>
@@ -52,8 +64,11 @@ module FSharpIUserSessionExtension =
             { new IUserSession with
                 member this.IsAvailable = false
                 member this.GetLoggedInUser() = async { return None }
+                member this.GetLoggedInUserId() = async { return None }
                 member this.LoginUser(name: string, ?persistent: bool) = async { return () }
                 member this.LoginUser(name: string, duration: TimeSpan) = async { return () }
+                member this.LoginUser(name: string, userId: string, ?persistent: bool) = async { return () }
+                member this.LoginUser(name: string, userId: string, duration: TimeSpan) = async { return () }
                 member this.Logout() = async { return () }
             }
 
@@ -70,6 +85,24 @@ type IUserSessionExtensions =
                 | None -> null
         }
         |> Async.StartAsTask
+
+    [<Extension>]
+    static member GetLoggedInUserIdAsync(this: IUserSession) =
+        async { 
+            let! u = this.GetLoggedInUserId() 
+            return Option.toObj u
+        }
+        |> Async.StartAsTask
+
+    [<Extension>]
+    static member LoginUserAsync(this: IUserSession, name, userId: string, [<Optional>] persistent: bool) =
+        this.LoginUser(name, userId, persistent)
+        |> Async.StartAsTask :> System.Threading.Tasks.Task
+
+    [<Extension>]
+    static member LoginUserAsync(this: IUserSession, name, userId: string, duration: TimeSpan) =
+        this.LoginUser(name, userId, duration)
+        |> Async.StartAsTask :> System.Threading.Tasks.Task
 
     [<Extension>]
     static member LoginUserAsync(this: IUserSession, name, [<Optional>] persistent: bool) =

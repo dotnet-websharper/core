@@ -155,8 +155,16 @@ let private buildRequest (req: HttpRequest) =
 type private UserSession(httpCtx: HttpContext, options: WebSharperOptions) =
     let scheme = options.AuthenticationScheme
 
-    let loginUser (username: string) (expiry: option<TimeSpan>) =
+    let userIdClaim = System.Security.Claims.ClaimTypes.NameIdentifier
+
+    let expiryOfPersistent persistent =
+        if defaultArg persistent false
+            then Some (TimeSpan.FromDays(1000.*365.))
+            else None
+
+    let loginUser (username: string) (userId: option<string>) (expiry: option<TimeSpan>) =
         let identity = System.Security.Principal.GenericIdentity(username)
+        userId |> Option.iter (fun i -> identity.AddClaim(System.Security.Claims.Claim(userIdClaim, i)))
         let principal = System.Security.Principal.GenericPrincipal(identity, [||])
         let props = AuthenticationProperties()
         props.IsPersistent <- expiry.IsSome
@@ -178,19 +186,31 @@ type private UserSession(httpCtx: HttpContext, options: WebSharperOptions) =
                 | i -> Some i
             |> async.Return
 
+        member this.GetLoggedInUserId() =
+            match httpCtx.User with
+            | null -> None
+            | u ->
+                match u.FindFirst(userIdClaim) with
+                | null -> None
+                | c -> Some c.Value
+            |> async.Return
+
         member this.Logout() =
             httpCtx.User <- null
             httpCtx.SignOutAsync(scheme)
             |> Async.AwaitTask
 
-        member this.LoginUser(username, ?persistent: bool) =
-            if defaultArg persistent false
-                then Some (TimeSpan.FromDays(1000.*365.))
-                else None
-            |> loginUser username 
+        member this.LoginUser(username: string, ?persistent: bool) =
+            loginUser username None (expiryOfPersistent persistent)
 
-        member this.LoginUser(username, expiry: TimeSpan) =
-            loginUser username (Some expiry)
+        member this.LoginUser(username: string, expiry: TimeSpan) =
+            loginUser username None (Some expiry)
+
+        member this.LoginUser(username: string, userId: string, ?persistent: bool) =
+            loginUser username (Option.ofObj userId) (expiryOfPersistent persistent)
+
+        member this.LoginUser(username: string, userId: string, expiry: TimeSpan) =
+            loginUser username (Option.ofObj userId) (Some expiry)
 
         member this.IsAvailable = true
 
