@@ -584,6 +584,20 @@ async function runSpa(name, lang, main, project = {}) {
 
 /** Tests of the generated code that need a bundle of their own, to see what dead code elimination leaves out */
 const bundleTests = {
+  // #1561 #1564 the schema of wsconfig.json
+  async "wsconfig-schema"() {
+    const schema = JSON.parse(fs.readFileSync(path.join(root, "tools/wsconfig.schema.json"), "utf8"));
+    const optional = schema.oneOf.filter(s => !(s.required ?? []).includes("project"));
+    assert.deepEqual(optional.map(s => s.properties.project), [{ enum: ["library", "binding"] }],
+      "without a project setting, only the library settings are valid");
+    for (const { properties } of schema.oneOf) {
+      const { project, $schema, debug, release, ...settings } = properties;
+      for (const [name, section] of Object.entries({ debug, release })) {
+        assert.deepEqual(section.properties, settings, `the settings of ${JSON.stringify(project)} can be set for ${name}`);
+      }
+      for (const setting of Object.keys(settings)) assert(schema.$defs[setting], `no definition of ${setting}`);
+    }
+  },
   // #1700 the list is only enumerated by comprehensions, which use an untyped runtime helper
   async "bundle-enumerate-fs"(name) {
     assert.deepEqual(await runSpa(name, "fs", `module App.Main
