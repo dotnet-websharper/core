@@ -177,6 +177,7 @@ namespace Conformance
             C("struct.copy.semantics", () => { var a = new MutPoint(); var b = a; b.Move(); var arr = new[] { a }; arr[0].Move(); var list = new List<MutPoint> { a }; var l0 = list[0]; l0.Move(); return $"{a.X},{b.X},{arr[0].X},{list[0].X}"; }),
             C("struct.default.equality", () => B(new MutPoint().Equals(new MutPoint())) + "," + B(new MutPoint { X = 1 }.Equals(new MutPoint()))),
             C("null.conditional", () => { Counter c = null; int? v = c?.Value; string s = null; return $"{v?.ToString() ?? "none"},{s?.Length ?? -1}"; }),
+            C("null.coalescing.lambda", () => { Func<int> f = null, g = () => 2; return $"{(f ?? (() => 5))()},{(g ?? (() => 5))()}"; }),
             C("null.coalescing.assign", () => { List<int> l = null; l ??= new List<int>(); l.Add(1); string s = null; s ??= "d"; return $"{l.Count},{s}"; }),
             C("conditional.chain", () => { int x = 5; return x > 3 ? x > 4 ? "big" : "mid" : "small"; }),
             C("goto.labels", () => { int i = 0; again: i++; if (i < 3) goto again; return $"{i}"; }),

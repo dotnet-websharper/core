@@ -94,12 +94,12 @@ let PostfixOperatorAssociativity =
 let Precedence expression =
     match S.IgnoreExprPos expression with
     | S.Cast _
-    | S.Lambda(_, _, _, true, _)
     | S.Application _
     | S.OptionalApplication _ -> 2
     | S.Binary (_, op, _) -> BinaryOperatorPrecedence op
     // binds looser than ??, like assignment: `(c ? a : b) ?? d` needs the parentheses
-    | S.Conditional _ -> 16
+    | S.Conditional _
+    | S.Lambda(_, _, _, true, _) -> 16
     | S.New _ -> 1
     | S.TemplateLiteral (Some _, _, _) -> 1
     | S.Postfix (_, op) -> PostfixOperatorPrecedence

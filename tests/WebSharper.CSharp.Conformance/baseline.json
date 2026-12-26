@@ -1097,6 +1097,9 @@
   "null.conditional": {
     "status": "pass"
   },
+  "null.coalescing.lambda": {
+    "status": "pass"
+  },
   "null.coalescing.assign": {
     "status": "pass"
   },
