@@ -494,6 +494,13 @@ type Optimizer(closureMutated: HashSet<Id>) =
 
     let removeLets = removeLetsWith closureMutated
 
+    override this.TransformFuncWithKind (k, f) =
+        match f with
+        | I.Function (args, thisVar, typ, body) ->
+            // only the body is optimized, `async () => f()` is not the same as `f`
+            FuncWithKind (k, this.TransformFunction(args, thisVar, typ, body))
+        | _ -> base.TransformFuncWithKind(k, f)
+
     override this.TransformExpression (a) =
         let mutable i = 0
         let mutable a = base.TransformExpression a
@@ -1065,6 +1072,7 @@ let rec breakExpr expr : Broken<BreakResult> =
         )
     | ClassExpr(name, baseCls, mem, cgen, bgen) ->
         ClassExpr(name, baseCls, mem |> List.map BreakStatement, cgen, bgen) |> broken
+
     | FuncWithKind (k, f) ->
         br f |> mapBroken (fun fE -> FuncWithKind (k, getExpr fE))
     | YieldExpr (None, _) ->

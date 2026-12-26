@@ -250,6 +250,10 @@ namespace WebSharper.CSharp.Tests
             Equal(await add1(1), 2);
             await nothing();
             IsTrue(true);
+            // only a call of another function
+            Func<int> five = () => 5;
+            Func<Task<int>> callFive = async () => five();
+            Equal(await callFive(), 5);
         }
 
         [Test("Synchronous part of async method")]
