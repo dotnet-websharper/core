@@ -2019,8 +2019,7 @@ module PlainProviderInternals =
                         getObjectFields t
                         |> Seq.map (fun f ->
                             let fn = f.Name
-                            if fn.Contains("StructTest") then
-                                printfn "YStructTest"
+
                             if fn.StartsWith("<") && fn.EndsWith(">k__BackingField") then
                                 let pn = fn.Replace("<", "").Replace(">k__BackingField", "")
                                 fn, t.GetProperty(pn) :> System.Reflection.MemberInfo
@@ -2030,8 +2029,7 @@ module PlainProviderInternals =
                             else
                                 fn, f :> System.Reflection.MemberInfo
                         )
-                if t.Name = "BaseClass" || t.Name = "DescendantClass" then
-                    ()
+
                 let fieldNames = HashSet()
                 for fn, f in fields do                    
                     let rec addWithRename name =
