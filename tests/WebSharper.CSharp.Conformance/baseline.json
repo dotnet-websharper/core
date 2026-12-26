@@ -1463,6 +1463,123 @@
   "property.hiding": {
     "status": "pass"
   },
+  "params.expanded": {
+    "status": "pass"
+  },
+  "params.array": {
+    "status": "pass"
+  },
+  "params.object": {
+    "status": "pass"
+  },
+  "params.after.others": {
+    "status": "pass"
+  },
+  "params.optional": {
+    "status": "pass"
+  },
+  "params.named": {
+    "status": "pass"
+  },
+  "params.generic": {
+    "status": "pass"
+  },
+  "params.returned": {
+    "status": "pass"
+  },
+  "params.item.set": {
+    "status": "pass"
+  },
+  "params.item.bump": {
+    "status": "pass"
+  },
+  "params.sorted": {
+    "status": "pass"
+  },
+  "params.null": {
+    "status": "pass"
+  },
+  "params.reassigned": {
+    "status": "pass"
+  },
+  "params.passed.on": {
+    "status": "pass"
+  },
+  "params.recursive": {
+    "status": "pass"
+  },
+  "params.iterator": {
+    "status": "pass"
+  },
+  "params.closure": {
+    "status": "pass"
+  },
+  "params.functions": {
+    "status": "pass"
+  },
+  "params.nested.arrays": {
+    "status": "pass"
+  },
+  "params.method.group": {
+    "status": "pass"
+  },
+  "params.lambda": {
+    "status": "pass"
+  },
+  "params.local": {
+    "status": "pass"
+  },
+  "params.instance": {
+    "status": "pass"
+  },
+  "params.virtual": {
+    "status": "pass"
+  },
+  "params.constructor": {
+    "status": "pass"
+  },
+  "params.extension": {
+    "status": "pass"
+  },
+  "params.out": {
+    "status": "pass"
+  },
+  "params.inline": {
+    "status": "pass"
+  },
+  "params.order": {
+    "status": "pass"
+  },
+  "params.constructor.chained": {
+    "status": "pass"
+  },
+  "params.collection.list": {
+    "status": "pass"
+  },
+  "params.collection.enumerable": {
+    "status": "pass"
+  },
+  "params.of.enumerables": {
+    "status": "pass"
+  },
+  "params.same.array": {
+    "status": "pass"
+  },
+  "params.other.name": {
+    "status": "pass"
+  },
+  "params.kept": {
+    "status": "pass"
+  },
+  "params.delegate.instance": {
+    "status": "pass"
+  },
+  "params.delegate.combined": {
+    "status": "pass"
+  },
+  "params.many": {
+    "status": "pass"
+  },
   "order.field": {
     "status": "pass"
   },

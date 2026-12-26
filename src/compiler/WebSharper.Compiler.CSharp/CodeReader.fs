@@ -931,38 +931,46 @@ type RoslynTransformer(env: Environment) =
                     if i < l then None, snd a else a
                 )
     
-    let fixParamArray (symbol: IMethodSymbol) (args: ArgumentListData) argumentList  =
-        let ps = symbol.Parameters
-        let paramCount = ps.Length
-        let fixSingleArg pa =
-            let rec arrayDepth (t: ITypeSymbol) =
-                if t.TypeKind = TypeKind.Array then
-                    let t = t :?> IArrayTypeSymbol
-                    1 + arrayDepth t.ElementType
-                else 0                
-            let paTy = 
-                env.SemanticModel.GetTypeInfo((args.Arguments |> Seq.last).Expression.Node).Type
-            let paTyArrayDepth =
-                if paTy = null then 0 else arrayDepth paTy
-            if arrayDepth (ps.[paramCount - 1].Type) = paTyArrayDepth then pa else NewArray [ pa ] 
+    /// Value of a `params` parameter from the separately passed items
+    let paramCollection (typ: ITypeSymbol) items =
+        match typ with
+        | :? INamedTypeSymbol as t when t.TypeKind = TypeKind.Class ->
+            let ctor = t.InstanceConstructors |> Seq.tryFind (fun c -> c.Parameters.Length = 0)
+            match ctor, t.GetMembers("Add").OfType<IMethodSymbol>() |> List.ofSeq with
+            | Some ctor, [ add ] ->
+                let coll = Id.New(mut = false)
+                let collType = sr.ReadNamedType t
+                Let(coll, Ctor(collType, sr.ReadConstructor ctor, []),
+                    Sequential [
+                        for i in items do
+                            Call(Some (Var coll), collType, sr.ReadGenericMethod add, [ i ])
+                        Var coll
+                    ])
+            | _ -> NewArray items
+        | _ -> NewArray items
 
-        if paramCount > 0 && ps.[paramCount - 1].IsParams then                
-            if List.length argumentList >= paramCount - 1 
-                && argumentList |> Seq.forall (fst >> Option.isNone) then
-                let normal, toArr = argumentList |> List.map snd |> List.splitAt (paramCount - 1)                
-                match toArr with
-                | [ pa ] -> normal @ [ fixSingleArg pa ]
-                | _ ->
-                    normal @ [ NewArray toArr ]  
-                |> List.map (fun a -> None, a)  
-            else
-            let psInd = Some (paramCount - 1)
-            if argumentList |> Seq.map fst |> Seq.contains psInd then
-                argumentList |> List.map (fun (i, v) ->
-                    i, if i = psInd then fixSingleArg v else v 
-                )
-            else argumentList
-        else argumentList
+    /// Joins the items passed separately to a `params` parameter. Roslyn tells if the call passes items or the collection.
+    let fixParamArray (symbol: IMethodSymbol) (node: SyntaxNode) argumentList =
+        let last = symbol.Parameters.Length - 1
+        if last < 0 || not symbol.Parameters[last].IsParams then argumentList else
+        let boundArguments =
+            match env.SemanticModel.GetOperation(node) with
+            | :? IInvocationOperation as op -> op.Arguments
+            | :? IObjectCreationOperation as op -> op.Arguments
+            | _ -> System.Collections.Immutable.ImmutableArray.Empty
+        let passesItems =
+            boundArguments |> Seq.exists (fun a ->
+                a.ArgumentKind = ArgumentKind.ParamArray || a.ArgumentKind = ArgumentKind.ParamCollection)
+        let collection items = paramCollection symbol.Parameters[last].Type items
+        if not passesItems then
+            argumentList
+        elif argumentList |> List.forall (fst >> Option.isNone) then
+            // when optional parameters are omitted too, the method creates the empty collection
+            if List.length argumentList < last then argumentList else
+            let normal, items = argumentList |> List.splitAt last
+            normal @ [ None, collection (List.map snd items) ]
+        else
+            argumentList |> List.map (fun (i, v) -> i, if i = Some last then collection [ v ] else v)
 
     let readReorderedParams args =
         if args |> List.forall (fst >> Option.isNone) then [], args |> List.map snd else
@@ -1472,13 +1480,13 @@ type RoslynTransformer(env: Environment) =
         let argumentList = x.ArgumentList |> this.TransformArgumentList
         // ordinals of the original method, including the `this` parameter of extension methods
         let callerInfo = this.CallerInfoArguments x.Node
-        let argumentListWithParamsFix() = fixParamArray eSymbol x.ArgumentList argumentList @ callerInfo
+        let argumentListWithParamsFix() = fixParamArray eSymbol x.Node argumentList @ callerInfo
         let argumentListWithThis =
             if symbol.MethodKind = MethodKind.LocalFunction then
                 argumentListWithParamsFix()
             elif not symbol.IsStatic then
                 if symbol <> eSymbol then
-                    (fixParamArray eSymbol x.ArgumentList ((None, (x.Expression |> this.TransformExpression)) :: argumentList)
+                    (fixParamArray eSymbol x.Node ((None, (x.Expression |> this.TransformExpression)) :: argumentList)
                     |> List.map (fun (i, e) -> i |> Option.map ((+) 1), e))
                     @ callerInfo
                 else
@@ -2806,7 +2814,7 @@ type RoslynTransformer(env: Environment) =
         let symbol = env.SemanticModel.GetSymbolInfo(x.Node).Symbol :?> IMethodSymbol
         let typ = env.SemanticModel.GetTypeInfo(x.Type.Node).ConvertedType |> sr.ReadType
         let argumentList = x.ArgumentList |> this.TransformArgumentList
-        let argumentListWithParamsFix = fixParamArray symbol x.ArgumentList argumentList
+        let argumentListWithParamsFix = fixParamArray symbol x.Node argumentList
         let tempVars, args = readReorderedParams argumentListWithParamsFix
         let initTempVars = List.foldBack (fun (v, e) b -> Let (v, e, b)) tempVars
         let bCtor = sr.ReadConstructor symbol
@@ -2857,10 +2865,7 @@ type RoslynTransformer(env: Environment) =
         let typ = sr.ReadNamedType symbol.ContainingType
         let argumentList = defaultArg (x.ArgumentList |> Option.map (this.TransformArgumentList)) []
         let argumentListWithParamsFix = 
-            (match x.ArgumentList with
-             | Some a -> fixParamArray symbol a argumentList
-             | _-> argumentList)
-            @ this.CallerInfoArguments x.Node
+            fixParamArray symbol x.Node argumentList @ this.CallerInfoArguments x.Node
         let tempVars, args = readReorderedParams argumentListWithParamsFix
         let ctor =
             Ctor (typ, sr.ReadConstructor symbol, args)
@@ -2885,7 +2890,7 @@ type RoslynTransformer(env: Environment) =
         let typ = sr.ReadNamedType symbol.ContainingType
         let argumentList = this.TransformArgumentList x.ArgumentList
         let argumentListWithParamsFix =
-            fixParamArray symbol x.ArgumentList argumentList @ this.CallerInfoArguments x.Node
+            fixParamArray symbol x.Node argumentList @ this.CallerInfoArguments x.Node
         let tempVars, args = readReorderedParams argumentListWithParamsFix
         let ctor =
             Ctor (typ, sr.ReadConstructor symbol, args)
@@ -2991,7 +2996,7 @@ type RoslynTransformer(env: Environment) =
     member this.TransformConstructorInitializer (x: ConstructorInitializerData) : _ =
         let symbol = env.SemanticModel.GetSymbolInfo(x.Node).Symbol :?> IMethodSymbol
         let argumentList = x.ArgumentList |> this.TransformArgumentList
-        let argumentListWithParamsFix = fixParamArray symbol x.ArgumentList argumentList @ this.CallerInfoArguments x.Node
+        let argumentListWithParamsFix = fixParamArray symbol x.Node argumentList @ this.CallerInfoArguments x.Node
         let tempVars, args = readReorderedParams argumentListWithParamsFix
         let initTempVars = List.foldBack (fun (v, e) b -> Let (v, e, b)) tempVars
         match x.Kind with
