@@ -1219,6 +1219,9 @@
   "seq.range.empty": {
     "status": "pass"
   },
+  "readonlylist": {
+    "status": "pass"
+  },
   "seq.enumerator": {
     "status": "pass"
   },

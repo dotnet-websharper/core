@@ -59,6 +59,10 @@ type private ListProxy<'T> =
                 | [] ->
                     false)
 
+    interface System.Collections.Generic.IReadOnlyList<'T> with
+        member this.Count = List.length (As this)
+        member this.Item with get (i: int) : 'T = List.item i (As this)
+
     member this.GetSlice(start, finish) : list<'T> =
         try
             match start, finish with

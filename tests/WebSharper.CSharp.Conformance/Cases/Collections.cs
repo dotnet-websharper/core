@@ -28,8 +28,39 @@ namespace Conformance
     [JavaScript]
     public static class Collections
     {
+        class Doubled : IReadOnlyList<int>, IList<int>
+        {
+            readonly List<int> items = new() { 1, 2 };
+            public int this[int i] { get => items[i] * 2; set => items[i] = value; }
+            public int Count => items.Count;
+            public bool IsReadOnly => false;
+            public void Add(int x) => items.Add(x);
+            public void Clear() => items.Clear();
+            public bool Contains(int x) => items.Contains(x);
+            public void CopyTo(int[] a, int i) => items.CopyTo(a, i);
+            public int IndexOf(int x) => items.IndexOf(x);
+            public void Insert(int i, int x) => items.Insert(i, x);
+            public bool Remove(int x) => items.Remove(x);
+            public void RemoveAt(int i) => items.RemoveAt(i);
+            public IEnumerator<int> GetEnumerator() => items.GetEnumerator();
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+        }
+
+        class Squares(int n) : IReadOnlyList<int>
+        {
+            int IReadOnlyList<int>.this[int i] => i * i;
+            int IReadOnlyCollection<int>.Count => n;
+            IEnumerator<int> IEnumerable<int>.GetEnumerator() { for (int i = 0; i < n; i++) yield return i * i; }
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => ((IEnumerable<int>)this).GetEnumerator();
+        }
+
+        static string Show(IReadOnlyList<int> l) { var s = l.Count + ":"; for (int i = 0; i < l.Count; i++) s += l[i] + ";"; foreach (var x in l) s += x; return s + l.Sum(); }
+
         public static List<(string, Func<string>)> Cases() => new List<(string, Func<string>)>
         {
+            C("readonlylist", () => Show(new List<int> { 1, 2 }) + Show(new[] { 3, 4 }) + Show([5, 6]) + Show(new List<int> { 7 }.AsReadOnly())),
+            C("collection.expression.interfaces", () => { IReadOnlyCollection<int> a = [1, 2]; ICollection<int> b = [3]; IList<int> c = [4, .. a]; b.Add(4); c.Add(5); c[0] = 0; IReadOnlyList<string> d = []; return $"{a.Count} {string.Join(",", a)} {string.Join(",", b)} {string.Join(",", c)} {d.Count} {b.IsReadOnly} {c is List<int>}"; }),
+            C("readonlylist.class", () => { var d = new Doubled(); IList<int> l = d; l[0] = 5; return Show(d) + l[0] + Show(new Squares(4)); }),
             C("list.ops", () => { var l = new List<int> { 3, 1, 2 }; l.Add(5); l.Insert(0, 9); l.Remove(1); l.RemoveAt(1); return J(l) + l.Count; }),
             C("list.sort.default", () => { var l = new List<int> { 10, 9, 1, 100 }; l.Sort(); return J(l); }),
             C("list.sort.strings", () => { var l = new List<string> { "b", "B", "a", "A" }; l.Sort(StringComparer.Ordinal); return J(l); }),

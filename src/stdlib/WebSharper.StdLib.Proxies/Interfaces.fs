@@ -216,6 +216,13 @@ type private IReadOnlyCollectionProxy<'T> =
     [<Inline>]
     default this.Count = Enumerator.Count (As<System.Collections.Generic.ICollection<'T>> this)
 
+[<Proxy(typeof<System.Collections.Generic.IReadOnlyList<_>>, [| typeof<System.Collections.Generic.IReadOnlyCollection<_>> |])>]
+type private IReadOnlyListProxy<'T> =
+    [<Name "LItem">]
+    abstract member Item : int -> 'T with get
+    [<Inline>]
+    default this.Item with get (index: int) = Enumerator.LItemGet (As<System.Collections.Generic.IList<'T>> this) index
+
 [<Proxy(typeof<System.Collections.IList>, [| typeof<System.Collections.IEnumerable>; typeof<System.Collections.ICollection> |])>]
 type private IListProxy =
     [<Name "IsFixedSize">]

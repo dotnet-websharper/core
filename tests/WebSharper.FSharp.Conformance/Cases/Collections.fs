@@ -171,6 +171,9 @@ module Seqs =
         C "seq.exists" (fun () -> B (Seq.exists (fun x -> x > 2) [ 1; 3 ]) + "," + B (Seq.forall2 (=) [ 1 ] [ 1 ]))
         C "seq.tolist.toarray" (fun () -> string (List.length (Seq.toList (seq { 1 .. 3 }))) + string (Array.length (Seq.toArray [ 1 ])))
         C "seq.range.empty" (fun () -> Ji (seq { 5 .. 1 }))
+        C "readonlylist" (fun () ->
+            let show (l: System.Collections.Generic.IReadOnlyList<int>) = sprintf "%d %d %d" l.Count l.[0] (Seq.sum l)
+            show [ 1; 2 ] + show [| 3; 4 |] + show (ResizeArray [ 5 ]))
         C "seq.enumerator" (fun () -> let e = (Seq.ofList [ 1; 2 ]).GetEnumerator() in let a = e.MoveNext() in B a + string e.Current)
         C "seq.max.by" (fun () -> string (Seq.maxBy String.length [ "a"; "ccc"; "bb" ]))
         C "seq.readonly" (fun () -> Ji (Seq.readonly [| 1; 2 |]))

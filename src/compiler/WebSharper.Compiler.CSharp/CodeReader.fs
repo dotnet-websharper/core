@@ -4478,7 +4478,26 @@ type RoslynTransformer(env: Environment) =
                 | CollectionElementData.WithElement _ -> None
                 | e -> Some (this.TransformCollectionElement e)) |> List.ofSeq
         let operation = env.SemanticModel.GetOperation(x.Node) :?> ICollectionExpressionOperation
-        let constructMethod = operation.ConstructMethod
+        let iocType = env.SemanticModel.GetTypeInfo(x.Node).ConvertedType
+        // the value of an IList<T> or ICollection<T> is a List<T>
+        let iocType, constructMethod =
+            match iocType.OriginalDefinition.SpecialType with
+            | SpecialType.System_Collections_Generic_IList_T
+            | SpecialType.System_Collections_Generic_ICollection_T ->
+                let list = env.SemanticModel.Compilation.GetTypeByMetadataName("System.Collections.Generic.List`1")
+                let list = list.Construct((iocType :?> INamedTypeSymbol).TypeArguments[0])
+                list :> ITypeSymbol, list.InstanceConstructors |> Seq.find (fun c -> c.Parameters.Length = 0)
+            | _ -> iocType, operation.ConstructMethod
+        // for the read-only interfaces and spans it is an array
+        let isArrayInterface =
+            match iocType.OriginalDefinition.SpecialType with
+            | SpecialType.System_Collections_Generic_IEnumerable_T
+            | SpecialType.System_Collections_Generic_IReadOnlyCollection_T
+            | SpecialType.System_Collections_Generic_IReadOnlyList_T -> true
+            | _ ->
+                match iocType with
+                | :? INamedTypeSymbol as nt when nt.TypeArguments.Length = 1 -> (sr.ReadNamedType nt).Entity = Definitions.ReadOnlySpanType
+                | _ -> false
         let bindings = ResizeArray<Id * Expression>()
         let arguments =
             operation.ConstructArguments |> Seq.map (fun argument ->
@@ -4498,7 +4517,6 @@ type RoslynTransformer(env: Environment) =
                 | None -> items
             ) |> List.ofSeq
         
-        let iocType = env.SemanticModel.GetTypeInfo(x.Node).ConvertedType
         let coll = Id.New(mut = false)          
         let c = Id.New(mut = false)
 
@@ -4518,10 +4536,10 @@ type RoslynTransformer(env: Environment) =
             | :? INamedTypeSymbol as nt -> Some (sr.ReadNamedType nt)
             | _ -> None
 
-        // an IEnumerable<T> or ReadOnlySpan<T> target is an array: build it as T[], then coerce to the target type
+        // build it as T[], then coerce to the target type
         let arrayAsInterface =
             match iocType, iocTypOpt with
-            | (:? INamedTypeSymbol as nt), Some t when (t.Entity = Definitions.SeqType || t.Entity = Definitions.ReadOnlySpanType) && nt.TypeArguments.Length = 1 ->
+            | (:? INamedTypeSymbol as nt), Some t when isArrayInterface ->
                 Some (ArrayType (sr.ReadType nt.TypeArguments[0], 1), ConcreteType t)
             | _ -> None
         let coll =
@@ -4548,7 +4566,7 @@ type RoslynTransformer(env: Environment) =
             | _ -> c
 
         let emptyColl, addItem, make =
-            if iocType.TypeKind = TypeKind.Array || iocTypOpt |> Option.exists (fun t -> t.Entity = Definitions.SeqType || t.Entity = Definitions.ReadOnlySpanType) then
+            if iocType.TypeKind = TypeKind.Array || isArrayInterface then
                 NewArray [],
                 (fun item -> ApplAny(ItemGet(Var coll, Value (String "push"), Pure), [ item ])),
                 None

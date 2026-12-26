@@ -494,6 +494,15 @@
   "enum.switch": {
     "status": "pass"
   },
+  "readonlylist": {
+    "status": "pass"
+  },
+  "collection.expression.interfaces": {
+    "status": "pass"
+  },
+  "readonlylist.class": {
+    "status": "pass"
+  },
   "list.ops": {
     "status": "pass"
   },
