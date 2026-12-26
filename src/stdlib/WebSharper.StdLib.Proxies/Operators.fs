@@ -469,12 +469,22 @@ let inline Truncate<'T> (x: 'T) =
 [<Inline "$x as any as T">]
 let Unbox (x: obj) = X<'T>
 
+/// Inlined, because the type test needs to know the type argument
+[<Inline>]
+let TryUnbox<'T> (x: obj) : option<'T> =
+    match x with
+    | :? 'T as v -> Some v
+    | _ -> None
+
 [<Inline "$x == null">]
 let IsNull (x: 'T) = X<bool>
 
 [<Inline>]
 let Using t f =
     try f t finally (t :> System.IDisposable).Dispose()
+
+[<Inline>]
+let Failure (message: string) : exn = System.Exception(message)
 
 /// `Failure msg` matches exceptions created by `failwith`/`exn msg` (exactly System.Exception), as in FSharp.Core.
 [<Name "Failure">]

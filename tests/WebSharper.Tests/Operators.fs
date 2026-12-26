@@ -456,6 +456,17 @@ let Tests =
             isFalse (Some (d 1 0 [| 2 |]) = Some (d 1 0 [| 1; 5000000 |]))
         }
 
+        Test "#860 tryUnbox and Failure" {
+            equal (tryUnbox<string> (box "a")) (Some "a")
+            equal (tryUnbox<string> (box 1)) None
+            equal (tryUnbox<int> (box 1)) (Some 1)
+            equal (tryUnbox<int> null) None
+            equal ([ box "a"; box 1; box "b" ] |> List.choose tryUnbox<string>) [ "a"; "b" ]
+            let isFailure e = match e with Failure m -> m | _ -> "other"
+            equal (isFailure (Failure "msg")) "msg"
+            equal (try raise (Failure "msg") with e -> e.Message) "msg"
+        }
+
         Test "#837 ||. and &&." {
             let calls = ref 0
             let call (x: obj) =
