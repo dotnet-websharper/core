@@ -644,6 +644,16 @@ let private formatDateValue name (e: Expression) =
         }
     Call(None, NonGeneric formattingTy, NonGeneric m, [ e ])
 
+/// ToString() of values that have a different representation in JavaScript, by the name of their type
+let private tryValueToString (typeName: string) (x: Expression) =
+    match typeName with
+    | "System.DateTime" ->
+        Some (Appl(ItemGet(New(Global [ "Date" ], [], [x]), Value (Literal.String "toLocaleString"), Pure), [], Pure, None))
+    | "System.DateOnly" -> Some (formatDateValue "FormatDateOnly" x)
+    | "System.TimeOnly" -> Some (formatDateValue "FormatTimeOnly" x)
+    | "System.Boolean" -> Some (Conditional(x, cString "True", cString "False"))
+    | _ -> None
+
 [<Sealed>]
 type NumericMacro() =
     inherit Macro()
@@ -1210,19 +1220,14 @@ type String() =
         and stringOf (t: Type) (x: Expression) =
             match t with
             | ConcreteType d ->
+                match tryValueToString d.Entity.Value.FullName x with
+                | Some s -> s
+                | None ->
                 match d.Entity.Value.FullName, d.Generics with
                 | "System.Char", _ ->
                     x
-                | "System.DateTime", _ ->
-                    Appl(ItemGet(New(Global [ "Date" ], [], [x]), Value (Literal.String "toLocaleString"), Pure), [], Pure, None)
-                | "System.DateOnly", _ ->
-                    formatDateValue "FormatDateOnly" x
-                | "System.TimeOnly", _ ->
-                    formatDateValue "FormatTimeOnly" x
                 | "System.String", _ ->
                     Binary(x, BinaryOperator.``??``, cString "")
-                | "System.Boolean", _ ->
-                    Conditional(x, cString "True", cString "False")
                 | "Microsoft.FSharp.Core.FSharpOption`1", [ e ] ->
                     optionStr "" e x
                 | "Microsoft.FSharp.Core.FSharpValueOption`1", [ e ] ->
@@ -1759,9 +1764,15 @@ let createPrinter (comp: M.ICompilation) (ts: Type list) (intp: Expression list 
                 | _ ->
                 skipP <- true
                 match f.TypeChar with
-                | 'b'
-                | 'O' -> 
+                | 'b' ->
                     withPadding f (fun (o, _) -> cCallG ["String"] [o])
+                | 'O' -> 
+                    withPadding f (function
+                        | o, Some (ConcreteType d) ->
+                            tryValueToString d.Entity.Value.FullName o
+                            |> Option.defaultWith (fun () -> cCallG ["String"] [o])
+                        | o, _ -> cCallG ["String"] [o]
+                    )
                 | 'A' -> 
                     withPadding f (function 
                         | o, Some t -> 

@@ -735,6 +735,9 @@
   "sprintf.O": {
     "status": "pass"
   },
+  "sprintf.O.bool": {
+    "status": "pass"
+  },
   "sprintf.A.int": {
     "status": "pass"
   },

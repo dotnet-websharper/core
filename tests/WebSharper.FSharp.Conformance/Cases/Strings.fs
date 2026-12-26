@@ -142,6 +142,7 @@ module Formatting =
         C "sprintf.percent" (fun () -> sprintf "100%%")
         C "sprintf.star" (fun () -> sprintf "%*d|%.*f" 5 (n 42) 2 3.14159)
         C "sprintf.O" (fun () -> sprintf "%O|%O" (n 1) "s")
+        C "sprintf.O.bool" (fun () -> sprintf "%O|%6O|%b" (n 1 = 1) (n 1 = 2) (n 1 = 1))
         C "sprintf.A.int" (fun () -> sprintf "%A" (n 42))
         C "sprintf.A.string" (fun () -> sprintf "%A" "hi")
         C "sprintf.A.float" (fun () -> sprintf "%A|%A|%A" 1.0 1.5 nan)
