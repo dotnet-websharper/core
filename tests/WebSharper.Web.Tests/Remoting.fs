@@ -551,6 +551,12 @@ module Server =
     let EchoFloats (x: float) (r: FloatRecord) (a: float[]) =
         async.Return (string x + " " + string r.S, x, r, a)
 
+    type NullableRecord = { D: System.Nullable<DateTime>; L: System.Nullable<int64>; N: System.Nullable<DateTime> }
+
+    [<Remote>]
+    let EchoNullables (d: System.Nullable<DateTime>) (r: NullableRecord) =
+        async.Return (d.HasValue && d.Value = r.D.Value && not r.N.HasValue, d, r)
+
     /// #1629: decimal and 64-bit integer JSON is written and read with the
     /// invariant culture, also when the server culture uses a decimal comma.
     [<Remote>]
@@ -584,6 +590,9 @@ module Remoting =
 
     open WebSharper.Testing
     open System.Collections.Generic
+
+    [<JavaScript>]
+    type OptionalRecord = { OptionalDate: Optional<System.DateTime>; Missing: Optional<System.DateTime> }
 
     [<JavaScript>]
     let Tests =
@@ -643,6 +652,23 @@ module Remoting =
                 equal arr.[2] infinity
                 equal (Json.Serialize [| 1.5; nan; -infinity |]) "[1.5,\"NaN\",\"-Infinity\"]"
                 equal (Json.Deserialize<float[]> "[1.5,\"Infinity\"]") [| 1.5; infinity |]
+            }
+
+            Test "Nullable date and int64" {
+                let d = System.DateTime(2021, 2, 13, 15, 4, 5, 67)
+                let r : Server.NullableRecord = { D = System.Nullable d; L = System.Nullable 5L; N = System.Nullable() }
+                let! ok, x, res = Server.EchoNullables (System.Nullable d) r
+                isTrue ok
+                equal x (System.Nullable d)
+                equal res r
+                equal (Json.Deserialize<Server.NullableRecord> (Json.Serialize r)) r
+            }
+
+            Test "Optional date in client-side JSON" {
+                let r = { OptionalDate = Defined (System.DateTime(2021, 2, 13)); Missing = Undefined }
+                let res = Json.Deserialize<OptionalRecord> (Json.Serialize r)
+                equal res.OptionalDate r.OptionalDate
+                isTrue (Optional.isUndefined res.Missing)
             }
 
             Test "string -> string -> Async<string>" {

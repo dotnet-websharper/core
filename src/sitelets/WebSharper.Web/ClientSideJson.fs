@@ -69,6 +69,11 @@ module Provider =
         fun () (x: System.Numerics.BigInteger) ->
             box (x.ToString())
 
+    let EncodeNullable (encEl: unit -> 'T -> obj) : (unit -> obj -> obj) =
+        ()
+        fun () (x: obj) ->
+            if isNull x then null else encEl () (As<'T> x)
+
     let EncodeList (encEl: unit -> 'T -> obj) : (unit -> list<'T> -> obj) =
         ()
         fun () (l: list<'T>) ->
@@ -93,7 +98,7 @@ module Provider =
                     if JS.HasOwnProperty x name then
                         o?(name) <- enc () x?(name)
                 | OptionalFieldKind.ErasedOption ->
-                    if x?(name) ===. JS.Undefined then
+                    if x?(name) !==. JS.Undefined then
                         o?(name) <- enc () x?(name)
                 | _ -> failwith "Invalid field option kind")
             o
@@ -216,6 +221,11 @@ module Provider =
             // a string or a number
             JS.Inline("BigInt($0)", x) : bigint
 
+    let DecodeNullable (decEl: unit -> obj -> 'T) : (unit -> obj -> obj) =
+        ()
+        fun () (x: obj) ->
+            if isNull x then null else box (decEl () x)
+
     let DecodeList (decEl: (unit -> obj -> 'T)) : (unit -> obj -> list<'T>) =
         ()
         fun () (a : obj) ->
@@ -247,7 +257,7 @@ module Provider =
                     if JS.HasOwnProperty x name then
                         o?(name) <- (dec () x?(name))
                 | OptionalFieldKind.ErasedOption ->
-                    if x?(name) ===. JS.Undefined then
+                    if x?(name) !==. JS.Undefined then
                         o?(name) <- (dec () x?(name))
                 | _ -> failwith "Invalid field option kind")
             if t ===. JS.Undefined then As<'T> o else t o
@@ -496,6 +506,13 @@ module Macro =
                     if isEnc then 
                         fail "JSON serialization for System.Object is not supported; only deserialization." 
                     else ok ident.Value
+                | C (T "System.Nullable`1", [t]) ->
+                    let itemEncoder = encode t
+                    if isIdent itemEncoder then
+                        ok ident.Value
+                    else
+                        itemEncoder >>= fun e ->
+                        ok (callGeneric "Nullable" [t] [e])
                 | C (T "Microsoft.FSharp.Collections.FSharpList`1", [t]) ->
                     encode t >>= fun e ->
                     ok (call "List" [e])
