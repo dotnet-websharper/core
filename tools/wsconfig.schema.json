@@ -67,6 +67,7 @@
       "additionalProperties": false
     },
     {
+      "required": [ "project" ],
       "properties": {
         "project": { "const": "microservice" },
         "javascript": { "$ref": "#/$defs/javascript" },
@@ -127,6 +128,7 @@
       "additionalProperties": false
     },
     {
+      "required": [ "project" ],
       "properties": {
         "project": { "const": "web" },
         "javascript": { "$ref": "#/$defs/javascript" },
@@ -196,6 +198,7 @@
       "additionalProperties": false
     },
     {
+      "required": [ "project" ],
       "properties": {
         "project": { "const": "proxy" },
         "proxyTargetName": { "$ref": "#/$defs/proxyTargetName" },
@@ -251,6 +254,7 @@
       "additionalProperties": false
     },
     {
+      "required": [ "project" ],
       "properties": {
         "project": { "const": "html" },
         "javascript": { "$ref": "#/$defs/javascript" },
@@ -314,6 +318,7 @@
       "additionalProperties": false
     },
     {
+      "required": [ "project" ],
       "properties": {
         "project": { "const": "spa" },
         "javascript": { "$ref": "#/$defs/javascript" },
@@ -383,6 +388,7 @@
       "additionalProperties": false
     },      
     {
+      "required": [ "project" ],
       "properties": {
         "project": { "const": "bundleOnly" },
         "javascript": { "$ref": "#/$defs/javascript" },
