@@ -88,7 +88,7 @@ type CheckNoInvalidJSForms(comp: Compilation, isInline, name, declared: System.C
     override this.TransformLet (a, b, c) = if isInline then base.TransformLet(a, b, c) else invalidForm "Let" 
     override this.TransformLetRec (a, b) = if isInline then base.TransformLetRec(a, b) else invalidForm "LetRec"
     override this.TransformStatementExpr (a, b) = if isInline then base.TransformStatementExpr(a, b) else invalidForm "StatementExpr"
-    override this.TransformAwait a = if insideAsync then base.TransformAwait a else invalidForm "Await"
+    override this.TransformAwait a = if insideAsync then base.TransformAwait a else this.Error("`await` is used outside of an async function in " + name())
     override this.TransformNamedParameter (_,_) = invalidForm "NamedParameter"
     override this.TransformRefOrOutParameter _ = invalidForm "RefOrOutParamete"
     override this.TransformCtor (_, _, _) = invalidForm "Ctor"
@@ -127,6 +127,36 @@ type CheckNoInvalidJSForms(comp: Compilation, isInline, name, declared: System.C
         insideAsync <- ia
         res
 
+    override this.TransformClassMethod(info, a, b, c, d, e) =
+        let l = insideLoop
+        let ia = insideAsync
+        insideLoop <- false
+        insideAsync <- (info.FuncKind = FuncKind.Async || info.FuncKind = FuncKind.AsyncGenerator)
+        let res = base.TransformClassMethod(info, a, b, c, d, e)
+        insideLoop <- l
+        insideAsync <- ia
+        res
+
+    override this.TransformClassConstructor(a, b, c, d, e) =
+        let l = insideLoop
+        let ia = insideAsync
+        insideLoop <- false
+        insideAsync <- false
+        let res = base.TransformClassConstructor(a, b, c, d, e)
+        insideLoop <- l
+        insideAsync <- ia
+        res
+
+    override this.TransformClassStatic(a) =
+        let l = insideLoop
+        let ia = insideAsync
+        insideLoop <- false
+        insideAsync <- false
+        let res = base.TransformClassStatic(a)
+        insideLoop <- l
+        insideAsync <- ia
+        res
+
     override this.TransformFor(a, b, c, d) =
         let l = insideLoop
         insideLoop <- true
@@ -141,10 +171,10 @@ type CheckNoInvalidJSForms(comp: Compilation, isInline, name, declared: System.C
         insideLoop <- l
         res
 
-    override this.TransformForOf(a, b, c) =
+    override this.TransformForOf(a, b, c, d) =
         let l = insideLoop
         insideLoop <- true
-        let res = base.TransformForOf(a, b, c)
+        let res = base.TransformForOf(a, b, c, d)
         insideLoop <- l
         res
 

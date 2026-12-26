@@ -91,9 +91,9 @@ let rec private gen (emit: Emit) (tr: Expression -> Expression) (e: Expression) 
     | SeqCall "Empty" [] -> Empty
     | SeqCall "Append" [ a; b ] -> Block [ g a; g b ]
     | SeqCall "Collect" [ I.Function ([ x ], None, _, I.Return body); src ] ->
-        ForOf (x, forOfSource (tr src), g body)
+        ForOf (x, forOfSource (tr src), g body, false)
     | SeqCall "Map" [ I.Function ([ x ], None, _, I.Return v); src ] ->
-        ForOf (x, forOfSource (tr src), emit.Item (tr v))
+        ForOf (x, forOfSource (tr src), emit.Item (tr v), false)
     | HelperCall "EnumerateWhile" [ I.Function ([], None, _, I.Return cond); body ] ->
         While (tr cond, g body)
     | HelperCall "EnumerateThenFinally" [ body; I.Function ([], None, _, fin) ] ->
@@ -177,7 +177,7 @@ let rec private genTask (run: Expression -> Expression) (tr: Expression -> Expre
     | TaskCall "While" [ I.Function ([], None, _, I.Return cond); body ] ->
         While (tr cond, g false body)
     | TaskCall "For" [ src; I.Function ([ x ], None, _, I.Return body) ] ->
-        ForOf (x, forOfSource (tr src), g false body)
+        ForOf (x, forOfSource (tr src), g false body, false)
     | TaskCall "TryWith" [ body; I.Function ([ x ], None, _, I.Return handler) ] ->
         TryWith (g tail body, Some x, g tail handler)
     | TaskCall "TryFinally" [ body; I.Function ([], None, _, fin) ] ->
@@ -240,7 +240,7 @@ type private SeqTransformer() =
                     Item = push
                     All = fun s ->
                         let x = Id.New("x", mut = false)
-                        ForOf (x, forOfSource s, push (Var x))
+                        ForOf (x, forOfSource s, push (Var x), false)
                 }
             Let (a, NewArray [], Sequential [ IgnoredStatementExpr (gen emit tr body); Var a ])
         | I.Call (None, td, m, [ SeqExpr body ])
@@ -265,7 +265,7 @@ type private SeqTransformer() =
                     Item = add
                     All = fun s ->
                         let x = Id.New("x", mut = false)
-                        ForOf (x, forOfSource s, add (Var x))
+                        ForOf (x, forOfSource s, add (Var x), false)
                 }
             Let (head, cons Undefined,
                 Sequential [

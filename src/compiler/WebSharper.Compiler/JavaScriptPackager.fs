@@ -96,6 +96,19 @@ type ThisTransformer() =
         thisVars <- thisVars.Tail
         res
 
+    // these have their own `this` too, which is never a variable
+    override this.TransformClassProperty(i, n, t, v) =
+        thisVars <- (None, ref false) :: thisVars
+        let res = base.TransformClassProperty(i, n, t, v)
+        thisVars <- thisVars.Tail
+        res
+
+    override this.TransformClassStatic(s) =
+        thisVars <- (None, ref false) :: thisVars
+        let res = base.TransformClassStatic(s)
+        thisVars <- thisVars.Tail
+        res
+
     override this.TransformVar(id) =
         match thisVars with
         | (Some t, _) :: _ when t = id -> JSThis

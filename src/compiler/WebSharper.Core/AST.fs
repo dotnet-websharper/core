@@ -264,7 +264,7 @@ and Expression =
     | YieldExpr of Value:option<Expression> * IsDelegating:bool
     /// JavaScript spread `...x`, valid as an item of `Application` and `New` arguments and `NewArray`
     | Spread of Expression:Expression
-    /// JavaScript template literal, `parts` has one more item than `holes`
+    /// JavaScript template literal, `parts` has one more item than `holes`, source text if there is a tag
     | TemplateString of Tag:option<Expression> * Parts:list<string> * Holes:list<Expression>
     /// JavaScript optional chaining: `undefined` if `object` is null or undefined, otherwise `chain` evaluated with `variable` bound to `object`
     | OptionalChain of Object:Expression * Variable:Id * Chain:Expression
@@ -319,8 +319,8 @@ and Statement =
     | For of Initializer:option<Expression> * Condition:option<Expression> * Step:option<Expression> * Body:Statement
     /// JavaScript `for ... in` loop
     | ForIn of Variable:Id * Object:Expression * Body:Statement
-    /// JavaScript `for ... of` loop
-    | ForOf of Variable:Id * Iterable:Expression * Body:Statement
+    /// JavaScript `for ... of` or `for await ... of` loop
+    | ForOf of Variable:Id * Iterable:Expression * Body:Statement * IsAwait:bool
     /// JavaScript `switch` expression
     | Switch of Expression:Expression * Cases:list<option<Expression> * Statement>
     /// `if` statement
@@ -555,7 +555,7 @@ type Transformer() =
     /// JavaScript spread `...x`, valid as an item of `Application` and `New` arguments and `NewArray`
     abstract TransformSpread : Expression:Expression -> Expression
     override this.TransformSpread a = Spread (this.TransformExpression a)
-    /// JavaScript template literal, `parts` has one more item than `holes`
+    /// JavaScript template literal, `parts` has one more item than `holes`, source text if there is a tag
     abstract TransformTemplateString : Tag:option<Expression> * Parts:list<string> * Holes:list<Expression> -> Expression
     override this.TransformTemplateString (a, b, c) = TemplateString (Option.map this.TransformExpression a, b, List.map this.TransformExpression c)
     /// JavaScript optional chaining: `undefined` if `object` is null or undefined, otherwise `chain` evaluated with `variable` bound to `object`
@@ -600,9 +600,9 @@ type Transformer() =
     /// JavaScript `for ... in` loop
     abstract TransformForIn : Variable:Id * Object:Expression * Body:Statement -> Statement
     override this.TransformForIn (a, b, c) = ForIn (this.TransformId a, this.TransformExpression b, this.TransformStatement c)
-    /// JavaScript `for ... of` loop
-    abstract TransformForOf : Variable:Id * Iterable:Expression * Body:Statement -> Statement
-    override this.TransformForOf (a, b, c) = ForOf (this.TransformId a, this.TransformExpression b, this.TransformStatement c)
+    /// JavaScript `for ... of` or `for await ... of` loop
+    abstract TransformForOf : Variable:Id * Iterable:Expression * Body:Statement * IsAwait:bool -> Statement
+    override this.TransformForOf (a, b, c, d) = ForOf (this.TransformId a, this.TransformExpression b, this.TransformStatement c, d)
     /// JavaScript `switch` expression
     abstract TransformSwitch : Expression:Expression * Cases:list<option<Expression> * Statement> -> Statement
     override this.TransformSwitch (a, b) = Switch (this.TransformExpression a, List.map (fun (a, b) -> Option.map this.TransformExpression a, this.TransformStatement b) b)
@@ -763,7 +763,7 @@ type Transformer() =
         | DoWhile (a, b) -> this.TransformDoWhile (a, b)
         | For (a, b, c, d) -> this.TransformFor (a, b, c, d)
         | ForIn (a, b, c) -> this.TransformForIn (a, b, c)
-        | ForOf (a, b, c) -> this.TransformForOf (a, b, c)
+        | ForOf (a, b, c, d) -> this.TransformForOf (a, b, c, d)
         | Switch (a, b) -> this.TransformSwitch (a, b)
         | If (a, b, c) -> this.TransformIf (a, b, c)
         | Throw a -> this.TransformThrow a
@@ -973,7 +973,7 @@ type Visitor() =
     /// JavaScript spread `...x`, valid as an item of `Application` and `New` arguments and `NewArray`
     abstract VisitSpread : Expression:Expression -> unit
     override this.VisitSpread a = (this.VisitExpression a)
-    /// JavaScript template literal, `parts` has one more item than `holes`
+    /// JavaScript template literal, `parts` has one more item than `holes`, source text if there is a tag
     abstract VisitTemplateString : Tag:option<Expression> * Parts:list<string> * Holes:list<Expression> -> unit
     override this.VisitTemplateString (a, b, c) = Option.iter this.VisitExpression a; (); List.iter this.VisitExpression c
     /// JavaScript optional chaining: `undefined` if `object` is null or undefined, otherwise `chain` evaluated with `variable` bound to `object`
@@ -1018,9 +1018,9 @@ type Visitor() =
     /// JavaScript `for ... in` loop
     abstract VisitForIn : Variable:Id * Object:Expression * Body:Statement -> unit
     override this.VisitForIn (a, b, c) = this.VisitId a; this.VisitExpression b; this.VisitStatement c
-    /// JavaScript `for ... of` loop
-    abstract VisitForOf : Variable:Id * Iterable:Expression * Body:Statement -> unit
-    override this.VisitForOf (a, b, c) = this.VisitId a; this.VisitExpression b; this.VisitStatement c
+    /// JavaScript `for ... of` or `for await ... of` loop
+    abstract VisitForOf : Variable:Id * Iterable:Expression * Body:Statement * IsAwait:bool -> unit
+    override this.VisitForOf (a, b, c, d) = this.VisitId a; this.VisitExpression b; this.VisitStatement c; ()
     /// JavaScript `switch` expression
     abstract VisitSwitch : Expression:Expression * Cases:list<option<Expression> * Statement> -> unit
     override this.VisitSwitch (a, b) = this.VisitExpression a; List.iter (fun (a, b) -> Option.iter this.VisitExpression a; this.VisitStatement b) b
@@ -1179,7 +1179,7 @@ type Visitor() =
         | DoWhile (a, b) -> this.VisitDoWhile (a, b)
         | For (a, b, c, d) -> this.VisitFor (a, b, c, d)
         | ForIn (a, b, c) -> this.VisitForIn (a, b, c)
-        | ForOf (a, b, c) -> this.VisitForOf (a, b, c)
+        | ForOf (a, b, c, d) -> this.VisitForOf (a, b, c, d)
         | Switch (a, b) -> this.VisitSwitch (a, b)
         | If (a, b, c) -> this.VisitIf (a, b, c)
         | Throw a -> this.VisitThrow a
@@ -1292,7 +1292,7 @@ module IgnoreSourcePos =
     let (|DoWhile|_|) x = match ignoreStatementSourcePos x with DoWhile (a, b) -> Some (a, b) | _ -> None
     let (|For|_|) x = match ignoreStatementSourcePos x with For (a, b, c, d) -> Some (a, b, c, d) | _ -> None
     let (|ForIn|_|) x = match ignoreStatementSourcePos x with ForIn (a, b, c) -> Some (a, b, c) | _ -> None
-    let (|ForOf|_|) x = match ignoreStatementSourcePos x with ForOf (a, b, c) -> Some (a, b, c) | _ -> None
+    let (|ForOf|_|) x = match ignoreStatementSourcePos x with ForOf (a, b, c, d) -> Some (a, b, c, d) | _ -> None
     let (|Switch|_|) x = match ignoreStatementSourcePos x with Switch (a, b) -> Some (a, b) | _ -> None
     let (|If|_|) x = match ignoreStatementSourcePos x with If (a, b, c) -> Some (a, b, c) | _ -> None
     let (|Throw|_|) x = match ignoreStatementSourcePos x with Throw a -> Some a | _ -> None
@@ -1400,7 +1400,7 @@ module Debug =
         | DoWhile (a, b) -> "DoWhile" + "(" + PrintStatement a + ", " + PrintExpression b + ")"
         | For (a, b, c, d) -> "For" + "(" + defaultArg (Option.map PrintExpression a) "_" + ", " + defaultArg (Option.map PrintExpression b) "_" + ", " + defaultArg (Option.map PrintExpression c) "_" + ", " + PrintStatement d + ")"
         | ForIn (a, b, c) -> "ForIn" + "(" + string a + ", " + PrintExpression b + ", " + PrintStatement c + ")"
-        | ForOf (a, b, c) -> "ForOf" + "(" + string a + ", " + PrintExpression b + ", " + PrintStatement c + ")"
+        | ForOf (a, b, c, d) -> "ForOf" + "(" + string a + ", " + PrintExpression b + ", " + PrintStatement c + ", " + string d + ")"
         | Switch (a, b) -> "Switch" + "(" + PrintExpression a + ", " + "[" + String.concat "; " (List.map (fun (a, b) -> defaultArg (Option.map PrintExpression a) "_" + ", " + PrintStatement b) b) + "]" + ")"
         | If (a, b, c) -> "If" + "(" + PrintExpression a + ", " + PrintStatement b + ", " + PrintStatement c + ")"
         | Throw a -> "Throw" + "(" + PrintExpression a + ")"
@@ -1446,6 +1446,16 @@ type StatementVisitor() =
     inherit Visitor()
 
     override this.VisitExpression(_) = ()
+
+/// Names of private JavaScript class members (`#name`) are marked, as an ordinary member can be named "#name" too
+module PrivateName =
+    [<Literal>]
+    let private Marker = "\000#"
+
+    let Create name = Marker + name
+
+    let (|PrivateName|_|) (name: string) =
+        if name.StartsWith(Marker, System.StringComparison.Ordinal) then Some (name.Substring Marker.Length) else None
 
 module ClassMethodInfo =
     let SimpleStatic =
@@ -1533,6 +1543,10 @@ module JSRuntime =
     let CombineDelegates dels = runtimeFunc "CombineDelegates" Pure [dels]  
     let IteratorOf enumerator = runtimeFunc "IteratorOf" Pure [enumerator]
     let AsIterable obj = runtimeFunc "AsIterable" Pure [obj]
+    /// Copy of an object without the given keys, for `{ a, ...rest }` patterns
+    let ObjectRest obj keys = runtimeFunc "ObjectRest" NoSideEffect [obj; keys]
+    /// Items of an iterable to destructure as an array, reads no more than the given number
+    let ArrayItems items count = runtimeFunc "ArrayItems" NonPure (items :: (count |> Option.map (Int >> Value) |> Option.toList))
     let ArrayAsRest func index = runtimeFunc "ArrayAsRest" Pure [func; Value (Int index)]
     let BindDelegate func obj = runtimeFunc "BindDelegate" Pure [func; obj]    
     let DelegateEqual d1 d2 = runtimeFunc "DelegateEqual" Pure [d1; d2]

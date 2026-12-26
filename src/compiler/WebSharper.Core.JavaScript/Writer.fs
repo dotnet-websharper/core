@@ -280,7 +280,11 @@ module Seq =
 
 let rec Id (id: S.Id) =
     Conditional (Token "...") id.Rest
-    ++ Word (if id.IsTypeName then id.Name else (if id.IsPrivate then "#" else "") + EscapeId id.Name)
+    ++ (
+        match id.Pattern with
+        | Some pattern -> Expression pattern
+        | None -> Word (if id.IsTypeName then id.Name elif id.IsPrivate then "#" + id.Name else EscapeId id.Name)
+    )
     ++ Generics id.Generics
     // a default value already makes a parameter optional, TypeScript rejects `x?: T = v`
     ++ Conditional (Token "?") (id.Optional && Option.isNone id.DefaultValue)
@@ -294,8 +298,10 @@ and LoopBindingId (id: S.Id) =
 and FuncKindPrefix (k: S.FuncKind) =
     if k.HasAsync then Word "async" else Empty
 
-and TemplateLiteralLayout (parts: list<string>) (holes: list<S.Expression>) =
+and TemplateLiteralLayout isTagged (parts: list<string>) (holes: list<S.Expression>) =
+    // a tagged template can read its source text, it is kept as it was written
     let escape (s: string) =
+        if isTagged then s else
         let buf = StringBuilder()
         for i in 0 .. s.Length - 1 do
             match s.[i] with
@@ -314,12 +320,16 @@ and TemplateLiteralLayout (parts: list<string>) (holes: list<S.Expression>) =
         | _ -> failwith "Template literal must have one more string part than holes"
     Token "`" ++ loop parts holes
 
+/// Name of a class member with a well-known symbol as its key, written as is: `[Symbol.iterator]`
+and isSymbolName (name: string) =
+    name.StartsWith "[Symbol." && name.EndsWith "]" && Identifier.IsValid name.[8 .. name.Length - 2]
+
 and IdOrString (id: S.Id) =
-    let priv = if id.IsPrivate then "#" else ""
     Conditional (Token "...") id.Rest
-    ++ if Identifier.IsValid id.Name then Word (priv + id.Name)
-       elif id.Name = "[Symbol.iterator]" then Token id.Name
-       else Token (BracketString (priv + id.Name))
+    ++ if id.IsPrivate then Word ("#" + id.Name)
+       elif Identifier.IsValid id.Name then Word id.Name
+       elif isSymbolName id.Name then Token id.Name
+       else Token (BracketString id.Name)
     ++ Generics id.Generics
     ++ Conditional (Token "?") id.Optional
     ++ TypeAnnotation id.Type
@@ -365,14 +375,16 @@ and Expression (expression) =
     | S.Spread e ->
         Token "..." ++ AssignmentExpression e
     | S.TemplateLiteral (tag, parts, holes) ->
-        Optional MemberExpression tag ++ TemplateLiteralLayout parts holes
+        Optional MemberExpression tag ++ TemplateLiteralLayout tag.IsSome parts holes
     | S.ComputedMember _ ->
         failwith "Computed member name used outside of an object literal"
     | S.NewArray xs ->
         let element = function
-            | None -> Token ", "
+            | None -> Empty
             | Some x -> AssignmentExpression x
-        Token "[" ++ CommaSeparated element xs ++ Token "]"
+        // the last comma is ignored, a missing item at the end needs one more
+        let isLastMissing = match List.tryLast xs with Some None -> true | _ -> false
+        Token "[" ++ CommaSeparated element xs ++ Conditional (Token ",") isLastMissing ++ Token "]"
     | S.Binary (x, op, y) ->
         match op, y with
         | B.``.``, S.IgnoreEPos (S.Constant (S.String y)) when Identifier.IsValid y ->
@@ -385,12 +397,15 @@ and Expression (expression) =
                 | S.Binary (_, (B.``.`` | B.``?.``), _)
                 | S.This
                 | S.Super
+                | S.ImportFunc
                 | S.Var _
                 | S.Constant _
                 | S.NewArray _
                 | S.NewObject _ -> e
                 | _ -> Parens e
             eL ++ Token "." ++ Word y
+        | (B.``.`` | B.``?.``), S.IgnoreEPos (S.Var id) when id.IsPrivate ->
+            MemberExpression x ++ Token (string op) ++ Id id
         | B.``.``, _ ->
             MemberExpression x ++
             Token "[" ++ Expression y ++ Token "]"
@@ -477,6 +492,9 @@ and Expression (expression) =
                     ++ BlockLayout (List.map (Statement true) body)
                 | _ ->
                     keyL ++ Token ":" ++ AssignmentExpression v
+            // a variable with a default value in a destructuring pattern, `{ x = 1 }`
+            | S.IgnoreEPos (S.Binary (S.IgnoreEPos (S.Var id), B.``=``, d)) when id.Optional && id.Name = k ->
+                Word k ++ Token "=" ++ AssignmentExpression d
             | S.IgnoreEPos (S.Lambda (_, args, body, false, kind)) ->
                 FuncKindPrefix kind
                 ++ Accessor a
@@ -526,7 +544,7 @@ and Expression (expression) =
     | S.ClassExpr (n, b, i, ms) ->
         Word "class" 
         ++ Optional Id n 
-        ++ Optional (fun (b, bg) -> Word "extends" ++ Expression b ++ Generics bg) b
+        ++ Optional (fun (b, bg) -> Word "extends" ++ MemberExpression b ++ Generics bg) b
         ++ OptionalList (fun i -> Word "implements" ++ CommaSeparated Expression i) i
         ++ BlockLayout (List.map (Member true) ms)
     | S.Verbatim (s, e) ->
@@ -573,7 +591,7 @@ and Statement canBeEmpty statement =
     | S.Ignore e ->
         let rec dangerous e =
             match e with
-            | S.Lambda _ | S.NewObject _ -> true
+            | S.Lambda _ | S.NewObject _ | S.ClassExpr _ -> true
             | S.TemplateLiteral (Some x, _, _)
             | S.OptionalApplication (x, _) -> dangerous x
             | S.ExprPos (x, _)
@@ -594,9 +612,9 @@ and Statement canBeEmpty statement =
                    ++ Token ";"
                    ++ Optional Expression e3)
         ++ Statement false body
-    | S.ForVars (vs, e1, e2, body) ->
+    | S.ForVars (k, vs, e1, e2, body) ->
         Word "for"
-        ++ Parens (Word "let"
+        ++ Parens (DeclKeyword k
                    ++ VarsNoIn vs
                    ++ Token ";"
                    ++ Optional Expression e1
@@ -609,25 +627,27 @@ and Statement canBeEmpty statement =
                    ++ Word "in"
                    ++ Expression e2)
         ++ Statement false body
-    | S.ForOf (e1, e2, body) ->
+    | S.ForOf (e1, e2, body, isAwait) ->
         Word "for"
+        ++ Conditional (Word "await") isAwait
         ++ Parens (LeftHandSideExpression e1
                    ++ Word "of"
                    ++ AssignmentExpression e2)
         ++ Statement false body
-    | S.ForDeclIn (k, id, e2, body)
-    | S.ForDeclOf (k, id, e2, body) ->
-        let keyword =
-            match k with
-            | S.VarDecl -> "var"
-            | S.ConstDecl -> "const"
-            | S.LetDecl -> "let"
-        let isOf = match statement with S.ForDeclOf _ -> true | _ -> false
+    | S.ForDeclIn (k, id, e2, body) ->
         Word "for"
-        ++ Parens (Word keyword
+        ++ Parens (DeclKeyword k
                    ++ LoopBindingId id
-                   ++ Word (if isOf then "of" else "in")
-                   ++ (if isOf then AssignmentExpression e2 else Expression e2))
+                   ++ Word "in"
+                   ++ Expression e2)
+        ++ Statement false body
+    | S.ForDeclOf (k, id, e2, body, isAwait) ->
+        Word "for"
+        ++ Conditional (Word "await") isAwait
+        ++ Parens (DeclKeyword k
+                   ++ LoopBindingId id
+                   ++ Word "of"
+                   ++ AssignmentExpression e2)
         ++ Statement false body
     | S.ForVarIn (id, e1, e2, body) ->
         Word "for"
@@ -809,11 +829,17 @@ and Member isClass mem =
         ++ ReadOnly m
         // an index signature, only in TypeScript declarations
         ++ (if n.Name.StartsWith "[" && n.Name.EndsWith ": string]" then Token n.Name ++ TypeAnnotation n.Type else IdOrString n)
-        ++ Optional (fun v -> Token "=" ++ Expression v) v
+        ++ Optional (fun v -> Token "=" ++ AssignmentExpression v) v
         ++ Token ";"
     | S.Static body ->
         Word "static"
         ++ BlockLayout (List.map (Statement true) body)
+
+and DeclKeyword k =
+    match k with
+    | S.VarDecl -> Word "var"
+    | S.ConstDecl -> Word "const"
+    | S.LetDecl -> Word "let"
 
 and Block statement =
     match S.IgnoreStatementPos statement with

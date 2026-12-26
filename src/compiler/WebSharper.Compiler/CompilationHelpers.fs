@@ -348,7 +348,7 @@ type private UsedInLoop(v) =
         this.VisitExpression b
         inLoop <| fun () -> this.VisitStatement c
 
-    override this.VisitForOf (_, b, c) =
+    override this.VisitForOf (_, b, c, _) =
         this.VisitExpression b
         inLoop <| fun () -> this.VisitStatement c
 
@@ -409,6 +409,10 @@ type private ClosureMutated() =
     override this.VisitForIn(a, b, c) =
         declare a
         base.VisitForIn(a, b, c)
+
+    override this.VisitForOf(a, b, c, d) =
+        declare a
+        base.VisitForOf(a, b, c, d)
 
     override this.VisitTryWith(a, b, c) =
         b |> Option.iter declare
@@ -991,11 +995,24 @@ type Substitution(args, ?thisObj) =
         refresh.Add(i, n)
         n
 
-    override this.TransformFunction(args, isArr, typ, body) =
-        Function(args |> List.map this.RefreshVar, isArr, typ, this.TransformStatement body)
+    override this.TransformFunction(args, thisVar, typ, body) =
+        let args = args |> List.map this.RefreshVar
+        let thisVar = thisVar |> Option.map this.RefreshBound
+        Function(args, thisVar, typ, this.TransformStatement body)
+
+    // functions can use variables and functions declared later in the block
+    override this.TransformBlock(statements) =
+        for s in statements do
+            match IgnoreStatementSourcePos s with
+            | VarDeclaration (i, _)
+            | FuncDeclaration (i, _, _, _, _)
+            | Class (i, _, _, _, _, _) -> this.RefreshBound i |> ignore
+            | _ -> ()
+        base.TransformBlock(statements)
 
     override this.TransformVarDeclaration(i, v) =
-        VarDeclaration(this.RefreshVar i, this.TransformExpression v)
+        let i = this.RefreshBound i
+        VarDeclaration(i, this.TransformExpression v)
 
     override this.TransformLet(i, v, b) =
         Let(this.RefreshVar i, this.TransformExpression v, this.TransformExpression b)
@@ -1007,7 +1024,24 @@ type Substitution(args, ?thisObj) =
         NewVar(this.RefreshVar i, this.TransformExpression v)
 
     override this.TransformFuncDeclaration(i, a, t, b, ty) =
-        FuncDeclaration(this.RefreshVar i, a, t, this.TransformStatement b, ty)
+        let i = this.RefreshBound i
+        let a = a |> List.map this.RefreshBound
+        let t = t |> Option.map this.RefreshBound
+        FuncDeclaration(i, a, t, this.TransformStatement b, ty)
+
+    override this.TransformClassExpr(i, b, m, g, bg) =
+        let i = i |> Option.map this.RefreshBound
+        base.TransformClassExpr(i, b, m, g, bg)
+
+    override this.TransformClassMethod(i, n, a, t, b, s) =
+        let a = a |> List.map this.RefreshBound
+        let t = t |> Option.map this.RefreshBound
+        ClassMethod(i, n, a, t, b |> Option.map this.TransformStatement, s)
+
+    override this.TransformClassConstructor(a, t, b, s, m) =
+        let a = a |> List.map (fun (i, m) -> this.RefreshBound i, m)
+        let t = t |> Option.map this.RefreshBound
+        ClassConstructor(a, t, b |> Option.map this.TransformStatement, s, m)
 
     // Variables bound by statements, such as the result of a `try`/`finally`
     // in expression position, need fresh ids too: inline bodies read from
@@ -1031,9 +1065,9 @@ type Substitution(args, ?thisObj) =
         let obj = this.TransformExpression obj
         ForIn(this.RefreshBound var, obj, this.TransformStatement body)
 
-    override this.TransformForOf(var, iterable, body) =
+    override this.TransformForOf(var, iterable, body, isAwait) =
         let iterable = this.TransformExpression iterable
-        ForOf(this.RefreshBound var, iterable, this.TransformStatement body)
+        ForOf(this.RefreshBound var, iterable, this.TransformStatement body, isAwait)
 
     override this.TransformOptionalChain(obj, var, chain) =
         let obj = this.TransformExpression obj

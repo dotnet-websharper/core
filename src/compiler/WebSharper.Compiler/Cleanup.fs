@@ -159,7 +159,7 @@ type private VarInfo() =
         declare v
         this.VisitExpression e
 
-    override this.VisitForOf(v, e, b) =
+    override this.VisitForOf(v, e, b, _) =
         declare v
         this.VisitExpression e
         this.VisitStatement b

@@ -134,6 +134,9 @@ and Id =
         Generics : list<Id>
         /// Default value of a function parameter
         DefaultValue : option<E>
+        /// Destructuring pattern of a variable or parameter, written instead of its name:
+        /// an object or array literal, with assignments for default values and a spread for the rest
+        Pattern : option<E>
     }
 
     member this.ToNonTyped() =
@@ -149,7 +152,7 @@ and Id =
         | [] -> this 
         | _ -> { this with Generics = g }
 
-    static member New(name, ?opt, ?rest, ?typ, ?gen, ?typn, ?priv, ?def) =
+    static member New(name, ?opt, ?rest, ?typ, ?gen, ?typn, ?priv, ?def, ?pattern) =
         {
             Name = name
             Optional = defaultArg opt false
@@ -159,6 +162,7 @@ and Id =
             Type = typ
             Generics = defaultArg gen []
             DefaultValue = def
+            Pattern = pattern
         }
 
     member this.WithDefault(d) =
@@ -218,7 +222,8 @@ and Expression =
     | Await       of expr: E
     /// Spread `...x` in arguments, array items and object literals
     | Spread      of expr: E
-    /// Template literal, `parts` are the cooked strings and have one more item than `holes`
+    /// Template literal, `parts` has one more item than `holes`. The parts are the values of the strings,
+    /// but the source text (with escape sequences) if there is a tag
     | TemplateLiteral of tag: option<E> * parts: list<string> * holes: list<E>
     /// Optional call `f?.(args)`
     | OptionalApplication of func: E * args: list<E>
@@ -269,10 +274,10 @@ and Statement =
     | For              of init: option<E> * cond: option<E> * step: option<E> * body: S
     | ForIn            of lhs: E * rhs: E * body: S
     | ForVarIn         of id: Id * value: option<E> * expr: E * body: S
-    | ForVars          of vars: list<Id * option<E>> * cond: option<E> * step: option<E> * body: S
-    | ForOf            of lhs: E * rhs: E * body: S
+    | ForVars          of kind: DeclKind * vars: list<Id * option<E>> * cond: option<E> * step: option<E> * body: S
+    | ForOf            of lhs: E * rhs: E * body: S * isAwait: bool
     | ForDeclIn        of kind: DeclKind * id: Id * rhs: E * body: S
-    | ForDeclOf        of kind: DeclKind * id: Id * rhs: E * body: S
+    | ForDeclOf        of kind: DeclKind * id: Id * rhs: E * body: S * isAwait: bool
     | If               of test: E * thenBranch: S * elseBranch: S
     | Ignore           of expr: E
     | Labelled         of label: Label * statement: S

@@ -44,6 +44,16 @@ namespace WebSharper.CSharp.Tests
             Equal(one, 1);
         }
 
+        [Inline("await Promise.resolve($x + 1)")]
+        static extern int InlineAwait(int x);
+
+        [Test("await in inline JavaScript")]
+        public async Task AwaitInInline()
+        {
+            await Task.Delay(1);
+            Equal(InlineAwait(3) * 2, 8);
+        }
+
         static async Task<int> FailAsync(string message)
         {
             await Task.Delay(1);

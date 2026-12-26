@@ -735,7 +735,10 @@ let rec breakExpr expr : Broken<BreakResult> =
                         match h with
                         | ResultVar hv -> hv <> v
                         | ResultExpr e -> CountVarOccurence(v).Get(e) = 0
-                        && brA.Statements |> List.forall (fun s -> CountVarOccurence(v).GetForStatement(s) = 0)
+                        && brA.Statements |> List.forall (function
+                            | I.VarDeclaration (d, e) when d = v -> CountVarOccurence(v).Get(e) = 0
+                            | s -> CountVarOccurence(v).GetForStatement(s) = 0
+                        )
                     h, 
                     t |> List.choose (function 
                         | ResultExpr e when not (isPureExpr e) -> Some (removePureParts e) 
@@ -749,7 +752,12 @@ let rec breakExpr expr : Broken<BreakResult> =
                     if List.isEmpty removeVars then
                         brA.Statements
                     else
-                        brA.Statements |> List.map (TransformMoreVarSets(removeVars, id).TransformStatement)
+                        brA.Statements |> List.choose (fun s ->
+                            match TransformMoreVarSets(removeVars, id).TransformStatement s with
+                            | I.ExprStatement e when isPureExpr e -> None
+                            | I.ExprStatement e -> Some (ExprStatement (removePureParts e))
+                            | s -> Some s
+                        )
                     @ (extraExprs |> List.map ExprStatement)
                 Variables = brA.Variables |> List.filter (fun v -> removeVars |> List.contains v |> not)
             }
@@ -842,6 +850,14 @@ let rec breakExpr expr : Broken<BreakResult> =
                 Statements = brA.Statements 
                 Variables = brA.Variables @ [ b ]
             }
+    // a named function expression, the statement declares the name
+    | StatementExpr (I.FuncDeclaration (f, _, _, _, _) as st, Some v)
+    | StatementExpr (I.VarDeclaration (f, _) as st, Some v) when f = v ->
+        {
+            Body = ResultExpr (Var v)
+            Statements = st |> breakSt |> List.ofSeq
+            Variables = []
+        }
     | StatementExpr (st, Some v) ->
         {
             Body = ResultVar v
@@ -1071,7 +1087,15 @@ let rec breakExpr expr : Broken<BreakResult> =
 
         )
     | ClassExpr(name, baseCls, mem, cgen, bgen) ->
-        ClassExpr(name, baseCls, mem |> List.map BreakStatement, cgen, bgen) |> broken
+        let brMem =
+            mem |> List.map (function
+                | ClassProperty (i, n, t, Some v) -> ClassProperty (i, n, t, Some (breakToExpr v))
+                | ClassStatic s -> ClassStatic (BreakStatement s)
+                | m -> BreakStatement m
+            )
+        match baseCls with
+        | Some b -> br b |> toBrExpr |> mapBroken (fun b -> ClassExpr(name, Some b, brMem, cgen, bgen))
+        | None -> ClassExpr(name, None, brMem, cgen, bgen) |> broken
 
     | FuncWithKind (k, f) ->
         br f |> mapBroken (fun fE -> FuncWithKind (k, getExpr fE))
@@ -1102,18 +1126,17 @@ let rec breakExpr expr : Broken<BreakResult> =
         else
             Let (v, o, Conditional (Binary (Var v, BinaryOperator.``==``, Value Null), Undefined, chain)) |> br
     | Verbatim(stringParts, holes, isJSX) ->
-        let brHoles =
-            holes 
-            |> List.map (fun e ->
-                let brE = breakExpr e
-                if hasNoStatements brE then
-                    getExpr brE.Body
-                else
-                    Application(Function([], None, None, brE |> toStatementsSpec Return |> List.ofSeq |> CombineStatements), [], ApplicationInfo.None)
-            )
-        Verbatim(stringParts, brHoles, isJSX) |> broken
+        Verbatim(stringParts, holes |> List.map breakToExpr, isJSX) |> broken
     | e ->
         failwithf "Break expression error, not handled: %s" (Debug.PrintExpression e)
+
+/// Where no statement is possible, the statements go in a function called in place
+and private breakToExpr e =
+    let brE = breakExpr e
+    if hasNoStatements brE then
+        getExpr brE.Body
+    else
+        Application(Function([], None, None, brE |> toStatementsSpec Return |> List.ofSeq |> CombineStatements), [], ApplicationInfo.None)
 
 /// break expression to statements, if result would be a temporary var,
 /// use `f` (Return or Throw) to transform it to a statement
@@ -1122,8 +1145,11 @@ and toStatementsSpec f b =
     | ResultExpr _ -> 
         toStatements f b
     | ResultVar v -> 
-        toDecls b.Variables
-            (b.Statements |> Seq.collect (TransformVarSets(v, fun a -> StatementExpr(f a, None)).TransformStatement >> breakSt) |> List.ofSeq)
+        let statements =
+            b.Statements |> Seq.collect (TransformVarSets(v, fun a -> StatementExpr(f a, None)).TransformStatement >> breakSt) |> List.ofSeq
+        // the result is returned in place of assigning the variable
+        let isUsed = statements |> List.exists (fun s -> CountVarOccurence(v).GetForStatement(s) > 0)
+        toDecls (if isUsed then b.Variables else b.Variables |> List.filter ((<>) v)) statements
 
 and private breakSt statement : Statement seq =
     let inline brE x = 
@@ -1406,8 +1432,8 @@ and private breakSt statement : Statement seq =
         Seq.singleton (TryFinally (combine (brS a), combine (brS b)))
     | ForIn(a, b, c) -> 
         brE b |> toStatements (fun bE -> ForIn (a, bE, combine (brS c)))
-    | ForOf(a, b, c) -> 
-        brE b |> toStatements (fun bE -> ForOf (a, bE, combine (brS c)))
+    | ForOf(a, b, c, d) -> 
+        brE b |> toStatements (fun bE -> ForOf (a, bE, combine (brS c), d))
     | Continuation(a, b) ->
         brE b |> toStatements (fun bE -> Continuation(a, bE))
     | ClassMethod(isStatic, name, pars, thisVar, body, sgn) ->

@@ -120,23 +120,27 @@ type Lexeme =
     | EndOfInput
     | Identifier of string
     | NumericLiteral of string
+    /// Name of a private class member `#name`, without the `#`
+    | PrivateName of string
     | Punctuator of Symbol
     | RegexLiteral of string
     | ReservedWord of Keyword
     | StringLiteral of string
-    /// Part of a template literal, cooked value and if it is the end of the literal
-    | TemplateString of string * bool
+    /// Part of a template literal: the value with escape sequences replaced (None if one of them is invalid,
+    /// which is allowed in tagged templates), the source text, and if it is the end of the literal
+    | TemplateString of value: option<string> * raw: string * isEnd: bool
 
     override this.ToString() =
         match this with
         | EndOfInput -> "#eof"
         | Identifier id -> id
         | NumericLiteral x -> x
+        | PrivateName x -> "#" + x
         | Punctuator x -> string x
         | RegexLiteral x -> x
         | ReservedWord x -> string x
         | StringLiteral x -> System.String.Format("\"{0}\"", x)
-        | TemplateString (x, t) -> System.String.Format("`{0}{1}", x, if t then "`" else "${")
+        | TemplateString (_, x, t) -> System.String.Format("`{0}{1}", x, if t then "`" else "${")
 
 type Column = int
 type Line = int
@@ -165,6 +169,8 @@ type State =
         mutable parsedLT : bool
         /// A character read but given back, used for two character lookahead
         mutable pushback : option<char>
+        /// Collects the characters read, for the source text of template literals
+        mutable raw : option<System.Text.StringBuilder>
     }
 
 let peek s =
@@ -186,7 +192,11 @@ let skip s =
         s.column <- s.column + 1
         int c
     | None ->
-    match s.reader.Read() with
+    let c = s.reader.Read()
+    match s.raw with
+    | Some raw when c <> -1 -> raw.Append(char c) |> ignore
+    | _ -> ()
+    match c with
     | -1 ->
         -1
     | 10 ->
@@ -359,15 +369,11 @@ let skipChar s = toChar s (skip s)
 let readChar s = toChar s (read s)
 
 let skipMultiLineComment s =
-    let rec loop () =
+    let rec loop afterStar =
         match skipChar s with
-        | '*' ->
-            match skipChar s with
-            | '/' -> ()
-            | _ -> loop ()
-        | _ ->
-            loop ()
-    loop ()
+        | '/' when afterStar -> ()
+        | c -> loop (c = '*')
+    loop false
 
 let skipSingleLineComment s =
     let rec loop () =
@@ -384,52 +390,70 @@ let isHexDigit c =
     || c >= 'a' && c <= 'f'
     || c >= 'A' && c <= 'F'
 
-let skipHexDigit s =
-    match skipChar s with
-    | c when c >= '0' && c <= '9' -> int c - int '0'
-    | c when c >= 'a' && c <= 'f' -> 10 + int c - int 'a'
-    | c when c >= 'A' && c <= 'F' -> 10 + int c - int 'A'
-    | _ -> error s "Invalid hexadecimal digit."
+/// Reads the given number of hexadecimal digits, None if there are fewer
+let tryReadHexDigits count s =
+    let rec loop count value =
+        if count = 0 then Some value else
+        match peek s with
+        | i when i <> -1 && isHexDigit (char i) ->
+            skip s |> ignore
+            loop (count - 1) ((value <<< 4) + System.Convert.ToInt32(string (char i), 16))
+        | _ -> None
+    loop count 0
 
-let readHexEscapeSequence s =
-    let (++) a b = (a <<< 4) + b
-    let x = skipHexDigit s
-    let y = skipHexDigit s
-    push s (char (x ++ y))
+/// Reads the rest of an escape sequence after `\u`: `XXXX` or `{X...}`
+let tryReadUnicodeEscapeSequence s =
+    if peek s = int '{' then
+        skip s |> ignore
+        let rec loop value =
+            match tryReadHexDigits 1 s with
+            | Some d ->
+                let value = (value <<< 4) + d
+                if value > 0x10FFFF then false
+                elif peek s = int '}' then
+                    skip s |> ignore
+                    if value < 0x10000 then push s (char value)
+                    else System.Char.ConvertFromUtf32 value |> Seq.iter (push s)
+                    true
+                else loop value
+            | None -> false
+        loop 0
+    else
+        match tryReadHexDigits 4 s with
+        | Some c -> push s (char c); true
+        | None -> false
 
 let readUnicodeEscapeSequence s =
-    let (++) a b = (a <<< 4) + b
-    let a = skipHexDigit s
-    let b = skipHexDigit s
-    let c = skipHexDigit s
-    let d = skipHexDigit s
-    push s (char (a ++ b ++ c ++ d))
+    if not (tryReadUnicodeEscapeSequence s) then error s "Invalid Unicode escape sequence."
 
-let readEscapeSequence s =
+/// Reads the rest of an escape sequence after `\`, false if it is not valid
+let tryReadEscapeSequence s =
+    let push s c = push s c; true
     match skipChar s with
     | 'b' -> push s '\b'
     | 'f' -> push s '\f'
     | 'n' -> push s '\n'
     | 'r' -> push s '\r'
     | 't' -> push s '\t'
-    | 'u' -> readUnicodeEscapeSequence s
+    | 'u' -> tryReadUnicodeEscapeSequence s
     | 'v' -> push s '\v'
-    | 'x' -> readHexEscapeSequence s
+    | 'x' ->
+        match tryReadHexDigits 2 s with
+        | Some c -> push s (char c)
+        | None -> false
     | '0' ->
         match peek s with
-        | i when i >= int '0' && i <= int '9' ->
-            error s "Invalid escape sequence."
-        | _ ->
-            push s '\000'
+        | i when i >= int '0' && i <= int '9' -> false
+        | _ -> push s '\000'
     | '\r' ->
-        match peek s with
-        | 10 -> skip s |> ignore
-        | _ -> ()
-    | c when c >= '1' && c <= '9' ->
-        error s "Invalid escape sequence."
-    | c ->
-        if not (isLineTerminator c) then
-            push s (char c)
+        if peek s = 10 then skip s |> ignore
+        true
+    | c when c >= '1' && c <= '9' -> false
+    | c when isLineTerminator c -> true
+    | c -> push s c
+
+let readEscapeSequence s =
+    if not (tryReadEscapeSequence s) then error s "Invalid escape sequence."
 
 let lexDoubleQuotedString s =
     let rec loop () =
@@ -601,25 +625,30 @@ let lexAfterDot s =
 
 /// Reads a template literal part after "`" or after the "}" closing a substitution
 let lexTemplatePart s =
-    let rec loop () =
+    let raw = System.Text.StringBuilder()
+    let part isValid isEnd =
+        let raw = raw.ToString(0, raw.Length - (if isEnd then 1 else 2)).Replace("\r\n", "\n").Replace('\r', '\n')
+        let value = pop s
+        TemplateString ((if isValid then Some value else None), raw, isEnd)
+    let rec loop isValid =
         match skipChar s with
-        | '`' ->
-            TemplateString (pop s, true)
+        | '`' -> part isValid true
         | '$' when peek s = int '{' ->
             skip s |> ignore
-            TemplateString (pop s, false)
+            part isValid false
         | '\\' ->
-            readEscapeSequence s
-            loop ()
+            loop (tryReadEscapeSequence s && isValid)
         | '\r' ->
             // line terminators in templates are normalized to \n
             if peek s = 10 then skip s |> ignore
             push s '\n'
-            loop ()
+            loop isValid
         | c ->
             push s c
-            loop ()
-    loop ()
+            loop isValid
+    s.raw <- Some raw
+    try loop true
+    finally s.raw <- None
 
 let readRxEscape s =
     match readChar s with
@@ -879,7 +908,8 @@ let lexToken s =
                 skip s |> ignore
                 skipSingleLineComment s
                 loop ()
-            | Kind.``=`` ->
+            // a regular expression can start with `=` too
+            | Kind.``=`` when not (isRegexAllowed s) ->
                 skip s |> ignore
                 Punctuator Symbol.``/=``
             | _ ->
@@ -1021,6 +1051,13 @@ let lexToken s =
         | Kind.Backtick ->
             skip s |> ignore
             lexTemplatePart s
+        | _ when c = int '#' ->
+            skip s |> ignore
+            if parseKind (peek s) <> Kind.IdStart then error s "Expecting the name of a private member after '#'."
+            read s |> ignore
+            match lexIdentifierName false s with
+            | Identifier n -> PrivateName n
+            | t -> t
         | _ ->
             System.String.Format("Invalid character: \u{0:x4}", c)
             |> error s
@@ -1035,6 +1072,7 @@ let FromTextReader (r: System.IO.TextReader) =
         allowRE = false
         parsedLT = false
         pushback = None
+        raw = None
     }
 
 let FromString (s: string) =

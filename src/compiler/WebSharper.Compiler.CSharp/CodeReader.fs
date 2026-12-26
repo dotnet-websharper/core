@@ -1949,7 +1949,7 @@ type RoslynTransformer(env: Environment) =
             | For(init, cond, incr, body) -> For(init, cond, incr, continueAtEnd body)
             | While(cond, body) -> While(cond, continueAtEnd body)
             | DoWhile(body, cond) -> DoWhile(continueAtEnd body, cond)
-            | ForOf(v, e, body) -> ForOf(v, e, continueAtEnd body)
+            | ForOf(v, e, body, isAwait) -> ForOf(v, e, continueAtEnd body, isAwait)
             | Block statements ->
                 match List.rev statements with
                 | last :: rest -> Block(List.rev rest @ [ addContinueTarget last ])
@@ -3483,7 +3483,7 @@ type RoslynTransformer(env: Environment) =
             found
         let isLabeled = x.Node.Parent :? LabeledStatementSyntax
         if isArray && not isAsync && not isLabeled && not (hasAwaitYieldOrJump ()) then
-            ForOf (v, expression, statement)
+            ForOf (v, expression, statement, false)
             |> withStatementSourcePos x.Node
         else
         this.TransformForEach ((fun c -> NewVar(v, c)), expression, statement, info, isAsync)

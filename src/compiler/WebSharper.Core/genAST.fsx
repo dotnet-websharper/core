@@ -220,7 +220,7 @@ let ExprDefs =
         "Spread", [ Expr, "expression" ]
             , "JavaScript spread `...x`, valid as an item of `Application` and `New` arguments and `NewArray`"
         "TemplateString", [ Option Expr, "tag"; List Str, "parts"; List Expr, "holes" ]
-            , "JavaScript template literal, `parts` has one more item than `holes`"
+            , "JavaScript template literal, `parts` has one more item than `holes`, source text if there is a tag"
         "OptionalChain", [ Expr, "object"; Id, "variable"; Expr, "chain" ]
             , "JavaScript optional chaining: `undefined` if `object` is null or undefined, otherwise `chain` evaluated with `variable` bound to `object`"
     ]    
@@ -253,8 +253,8 @@ let StatementDefs =
             , "`for` loop"
         "ForIn", [ Id, "variable"; Expr, "object"; Statement, "body" ]
             , "JavaScript `for ... in` loop"
-        "ForOf", [ Id, "variable"; Expr, "iterable"; Statement, "body" ]
-            , "JavaScript `for ... of` loop"
+        "ForOf", [ Id, "variable"; Expr, "iterable"; Statement, "body"; Object "bool", "isAwait" ]
+            , "JavaScript `for ... of` or `for await ... of` loop"
         "Switch", [ Expr, "expression"; List (Option Expr * Statement), "cases" ]
             , "JavaScript `switch` expression"
         "If", [ Expr, "condition"; Statement, "thenStatement"; Statement, "elseStatement" ]

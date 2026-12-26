@@ -280,10 +280,6 @@ type CollectReassigned(env: Environment) =
         | _ -> ()
         base.VisitMutatingUnary(op, a)
 
-    override this.VisitForIn(v, o, b) =
-        env.Reassigned.Add v |> ignore
-        base.VisitForIn(v, o, b)
-
 type RegisterTSTypes(env: Environment) =
     inherit Visitor()
 
@@ -512,6 +508,7 @@ let rec transformExpr (env: Environment) (expr: Expression) : J.Expression =
         | Int64  v -> J.Number (string v + "n") |> J.Constant
         | SByte  v -> J.Number (string v) |> J.Constant
         | Single v -> J.Number (string v) |> J.Constant
+        | String (PrivateName.PrivateName n) -> J.Var (J.Id.New(n, priv = true))
         | String v -> J.String v |> J.Constant
         | UInt16 v -> J.Number (string v) |> J.Constant
         | UInt32 v -> J.Number (string v) |> J.Constant
@@ -777,7 +774,12 @@ let rec transformExpr (env: Environment) (expr: Expression) : J.Expression =
             | [] -> globalThis
             | h :: t ->
                 let ha =
-                    if env.VisibleGlobals.Contains(h) then
+                    if h = "new" then
+                        // `new.target`
+                        J.Var (J.Id.New("new", typn = true))
+                    elif h = "arguments" then
+                        J.Var (J.Id.New h)
+                    elif env.VisibleGlobals.Contains(h) then
                         J.Var (J.Id.New h)
                     else
                         globalThis.[J.Constant (J.String h)]
@@ -801,6 +803,11 @@ let rec transformExpr (env: Environment) (expr: Expression) : J.Expression =
 and transformStatement (env: Environment) (statement: Statement) : J.Statement =
     let inline trE x = transformExpr env x
     let inline trS x = transformStatement env x
+    /// The body of a loop or branch, a declaration must be in a block
+    let trBody x =
+        match trS x with
+        | J.IgnoreSPos (J.Vars _ | J.Function _ | J.Class _) as s -> J.Block [ s ]
+        | s -> s
     let inline trT x = transformType env x
     let sequential s effect =
         match List.rev s with
@@ -913,7 +920,7 @@ and transformStatement (env: Environment) (statement: Statement) : J.Statement =
             } : J.SourcePos
         J.StatementPos (trS s, jpos)
     | If(a, b, c) -> 
-        J.If(trE a, trS b, trS c)
+        J.If(trE a, trBody b, trBody c)
     | Return (IgnoreSourcePos.Unary(UnaryOperator.``void``, a)) -> block [ J.Ignore(trE a); J.Return None ]
     | Return (IgnoreSourcePos.Sequential s) -> block (sequential s Return |> List.map trS)
     | Return IgnoreSourcePos.Undefined -> J.Return None
@@ -971,11 +978,11 @@ and transformStatement (env: Environment) (statement: Statement) : J.Statement =
         let id = id.WithGenerics(jsgen)
         J.Function(id, args, None, J.Normal)
     | While(a, b) -> 
-        J.While (trE a, trS b)
+        J.While (trE a, trBody b)
     | Debugger ->
         J.Debugger
     | DoWhile(a, b) ->
-        J.Do (trS a, trE b)
+        J.Do (trBody a, trE b)
     | For(a, b, c, d) -> 
         match a with 
         | Some (NewVars setters) ->
@@ -983,9 +990,9 @@ and transformStatement (env: Environment) (statement: Statement) : J.Statement =
                 List.zip
                     (setters |> List.map (fst >> defineId env))
                     (setters |> List.map (snd >> Option.map trE))
-            J.ForVars(trV, Option.map trE b, Option.map trE c, trS d)
+            J.ForVars(J.LetDecl, trV, Option.map trE b, Option.map trE c, trBody d)
         | _ ->
-            J.For(Option.map trE a, Option.map trE b, Option.map trE c, trS d)
+            J.For(Option.map trE a, Option.map trE b, Option.map trE c, trBody d)
     | Switch(a, b) -> 
         J.Switch(trE a, 
             b |> List.map (fun (l, s) -> 
@@ -997,7 +1004,7 @@ and transformStatement (env: Environment) (statement: Statement) : J.Statement =
     | Throw (IgnoreSourcePos.Sequential s) -> block (sequential s Throw |> List.map trS)
     | Throw(a) -> J.Throw (trE a)
     | Labeled(a, b) -> 
-        J.Labelled(a.Name.Value, trS b)
+        J.Labelled(a.Name.Value, trBody b)
     | TryWith(a, b, c) -> 
         J.TryWith(trS a, defineId env (match b with Some b -> b | _ -> Id.New()), trS c, None)
     | TryFinally(a, b) ->
@@ -1040,10 +1047,11 @@ and transformStatement (env: Environment) (statement: Statement) : J.Statement =
     | Declare a ->
         J.Declare (trS a)
     | ForIn(a, b, c) ->
-        J.ForVarIn(defineId env a, None, trE b, trS c)
-    | ForOf(a, b, c) ->
         let kind = if env.Reassigned.Contains a then J.LetDecl else J.ConstDecl
-        J.ForDeclOf(kind, defineId env a, trE b, trS c)
+        J.ForDeclIn(kind, defineId env a, trE b, trBody c)
+    | ForOf(a, b, c, isAwait) ->
+        let kind = if env.Reassigned.Contains a then J.LetDecl else J.ConstDecl
+        J.ForDeclOf(kind, defineId env a, trE b, trBody c, isAwait)
     | XmlComment a ->
         J.StatementComment (J.Empty, a)
     | Class (n, b, i, m, g, bg) ->
@@ -1242,6 +1250,12 @@ and getGenericParams (env: Environment) (typ: TSType) =
     | TSType.Generic (t, g) -> t, g |> List.map (transformTypeName env true)
     | _ -> typ, []
 
+/// The name of a class member and if it is private
+and memberName (name: string) =
+    match name with
+    | PrivateName.PrivateName n -> n, true
+    | _ -> name, false
+
 and transformMember (env: Environment) (mem: Statement) : J.Member =
     let inline trE x = transformExpr env x
     let inline trS x = transformStatement env x
@@ -1293,10 +1307,11 @@ and transformMember (env: Environment) (mem: Statement) : J.Member =
                 CollectVariables(innerEnv).VisitStatement(b)
                 flattenJS [ b |> transformStatement innerEnv ]
             )
+        let n, priv = memberName n
         let id =
             match s.Kind with
-            | MemberKind.Setter -> J.Id.New(n, gen = jsgen) // a set accessor has no return type annotation
-            | _ -> J.Id.New(n, gen = jsgen) |> withType env tr 
+            | MemberKind.Setter -> J.Id.New(n, gen = jsgen, priv = priv) // a set accessor has no return type annotation
+            | _ -> J.Id.New(n, gen = jsgen, priv = priv) |> withType env tr 
         let acc = transformMemberKind s.Kind
         let isAbstract =
             env.Output <> O.JavaScript && s.IsAbstract
@@ -1324,10 +1339,11 @@ and transformMember (env: Environment) (mem: Statement) : J.Member =
     | ClassProperty (s, n, t, v) ->
         let opt = env.Output <> O.JavaScript && s.IsOptional
         let m = tsModifiers env s.Modifiers
+        let n, priv = memberName n
         let id =
             // the type of a private field is an implementation detail, a declaration can leave it out
             if env.Output = O.TypeScriptDeclaration && m.HasFlag Modifiers.Private then J.Id.New(n)
-            else J.Id.New(n, opt = opt) |> withType env t
+            else J.Id.New(n, opt = opt, priv = priv) |> withType env t
         J.Property (s.IsStatic, m, id, v |> Option.map (transformExpr env))
     | ClassStatic (b) ->
         let innerEnv = env.NewInner()

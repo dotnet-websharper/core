@@ -1130,7 +1130,7 @@ and transformWithoutCopy (env: Environment) (expr: FSharpExpr) =
                     |> SeqGenerators.forOfSource
             let i = namedId (Some env) false item
             let body = transformExpression (env.WithVar(i, item, LocalVar)) body
-            ForOf (i, source, ExprStatement body) |> IgnoredStatementExpr
+            ForOf (i, source, ExprStatement body, false) |> IgnoredStatementExpr
         | P.Let((id, value, _), body) ->
             let i = namedId (Some env) false id
             if id.InlineAnnotation = FSharpInlineAnnotation.AlwaysInline then

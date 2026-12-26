@@ -122,12 +122,15 @@ type Lexeme =
     | EndOfInput
     | Identifier of string
     | NumericLiteral of string
+    /// Name of a private class member `#name`, without the `#`
+    | PrivateName of string
     | Punctuator of Symbol
     | RegexLiteral of string
     | ReservedWord of Keyword
     | StringLiteral of string
-    /// Part of a template literal, cooked value and if it is the end of the literal
-    | TemplateString of string * bool
+    /// Part of a template literal: the value with escape sequences replaced (None if one of them is invalid,
+    /// which is allowed in tagged templates), the source text, and if it is the end of the literal
+    | TemplateString of value: option<string> * raw: string * isEnd: bool
 
 /// Represents the column number, starting from 1.
 type Column = int

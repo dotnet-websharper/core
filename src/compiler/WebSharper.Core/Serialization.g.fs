@@ -898,128 +898,129 @@ and w_Statement (w: MetaWriter) (x: WebSharper.Core.AST.Statement) =
         w_Id w a30
         w_Expression w a31
         w_Statement w a32
-    | T_Statement.ForOf(a33, a34, a35) ->
+    | T_Statement.ForOf(a33, a34, a35, a36) ->
         w.Tag 13
         w_Id w a33
         w_Expression w a34
         w_Statement w a35
-    | T_Statement.Switch(a36, a37) ->
+        w.Bool(a36)
+    | T_Statement.Switch(a37, a38) ->
         w.Tag 14
-        w_Expression w a36
-        writeList w (fun w x38 -> (let (t39, t40) = x38 in writeOption w (fun w x41 -> w_Expression w x41) t39; w_Statement w t40)) a37
-    | T_Statement.If(a42, a43, a44) ->
+        w_Expression w a37
+        writeList w (fun w x39 -> (let (t40, t41) = x39 in writeOption w (fun w x42 -> w_Expression w x42) t40; w_Statement w t41)) a38
+    | T_Statement.If(a43, a44, a45) ->
         w.Tag 15
-        w_Expression w a42
-        w_Statement w a43
+        w_Expression w a43
         w_Statement w a44
-    | T_Statement.Throw(a45) ->
+        w_Statement w a45
+    | T_Statement.Throw(a46) ->
         w.Tag 16
-        w_Expression w a45
-    | T_Statement.TryWith(a46, a47, a48) ->
+        w_Expression w a46
+    | T_Statement.TryWith(a47, a48, a49) ->
         w.Tag 17
-        w_Statement w a46
-        writeOption w (fun w x49 -> w_Id w x49) a47
-        w_Statement w a48
-    | T_Statement.TryFinally(a50, a51) ->
+        w_Statement w a47
+        writeOption w (fun w x50 -> w_Id w x50) a48
+        w_Statement w a49
+    | T_Statement.TryFinally(a51, a52) ->
         w.Tag 18
-        w_Statement w a50
         w_Statement w a51
-    | T_Statement.Labeled(a52, a53) ->
+        w_Statement w a52
+    | T_Statement.Labeled(a53, a54) ->
         w.Tag 19
-        w_Id w a52
-        w_Statement w a53
-    | T_Statement.StatementSourcePos(a54, a55) ->
+        w_Id w a53
+        w_Statement w a54
+    | T_Statement.StatementSourcePos(a55, a56) ->
         w.Tag 20
-        w_SourcePos w a54
-        w_Statement w a55
-    | T_Statement.Goto(a56) ->
+        w_SourcePos w a55
+        w_Statement w a56
+    | T_Statement.Goto(a57) ->
         w.Tag 21
-        w_Id w a56
-    | T_Statement.Continuation(a57, a58) ->
-        w.Tag 22
         w_Id w a57
-        w_Expression w a58
-    | T_Statement.Yield(a59) ->
+    | T_Statement.Continuation(a58, a59) ->
+        w.Tag 22
+        w_Id w a58
+        w_Expression w a59
+    | T_Statement.Yield(a60) ->
         w.Tag 23
-        writeOption w (fun w x60 -> w_Expression w x60) a59
-    | T_Statement.CSharpSwitch(a61, a62) ->
+        writeOption w (fun w x61 -> w_Expression w x61) a60
+    | T_Statement.CSharpSwitch(a62, a63) ->
         w.Tag 24
-        w_Expression w a61
-        writeList w (fun w x63 -> (let (t64, t65) = x63 in writeList w (fun w x66 -> writeOption w (fun w x67 -> w_Expression w x67) x66) t64; w_Statement w t65)) a62
-    | T_Statement.GotoCase(a68) ->
+        w_Expression w a62
+        writeList w (fun w x64 -> (let (t65, t66) = x64 in writeList w (fun w x67 -> writeOption w (fun w x68 -> w_Expression w x68) x67) t65; w_Statement w t66)) a63
+    | T_Statement.GotoCase(a69) ->
         w.Tag 25
-        writeOption w (fun w x69 -> w_Expression w x69) a68
+        writeOption w (fun w x70 -> w_Expression w x70) a69
     | T_Statement.DoNotReturn ->
         w.Tag 26
-    | T_Statement.Import(a70, a71, a72, a73) ->
+    | T_Statement.Import(a71, a72, a73, a74) ->
         w.Tag 27
-        writeOption w (fun w x74 -> w_Id w x74) a70
         writeOption w (fun w x75 -> w_Id w x75) a71
-        writeList w (fun w x76 -> (let (t77, t78) = x76 in w.String(t77); w_Id w t78)) a72
-        w.String(a73)
-    | T_Statement.ExportDecl(a79, a80) ->
+        writeOption w (fun w x76 -> w_Id w x76) a72
+        writeList w (fun w x77 -> (let (t78, t79) = x77 in w.String(t78); w_Id w t79)) a73
+        w.String(a74)
+    | T_Statement.ExportDecl(a80, a81) ->
         w.Tag 28
-        w.Bool(a79)
-        w_Statement w a80
-    | T_Statement.Declare(a81) ->
-        w.Tag 29
+        w.Bool(a80)
         w_Statement w a81
-    | T_Statement.Class(a82, a83, a84, a85, a86, a87) ->
+    | T_Statement.Declare(a82) ->
+        w.Tag 29
+        w_Statement w a82
+    | T_Statement.Class(a83, a84, a85, a86, a87, a88) ->
         w.Tag 30
-        w_Id w a82
-        writeOption w (fun w x88 -> w_Expression w x88) a83
-        writeList w (fun w x89 -> w_TSType w x89) a84
-        writeList w (fun w x90 -> w_Statement w x90) a85
-        writeList w (fun w x91 -> w_TSType w x91) a86
+        w_Id w a83
+        writeOption w (fun w x89 -> w_Expression w x89) a84
+        writeList w (fun w x90 -> w_TSType w x90) a85
+        writeList w (fun w x91 -> w_Statement w x91) a86
         writeList w (fun w x92 -> w_TSType w x92) a87
-    | T_Statement.ClassMethod(a93, a94, a95, a96, a97, a98) ->
+        writeList w (fun w x93 -> w_TSType w x93) a88
+    | T_Statement.ClassMethod(a94, a95, a96, a97, a98, a99) ->
         w.Tag 31
-        w_ClassMethodInfo w a93
-        w.String(a94)
-        writeList w (fun w x99 -> w_Id w x99) a95
-        writeOption w (fun w x100 -> w_Id w x100) a96
-        writeOption w (fun w x101 -> w_Statement w x101) a97
-        w_TSType w a98
-    | T_Statement.ClassConstructor(a102, a103, a104, a105, a106) ->
+        w_ClassMethodInfo w a94
+        w.String(a95)
+        writeList w (fun w x100 -> w_Id w x100) a96
+        writeOption w (fun w x101 -> w_Id w x101) a97
+        writeOption w (fun w x102 -> w_Statement w x102) a98
+        w_TSType w a99
+    | T_Statement.ClassConstructor(a103, a104, a105, a106, a107) ->
         w.Tag 32
-        writeList w (fun w x107 -> (let (t108, t109) = x107 in w_Id w t108; w.Int(int (t109)))) a102
-        writeOption w (fun w x110 -> w_Id w x110) a103
-        writeOption w (fun w x111 -> w_Statement w x111) a104
-        w_TSType w a105
-        w.Int(int (a106))
-    | T_Statement.ClassProperty(a112, a113, a114, a115) ->
+        writeList w (fun w x108 -> (let (t109, t110) = x108 in w_Id w t109; w.Int(int (t110)))) a103
+        writeOption w (fun w x111 -> w_Id w x111) a104
+        writeOption w (fun w x112 -> w_Statement w x112) a105
+        w_TSType w a106
+        w.Int(int (a107))
+    | T_Statement.ClassProperty(a113, a114, a115, a116) ->
         w.Tag 33
-        w_ClassPropertyInfo w a112
-        w.String(a113)
-        w_TSType w a114
-        writeOption w (fun w x116 -> w_Expression w x116) a115
-    | T_Statement.ClassStatic(a117) ->
+        w_ClassPropertyInfo w a113
+        w.String(a114)
+        w_TSType w a115
+        writeOption w (fun w x117 -> w_Expression w x117) a116
+    | T_Statement.ClassStatic(a118) ->
         w.Tag 34
-        w_Statement w a117
-    | T_Statement.Interface(a118, a119, a120, a121) ->
+        w_Statement w a118
+    | T_Statement.Interface(a119, a120, a121, a122) ->
         w.Tag 35
-        w_Id w a118
-        writeList w (fun w x122 -> w_TSType w x122) a119
-        writeList w (fun w x123 -> w_Statement w x123) a120
-        writeList w (fun w x124 -> w_TSType w x124) a121
-    | T_Statement.Alias(a125, a126, a127) ->
+        w_Id w a119
+        writeList w (fun w x123 -> w_TSType w x123) a120
+        writeList w (fun w x124 -> w_Statement w x124) a121
+        writeList w (fun w x125 -> w_TSType w x125) a122
+    | T_Statement.Alias(a126, a127, a128) ->
         w.Tag 36
-        w_Id w a125
-        writeList w (fun w x128 -> w_TSType w x128) a126
-        w_TSType w a127
-    | T_Statement.XmlComment(a129) ->
+        w_Id w a126
+        writeList w (fun w x129 -> w_TSType w x129) a127
+        w_TSType w a128
+    | T_Statement.XmlComment(a130) ->
         w.Tag 37
-        w.String(a129)
-    | T_Statement.LazyClass(a130, a131) ->
+        w.String(a130)
+    | T_Statement.LazyClass(a131, a132) ->
         w.Tag 38
-        w_Statement w a130
         w_Statement w a131
-    | T_Statement.FuncSignature(a132, a133, a134, a135) ->
+        w_Statement w a132
+    | T_Statement.FuncSignature(a133, a134, a135, a136) ->
         w.Tag 39
-        w_Id w a132
-        writeList w (fun w x136 -> w_Id w x136) a133
-        writeOption w (fun w x137 -> w_Id w x137) a134
-        writeList w (fun w x138 -> w_TSType w x138) a135
+        w_Id w a133
+        writeList w (fun w x137 -> w_Id w x137) a134
+        writeOption w (fun w x138 -> w_Id w x138) a135
+        writeList w (fun w x139 -> w_TSType w x139) a136
 
 and w_SourcePos (w: MetaWriter) (x: WebSharper.Core.AST.SourcePos) =
     w.String(x.FileName)
@@ -1971,123 +1972,124 @@ and r_Statement (r: MetaReader) : WebSharper.Core.AST.Statement =
         let a24 = r_Id r
         let a25 = r_Expression r
         let a26 = r_Statement r
-        T_Statement.ForOf(a24, a25, a26)
+        let a27 = r.Bool()
+        T_Statement.ForOf(a24, a25, a26, a27)
     | 14 ->
-        let a27 = r_Expression r
-        let a28 = readList r (fun r -> (let t29 = readOption r (fun r -> r_Expression r) in let t30 = r_Statement r in (t29, t30)))
-        T_Statement.Switch(a27, a28)
+        let a28 = r_Expression r
+        let a29 = readList r (fun r -> (let t30 = readOption r (fun r -> r_Expression r) in let t31 = r_Statement r in (t30, t31)))
+        T_Statement.Switch(a28, a29)
     | 15 ->
-        let a31 = r_Expression r
-        let a32 = r_Statement r
+        let a32 = r_Expression r
         let a33 = r_Statement r
-        T_Statement.If(a31, a32, a33)
+        let a34 = r_Statement r
+        T_Statement.If(a32, a33, a34)
     | 16 ->
-        let a34 = r_Expression r
-        T_Statement.Throw(a34)
+        let a35 = r_Expression r
+        T_Statement.Throw(a35)
     | 17 ->
-        let a35 = r_Statement r
-        let a36 = readOption r (fun r -> r_Id r)
-        let a37 = r_Statement r
-        T_Statement.TryWith(a35, a36, a37)
-    | 18 ->
+        let a36 = r_Statement r
+        let a37 = readOption r (fun r -> r_Id r)
         let a38 = r_Statement r
+        T_Statement.TryWith(a36, a37, a38)
+    | 18 ->
         let a39 = r_Statement r
-        T_Statement.TryFinally(a38, a39)
+        let a40 = r_Statement r
+        T_Statement.TryFinally(a39, a40)
     | 19 ->
-        let a40 = r_Id r
-        let a41 = r_Statement r
-        T_Statement.Labeled(a40, a41)
+        let a41 = r_Id r
+        let a42 = r_Statement r
+        T_Statement.Labeled(a41, a42)
     | 20 ->
-        let a42 = r_SourcePos r
-        let a43 = r_Statement r
-        T_Statement.StatementSourcePos(a42, a43)
+        let a43 = r_SourcePos r
+        let a44 = r_Statement r
+        T_Statement.StatementSourcePos(a43, a44)
     | 21 ->
-        let a44 = r_Id r
-        T_Statement.Goto(a44)
-    | 22 ->
         let a45 = r_Id r
-        let a46 = r_Expression r
-        T_Statement.Continuation(a45, a46)
+        T_Statement.Goto(a45)
+    | 22 ->
+        let a46 = r_Id r
+        let a47 = r_Expression r
+        T_Statement.Continuation(a46, a47)
     | 23 ->
-        let a47 = readOption r (fun r -> r_Expression r)
-        T_Statement.Yield(a47)
+        let a48 = readOption r (fun r -> r_Expression r)
+        T_Statement.Yield(a48)
     | 24 ->
-        let a48 = r_Expression r
-        let a49 = readList r (fun r -> (let t50 = readList r (fun r -> readOption r (fun r -> r_Expression r)) in let t51 = r_Statement r in (t50, t51)))
-        T_Statement.CSharpSwitch(a48, a49)
+        let a49 = r_Expression r
+        let a50 = readList r (fun r -> (let t51 = readList r (fun r -> readOption r (fun r -> r_Expression r)) in let t52 = r_Statement r in (t51, t52)))
+        T_Statement.CSharpSwitch(a49, a50)
     | 25 ->
-        let a52 = readOption r (fun r -> r_Expression r)
-        T_Statement.GotoCase(a52)
+        let a53 = readOption r (fun r -> r_Expression r)
+        T_Statement.GotoCase(a53)
     | 26 -> T_Statement.DoNotReturn
     | 27 ->
-        let a53 = readOption r (fun r -> r_Id r)
         let a54 = readOption r (fun r -> r_Id r)
-        let a55 = readList r (fun r -> (let t57 = r.String() in let t58 = r_Id r in (t57, t58)))
-        let a56 = r.String()
-        T_Statement.Import(a53, a54, a55, a56)
+        let a55 = readOption r (fun r -> r_Id r)
+        let a56 = readList r (fun r -> (let t58 = r.String() in let t59 = r_Id r in (t58, t59)))
+        let a57 = r.String()
+        T_Statement.Import(a54, a55, a56, a57)
     | 28 ->
-        let a59 = r.Bool()
-        let a60 = r_Statement r
-        T_Statement.ExportDecl(a59, a60)
-    | 29 ->
+        let a60 = r.Bool()
         let a61 = r_Statement r
-        T_Statement.Declare(a61)
+        T_Statement.ExportDecl(a60, a61)
+    | 29 ->
+        let a62 = r_Statement r
+        T_Statement.Declare(a62)
     | 30 ->
-        let a62 = r_Id r
-        let a63 = readOption r (fun r -> r_Expression r)
-        let a64 = readList r (fun r -> r_TSType r)
-        let a65 = readList r (fun r -> r_Statement r)
-        let a66 = readList r (fun r -> r_TSType r)
+        let a63 = r_Id r
+        let a64 = readOption r (fun r -> r_Expression r)
+        let a65 = readList r (fun r -> r_TSType r)
+        let a66 = readList r (fun r -> r_Statement r)
         let a67 = readList r (fun r -> r_TSType r)
-        T_Statement.Class(a62, a63, a64, a65, a66, a67)
+        let a68 = readList r (fun r -> r_TSType r)
+        T_Statement.Class(a63, a64, a65, a66, a67, a68)
     | 31 ->
-        let a68 = r_ClassMethodInfo r
-        let a69 = r.String()
-        let a70 = readList r (fun r -> r_Id r)
-        let a71 = readOption r (fun r -> r_Id r)
-        let a72 = readOption r (fun r -> r_Statement r)
-        let a73 = r_TSType r
-        T_Statement.ClassMethod(a68, a69, a70, a71, a72, a73)
+        let a69 = r_ClassMethodInfo r
+        let a70 = r.String()
+        let a71 = readList r (fun r -> r_Id r)
+        let a72 = readOption r (fun r -> r_Id r)
+        let a73 = readOption r (fun r -> r_Statement r)
+        let a74 = r_TSType r
+        T_Statement.ClassMethod(a69, a70, a71, a72, a73, a74)
     | 32 ->
-        let a74 = readList r (fun r -> (let t79 = r_Id r in let t80 = (LanguagePrimitives.EnumOfValue (r.Int()) : WebSharper.Core.JavaScript.Syntax.Modifiers) in (t79, t80)))
-        let a75 = readOption r (fun r -> r_Id r)
-        let a76 = readOption r (fun r -> r_Statement r)
-        let a77 = r_TSType r
-        let a78 = (LanguagePrimitives.EnumOfValue (r.Int()) : WebSharper.Core.JavaScript.Syntax.Modifiers)
-        T_Statement.ClassConstructor(a74, a75, a76, a77, a78)
+        let a75 = readList r (fun r -> (let t80 = r_Id r in let t81 = (LanguagePrimitives.EnumOfValue (r.Int()) : WebSharper.Core.JavaScript.Syntax.Modifiers) in (t80, t81)))
+        let a76 = readOption r (fun r -> r_Id r)
+        let a77 = readOption r (fun r -> r_Statement r)
+        let a78 = r_TSType r
+        let a79 = (LanguagePrimitives.EnumOfValue (r.Int()) : WebSharper.Core.JavaScript.Syntax.Modifiers)
+        T_Statement.ClassConstructor(a75, a76, a77, a78, a79)
     | 33 ->
-        let a81 = r_ClassPropertyInfo r
-        let a82 = r.String()
-        let a83 = r_TSType r
-        let a84 = readOption r (fun r -> r_Expression r)
-        T_Statement.ClassProperty(a81, a82, a83, a84)
+        let a82 = r_ClassPropertyInfo r
+        let a83 = r.String()
+        let a84 = r_TSType r
+        let a85 = readOption r (fun r -> r_Expression r)
+        T_Statement.ClassProperty(a82, a83, a84, a85)
     | 34 ->
-        let a85 = r_Statement r
-        T_Statement.ClassStatic(a85)
+        let a86 = r_Statement r
+        T_Statement.ClassStatic(a86)
     | 35 ->
-        let a86 = r_Id r
-        let a87 = readList r (fun r -> r_TSType r)
-        let a88 = readList r (fun r -> r_Statement r)
-        let a89 = readList r (fun r -> r_TSType r)
-        T_Statement.Interface(a86, a87, a88, a89)
+        let a87 = r_Id r
+        let a88 = readList r (fun r -> r_TSType r)
+        let a89 = readList r (fun r -> r_Statement r)
+        let a90 = readList r (fun r -> r_TSType r)
+        T_Statement.Interface(a87, a88, a89, a90)
     | 36 ->
-        let a90 = r_Id r
-        let a91 = readList r (fun r -> r_TSType r)
-        let a92 = r_TSType r
-        T_Statement.Alias(a90, a91, a92)
+        let a91 = r_Id r
+        let a92 = readList r (fun r -> r_TSType r)
+        let a93 = r_TSType r
+        T_Statement.Alias(a91, a92, a93)
     | 37 ->
-        let a93 = r.String()
-        T_Statement.XmlComment(a93)
+        let a94 = r.String()
+        T_Statement.XmlComment(a94)
     | 38 ->
-        let a94 = r_Statement r
         let a95 = r_Statement r
-        T_Statement.LazyClass(a94, a95)
+        let a96 = r_Statement r
+        T_Statement.LazyClass(a95, a96)
     | 39 ->
-        let a96 = r_Id r
-        let a97 = readList r (fun r -> r_Id r)
-        let a98 = readOption r (fun r -> r_Id r)
-        let a99 = readList r (fun r -> r_TSType r)
-        T_Statement.FuncSignature(a96, a97, a98, a99)
+        let a97 = r_Id r
+        let a98 = readList r (fun r -> r_Id r)
+        let a99 = readOption r (fun r -> r_Id r)
+        let a100 = readList r (fun r -> r_TSType r)
+        T_Statement.FuncSignature(a97, a98, a99, a100)
     | i -> failTag "WebSharper.Core.AST.Statement" i
 
 and r_SourcePos (r: MetaReader) : WebSharper.Core.AST.SourcePos =

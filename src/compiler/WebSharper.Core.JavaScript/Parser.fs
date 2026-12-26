@@ -19,7 +19,7 @@
 // $end{copyright}
 
 /// Recursive-descent parser for the JavaScript used in inline code:
-/// ES2022 expressions and statements, without classes, modules and destructuring.
+/// ES2022 expressions and statements, without modules.
 module WebSharper.Core.JavaScript.Parser
 
 module L = Lexer
@@ -36,8 +36,12 @@ type Source =
         lexer : L.State
         /// Inside a generator function, `yield` is an operator
         mutable inGenerator : bool
-        /// Inside an async function, `await` is an operator
+        /// Inside an async function, `await` is an operator. It is also one outside of functions:
+        /// the code can be inlined into an async function.
         mutable inAsync : bool
+        /// The last arrow function, while it is not in parentheses. It ends the expression:
+        /// a new line starting with `(` or `[` is a new statement.
+        mutable lastArrow : S.Expression
     }
 
     static member FromLexerState (lexer: L.State) =
@@ -45,7 +49,8 @@ type Source =
             current = L.InputElementRegExp lexer
             lexer = lexer
             inGenerator = false
-            inAsync = false
+            inAsync = true
+            lastArrow = Unchecked.defaultof<_>
         }
 
     static member FromString s =
@@ -116,6 +121,9 @@ let inFunction (kind: S.FuncKind) i f =
     finally
         i.inGenerator <- g
         i.inAsync <- a
+
+let isBareArrow (e: S.Expression) i =
+    obj.ReferenceEquals(e, i.lastArrow)
 
 let (|PostfixOp|_|) (t: L.IToken) =
     if t.FollowsLineTerminator then None else
@@ -194,17 +202,32 @@ let private typeAnnotation (stopAtArrow: bool) i =
     loop 0 true
     S.Var (S.Id.New (String.concat " " parts, typn = true))
 
+/// A variable or a destructuring pattern as the target of a declaration or a parameter
+let private (|Binding|_|) (e: S.Expression) =
+    match S.IgnoreExprPos e with
+    | S.Var id -> Some id
+    | S.NewObject _ | S.NewArray _ as p -> Some (S.Id.New("", pattern = p))
+    | _ -> None
+
 /// Converts the items of a parenthesized expression to arrow function parameters:
 /// `x`, `x = default` and a final `...rest`
 let private toParams (t: L.IToken) (items: list<S.Expression>) =
     let n = List.length items
     items |> List.mapi (fun j e ->
         match S.IgnoreExprPos e with
-        | S.Var id -> id
-        | S.Binary (S.IgnoreEPos (S.Var id), B.``=``, d) -> id.WithDefault d
-        | S.Spread (S.IgnoreEPos (S.Var id)) when j = n - 1 -> { id with Rest = true }
-        | _ -> error t "Invalid arrow function parameter, only identifiers with optional default value and a rest parameter are supported."
+        | Binding id -> id
+        | S.Binary (Binding id, B.``=``, d) -> id.WithDefault d
+        | S.Spread (Binding id) when j = n - 1 -> { id with Rest = true }
+        | _ -> error t "Invalid arrow function parameter, expecting an identifier or a destructuring pattern."
     )
+
+/// The names of class members with a computed name that is known: a constant or a well-known symbol
+let private computedMemberName (t: L.IToken) (key: S.Expression) =
+    match S.IgnoreExprPos key with
+    | S.Constant (S.String s | S.Number s) -> s
+    | S.Binary (S.IgnoreEPos (S.Var id), B.``.``, S.IgnoreEPos (S.Constant (S.String s))) when id.Name = "Symbol" ->
+        "[Symbol." + s + "]"
+    | _ -> error t "Currently unsupported: class member with a computed name, other than a constant or a member of Symbol."
 
 let rec primExpr i =
     let t = peek i
@@ -248,7 +271,17 @@ let rec primExpr i =
     | L.ReservedWord Kw.``false`` -> skipDiv i; S.Constant S.False
     | L.ReservedWord Kw.``true`` -> skipDiv i; S.Constant S.True
     | L.ReservedWord Kw.``import`` -> skipDiv i; S.ImportFunc
-    | L.ReservedWord Kw.``class`` -> error t "Currently unsupported: class expressions in inline JavaScript."
+    | L.ReservedWord Kw.``class`` ->
+        skipRx i
+        let name, baseClass, members = classTail i
+        symbolDiv Sy.``}`` i
+        S.ClassExpr (name, baseClass, [], members)
+    | L.PrivateName x ->
+        // only as `#x in obj`
+        skipDiv i
+        match (peek i).Lexeme with
+        | L.ReservedWord Kw.``in`` -> S.Var (S.Id.New(x, priv = true))
+        | _ -> error t "Unexpected private name."
     | L.NumericLiteral x -> skipDiv i; S.Constant (S.Number x)
     | L.StringLiteral x -> skipDiv i; S.Constant (S.String x)
     | L.RegexLiteral x -> skipDiv i; S.NewRegex x
@@ -270,27 +303,38 @@ let rec primExpr i =
             | _ ->
                 if items |> List.exists (function S.Spread _ -> true | _ -> false) then
                     error t "Unexpected spread in parenthesized expression."
+                i.lastArrow <- Unchecked.defaultof<_>
                 items |> List.reduce (fun a b -> S.Binary (a, B.``,``, b))
     | _ -> error t "Expecting a primary expression."
 
 /// Parses the body of an arrow function after `=>`
 and arrowBody kind pars i =
-    inFunction kind i <| fun () ->
-        match (peek i).Lexeme with
-        | L.Punctuator Sy.``{`` -> S.Lambda (None, pars, funBody i, true, kind)
-        | _ ->
-            let e = assignExpr true i
-            S.Lambda (None, pars, [S.Return (Some e)], true, kind)
+    let res =
+        inFunction kind i <| fun () ->
+            match (peek i).Lexeme with
+            | L.Punctuator Sy.``{`` -> S.Lambda (None, pars, funBody i, true, kind)
+            | _ ->
+                let e = assignExpr true i
+                S.Lambda (None, pars, [S.Return (Some e)], true, kind)
+    i.lastArrow <- res
+    res
 
 /// Parses a template literal starting with the current template token
 and templateLiteral tag i =
+    let part t value raw =
+        match tag, value with
+        | Some _, _ -> raw
+        | _, Some s -> s
+        | _ -> error t "Invalid escape sequence in template literal."
     let rec loop parts holes =
         let t = peek i
         match t.Lexeme with
-        | L.TemplateString (s, true) ->
+        | L.TemplateString (value, raw, true) ->
+            let s = part t value raw
             skipDiv i
             List.rev (s :: parts), List.rev holes
-        | L.TemplateString (s, false) ->
+        | L.TemplateString (value, raw, false) ->
+            let s = part t value raw
             skipRx i
             let e = expr true i
             match (peek i).Lexeme with
@@ -403,6 +447,13 @@ and objectLiteral i =
             match n with
             | Choice1Of2 name -> next ((name, S.Simple, S.Var (S.Id.New name)) :: acc)
             | _ -> error t "Expecting ':'."
+        | L.Punctuator Sy.``=`` when isId ->
+            // { x = 1 } is only valid as a destructuring pattern, the variable is marked with Optional
+            match n with
+            | Choice1Of2 name ->
+                skipRx i
+                next ((name, S.Simple, S.Binary (S.Var (S.Id.New(name, opt = true)), B.``=``, assignExpr true i)) :: acc)
+            | _ -> error t "Expecting ':'."
         | _ -> error t "Expecting ':'."
     and next acc =
         let t = peek i
@@ -412,26 +463,141 @@ and objectLiteral i =
         | _ -> error t "Expecting ',' or '}'."
     p0 []
 
+/// The name of a class member after its modifiers, with the parameter list or value starting at the current token
+and classMemberName i : S.Id =
+    let t = peek i
+    match t.Lexeme with
+    | L.PrivateName n ->
+        skipDiv i
+        S.Id.New(n, priv = true)
+    | _ ->
+        match propertyName i with
+        | Choice1Of2 n -> S.Id.New n
+        | Choice2Of2 key -> S.Id.New (computedMemberName t key)
+
+/// Class after `class`, up to the closing brace, which is the current token
+and classTail i : option<S.Id> * option<S.Expression * list<S.Id>> * list<S.Member> =
+    let name =
+        match (peek i).Lexeme with
+        | L.Identifier n when n <> "extends" -> skipRx i; Some (S.Id.New n)
+        | _ -> None
+    let baseClass =
+        if isIdentifier "extends" i then
+            skipRx i
+            Some (lhsExpr i, [])
+        else None
+    symbolRx Sy.``{`` i
+    let rec members acc =
+        match (peek i).Lexeme with
+        | L.Punctuator Sy.``}`` -> List.rev acc
+        | L.Punctuator Sy.``;`` -> skipRx i; members acc
+        | _ -> members (classMember i :: acc)
+    name, baseClass, members []
+
+and classMember i : S.Member =
+    /// Reads a word that is a modifier if a member name or `*` follows it, or `{` after `static`.
+    /// Otherwise it is the name of the member.
+    let modifier word =
+        if isIdentifier word i then
+            skipDiv i
+            let t = peek i
+            match t.Lexeme with
+            | L.Identifier _ | L.StringLiteral _ | L.NumericLiteral _ | L.ReservedWord _ | L.PrivateName _
+            | L.Punctuator Sy.``[`` when word <> "async" || not t.FollowsLineTerminator -> Choice1Of2 true
+            | L.Punctuator Sy.``*`` when word = "static" || word = "async" && not t.FollowsLineTerminator -> Choice1Of2 true
+            | L.Punctuator Sy.``{`` when word = "static" -> Choice1Of2 true
+            | _ -> Choice2Of2 (S.Id.New word)
+        else Choice1Of2 false
+    let method isStatic accessor (kind: S.FuncKind) (name: S.Id) =
+        symbolRx Sy.``(`` i
+        let args = formals i
+        let body = inFunction kind i (fun () -> funBody i)
+        if name.Name = "constructor" && not isStatic && not name.IsPrivate then
+            if accessor <> S.Simple || kind <> S.Normal then error (peek i) "A class constructor can only be a normal method."
+            S.Constructor (S.Modifiers.None, args |> List.map (fun a -> a, S.Modifiers.None), Some body)
+        else
+            S.Method (isStatic, false, S.Modifiers.None, accessor, name, args, Some body, kind)
+    let member' isStatic (name: S.Id) =
+        if isSymbol Sy.``(`` i then method isStatic S.Simple S.Normal name else
+        let name =
+            if isSymbol Sy.``?`` i then
+                skipRx i
+                { name with Optional = true }
+            else name
+        let name =
+            if isSymbol Sy.``:`` i then
+                skipRx i
+                name.WithType (typeAnnotation false i)
+            else name
+        let value =
+            if isSymbol Sy.``=`` i then
+                skipRx i
+                Some (inFunction S.Normal i (fun () -> assignExpr true i))
+            else None
+        ``;`` i
+        S.Property (isStatic, S.Modifiers.None, name, value)
+    let generator kind =
+        if isSymbol Sy.``*`` i then
+            skipDiv i
+            if kind = S.Async then S.AsyncGenerator else S.Generator
+        else kind
+    let afterStatic isStatic =
+        match modifier "async" with
+        | Choice2Of2 name -> member' isStatic name
+        | Choice1Of2 true ->
+            let kind = generator S.Async
+            method isStatic S.Simple kind (classMemberName i)
+        | _ ->
+        match modifier "get" with
+        | Choice2Of2 name -> member' isStatic name
+        | Choice1Of2 true -> method isStatic S.Get S.Normal (classMemberName i)
+        | _ ->
+        match modifier "set" with
+        | Choice2Of2 name -> member' isStatic name
+        | Choice1Of2 true -> method isStatic S.Set S.Normal (classMemberName i)
+        | _ ->
+        match generator S.Normal with
+        | S.Normal -> member' isStatic (classMemberName i)
+        | kind -> method isStatic S.Simple kind (classMemberName i)
+    match modifier "static" with
+    | Choice2Of2 name -> member' false name
+    | Choice1Of2 true when isSymbol Sy.``{`` i -> S.Static (inFunction S.Normal i (fun () -> funBody i))
+    | Choice1Of2 isStatic -> afterStatic isStatic
+
 and lhsExpr i =
     let rec news k =
         match (peek i).Lexeme with
-        | L.ReservedWord Kw.``new`` -> skipRx i; news (k + 1)
-        | _ -> k
-    let news = news 0
+        | L.ReservedWord Kw.``new`` ->
+            skipRx i
+            if isSymbol Sy.``.`` i then
+                skipRx i
+                let t = peek i
+                match memberName i with
+                | S.Constant (S.String "target") -> k, Some (S.Binary (S.Var (S.Id.New("new", typn = true)), B.``.``, S.Constant (S.String "target")))
+                | _ -> error t "Expecting 'new.target'."
+            else news (k + 1)
+        | _ -> k, None
+    let news, newTarget = news 0
     let body =
+        match newTarget with
+        | Some e -> e
+        | None ->
         match (peek i).Lexeme with
         | L.ReservedWord Kw.``function`` -> skipRx i; funExpr S.Normal i
         | _ -> primExpr i
     lhsExprTail news i body
 
+/// Name of a member after `.` or `?.`, a string constant or a variable for a private name
 and memberName i =
     let t = readDiv i
     match t.Lexeme with
-    | L.Identifier x -> x
-    | L.ReservedWord x -> string x
+    | L.Identifier x -> S.Constant (S.String x)
+    | L.ReservedWord x -> S.Constant (S.String (string x))
+    | L.PrivateName x -> S.Var (S.Id.New(x, priv = true))
     | _ -> error t "Expecting an identifier name."
 
 and lhsExprTail news i body =
+    if isBareArrow body i then body else
     let rec loop news e =
         let t = peek i
         match t.Lexeme with
@@ -445,7 +611,7 @@ and lhsExprTail news i body =
         | L.Punctuator Sy.``.`` ->
             skipRx i
             let m = memberName i
-            loop news (S.Binary (e, B.``.``, S.Constant (S.String m)))
+            loop news (S.Binary (e, B.``.``, m))
         | L.Punctuator Sy.``?.`` ->
             if news > 0 then error t "Optional chaining is not allowed in a new expression."
             skipRx i
@@ -461,7 +627,7 @@ and lhsExprTail news i body =
                 loop news (S.Binary (e, B.``?.``, m))
             | _ ->
                 let m = memberName i
-                loop news (S.Binary (e, B.``?.``, S.Constant (S.String m)))
+                loop news (S.Binary (e, B.``?.``, m))
         | L.TemplateString _ ->
             loop news (templateLiteral (Some e) i)
         | L.Punctuator Sy.``(`` ->
@@ -510,13 +676,13 @@ and parenItems i =
                         skipRx i
                         S.Var (id.WithType (typeAnnotation false i))
                     match S.IgnoreExprPos e with
-                    | S.Var id when not id.IsTypeName ->
+                    | Binding id when not id.IsTypeName ->
                         let p = typed id
                         if isSymbol Sy.``=`` i then
                             skipRx i
                             S.Binary (p, B.``=``, assignExpr true i)
                         else p
-                    | S.Spread (S.IgnoreEPos (S.Var id)) -> S.Spread (typed id)
+                    | S.Spread (Binding id) -> S.Spread (typed id)
                     | _ -> error (peek i) "Expecting ',' or ')'."
                 else e
             let t = peek i
@@ -687,7 +853,9 @@ and assignExpr allowIn i =
         yieldExpr allowIn i
     | _ when i.inAsync && (match t.Lexeme with L.Identifier "await" -> true | _ -> false) ->
         condExpr allowIn i
-    | _ -> assignExprTail allowIn i (lhsExpr i)
+    | _ ->
+        let e = lhsExpr i
+        if isBareArrow e i then e else assignExprTail allowIn i e
 
 and assignExprTail allowIn i e =
     let parse lexeme =
@@ -761,7 +929,13 @@ and stmt i =
         | Kw.``try`` -> skipRx i; tryStmt i
         | Kw.``debugger`` -> skipRx i; ``;`` i; S.Debugger
         | Kw.``function`` -> skipRx i; funDecl S.Normal i
-        | Kw.``class`` -> error t "Currently unsupported: class declarations in inline JavaScript."
+        | Kw.``class`` ->
+            skipRx i
+            match classTail i with
+            | Some name, baseClass, members ->
+                symbolRx Sy.``}`` i
+                S.Class (name, false, baseClass, [], members)
+            | _ -> error t "Expecting a name in the class declaration."
         | _ -> fallback ()
     | L.Punctuator s ->
         match s with
@@ -792,11 +966,13 @@ and stmt i =
                     else error (peek i) "Expecting '=>'."
                 | L.Punctuator Sy.``(`` when not t.FollowsLineTerminator ->
                     skipRx i
-                    let args = argumentsList i
+                    let args = parenItems i
                     if isSymbol Sy.``=>`` i then
                         skipRx i
                         arrowBody S.Async (toParams t args) i
                     else
+                        if args |> List.exists isTypedParam then
+                            error t "TypeScript parameter annotations are only allowed in arrow function parameters."
                         S.Application (S.Var (S.Id.New "async"), [], args)
                 | _ -> S.Var (S.Id.New "async")
             let e =
@@ -871,22 +1047,31 @@ and varsTail allowIn acc i =
     | _ ->
         List.rev acc
 
+/// Variable declaration without checking that a constant or a destructuring pattern has a value
+and varDeclOrLoopBinding allowIn i : S.Id * option<S.Expression> =
+    let id = binding i
+    let id =
+        if isSymbol Sy.``:`` i then
+            skipRx i
+            id.WithType (typeAnnotation false i)
+        else id
+    match (peek i).Lexeme with
+    | L.Punctuator Sy.``=`` -> skipRx i; (id, Some (assignExpr allowIn i))
+    | _ -> (id, None)
+
 and varDecl allowIn i =
+    let (id, value) as res = varDeclOrLoopBinding allowIn i
+    if id.Pattern.IsSome && value.IsNone then error (peek i) "Expecting '=' after a destructuring pattern."
+    res
+
+/// An identifier or a destructuring pattern
+and binding i : S.Id =
     let t = readRx i
     match t.Lexeme with
-    | L.Identifier id ->
-        let id =
-            if isSymbol Sy.``:`` i then
-                skipRx i
-                (S.Id.New id).WithType (typeAnnotation false i)
-            else S.Id.New id
-        match (peek i).Lexeme with
-        | L.Punctuator Sy.``=`` -> skipRx i; (id, Some (assignExpr allowIn i))
-        | _ -> (id, None)
-    | L.Punctuator (Sy.``[`` | Sy.``{``) ->
-        error t "Currently unsupported: destructuring in inline JavaScript."
-    | _ ->
-        error t "Expected an identifier."
+    | L.Identifier id -> S.Id.New id
+    | L.Punctuator Sy.``[`` -> S.Id.New("", pattern = arrayLiteral i)
+    | L.Punctuator Sy.``{`` -> S.Id.New("", pattern = objectLiteral i)
+    | _ -> error t "Expecting an identifier or a destructuring pattern."
 
 and ifStmt i =
     symbolRx Sy.``(`` i
@@ -903,7 +1088,8 @@ and doStmt i =
     symbolRx Sy.``(`` i
     let e = expr true i
     symbolRx Sy.``)`` i
-    ``;`` i
+    // the semicolon is optional even on the same line
+    if isSymbol Sy.``;`` i then skipRx i
     S.Do (s, e)
 
 and whileStmt i =
@@ -920,6 +1106,8 @@ and forStmt i =
         | _ ->
             let e = expr true i
             symbolRx sy i; Some e
+    let isAwait = i.inAsync && isIdentifier "await" i
+    if isAwait then skipRx i
     symbolRx Sy.``(`` i
     let declKind =
         match (peek i).Lexeme with
@@ -933,9 +1121,9 @@ and forStmt i =
         | _ -> None
     match declKind with
     | Some kind ->
-        let (var, value) = varDecl false i
+        let (var, value) = varDeclOrLoopBinding false i
         match (peek i).Lexeme with
-        | L.ReservedWord Kw.``in`` ->
+        | L.ReservedWord Kw.``in`` when not isAwait ->
             skipRx i
             let e = expr true i
             symbolRx Sy.``)`` i
@@ -948,16 +1136,17 @@ and forStmt i =
             skipRx i
             let e = assignExpr true i
             symbolRx Sy.``)`` i
-            S.ForDeclOf (kind, var, e, stmt i)
-        | _->
+            S.ForDeclOf (kind, var, e, stmt i, isAwait)
+        | _ ->
+            if isAwait || var.Pattern.IsSome && value.IsNone then error (peek i) "Expecting 'of'."
             let vars = varsTail false [(var, value)] i
             symbolRx Sy.``;`` i
             let e2 = exprOpt Sy.``;`` i
             let e3 = exprOpt Sy.``)`` i
-            S.ForVars (vars, e2, e3, stmt i)
+            S.ForVars (kind, vars, e2, e3, stmt i)
     | None ->
         match (peek i).Lexeme with
-        | L.Punctuator Sy.``;`` ->
+        | L.Punctuator Sy.``;`` when not isAwait ->
             skipRx i
             let e2 = exprOpt Sy.``;`` i
             let e3 = exprOpt Sy.``)`` i
@@ -965,7 +1154,7 @@ and forStmt i =
         | _ ->
             let e = lhsExpr i
             match (peek i).Lexeme with
-            | L.ReservedWord Kw.``in`` ->
+            | L.ReservedWord Kw.``in`` when not isAwait ->
                 skipRx i
                 let e2 = expr true i
                 symbolRx Sy.``)`` i
@@ -974,8 +1163,9 @@ and forStmt i =
                 skipRx i
                 let e2 = assignExpr true i
                 symbolRx Sy.``)`` i
-                S.ForOf (e, e2, stmt i)
+                S.ForOf (e, e2, stmt i, isAwait)
             | _ ->
+                if isAwait then error (peek i) "Expecting 'of'."
                 let e =
                     e
                     |> assignExprTail false i
@@ -1073,16 +1263,12 @@ and tryStmt i =
                 match (peek i).Lexeme with
                 | L.Punctuator Sy.``(`` ->
                     skipRx i
-                    let t = readRx i
-                    let id =
-                        match t.Lexeme with
-                        | L.Identifier id -> id
-                        | _ -> error t "Expecting an identifier."
+                    let id = binding i
                     symbolRx Sy.``)`` i
                     id
                 | _ ->
                     // optional catch binding
-                    "_"
+                    S.Id.New "_"
             symbolRx Sy.``{`` i
             Some (id, block i)
         | _ ->
@@ -1090,7 +1276,7 @@ and tryStmt i =
     let c = catchOpt ()
     let f = finallyOpt ()
     match c, f with
-    | Some (id, b2), fin -> S.TryWith (b1, S.Id.New id, b2, fin)
+    | Some (id, b2), fin -> S.TryWith (b1, id, b2, fin)
     | None, Some b2 -> S.TryFinally (b1, b2)
     | _ -> error t "Expecting `catch` or `finally`."
 
@@ -1141,21 +1327,14 @@ and funDecl kind i =
 /// Formal parameters after `(`, up to and including `)`
 and formals i =
     let rec s0 acc =
-        let t = readRx i
-        match t.Lexeme with
-        | L.Punctuator Sy.``)`` -> List.rev acc
-        | L.Identifier id -> s1 (S.Id.New id) acc
+        match (peek i).Lexeme with
+        | L.Punctuator Sy.``)`` -> skipRx i; List.rev acc
         | L.Punctuator Sy.``...`` ->
-            let t = readRx i
-            match t.Lexeme with
-            | L.Identifier id ->
-                let id = typed (S.Id.New(id, rest = true))
-                symbolRx Sy.``)`` i
-                List.rev (id :: acc)
-            | _ -> error t "Expecting an identifier."
-        | L.Punctuator (Sy.``[`` | Sy.``{``) ->
-            error t "Currently unsupported: destructuring in inline JavaScript."
-        | _ -> error t "Expecting ')' or an identifier."
+            skipRx i
+            let id = typed { binding i with Rest = true }
+            symbolRx Sy.``)`` i
+            List.rev (id :: acc)
+        | _ -> s1 (binding i) acc
     /// TypeScript annotation `x: T` or `x?: T`
     and typed (id: S.Id) =
         let id =

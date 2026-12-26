@@ -302,6 +302,23 @@ export function AsIterable(s: any): any {
   return s;
 }
 
+// The rest of an object in a destructuring pattern `{ a, ...rest }`
+export function ObjectRest(obj: any, keys: any[]): any {
+  const res = Object.assign({}, obj);
+  keys.forEach(k => { delete res[k]; });
+  return res;
+}
+
+// Items of an iterable in a destructuring pattern `[a, b]`, reads no more than `count`
+export function ArrayItems(items: any, count?: number): any[] {
+  if (Array.isArray(items)) return items;
+  const res: any[] = [];
+  for (const x of items) {
+    if (res.push(x) === count) break;
+  }
+  return res;
+}
+
 // Like `SequenceIterator`, but the result object is reused: only for the head of a `for...of`.
 class EnumeratorIterator {
   e: any; done: boolean; value: any;

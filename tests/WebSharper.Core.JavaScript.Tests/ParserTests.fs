@@ -338,6 +338,85 @@ let Run () =
         rtp "async function f() { await g() }" "async function f(){ await g();}"
         rtp "l: for (;;) break l" "l: for(;;)break l;"
         rtp "try { f() } catch { g() }" "try { f();} catch(_){ g();}"
+        rtp "for (var i = 0; i < 3; i++) f(i)" "for(var i=0;i<3;i++)f(i);"
+        rtp "async function f() { for await (const x of xs) g(x); for await (x of xs) g(x) }"
+            "async function f(){ for await(const x of xs)g(x);for await(x of xs)g(x);}"
+    }
+
+    Test "destructuring" {
+        rtp "const { a, b: c, d = 1, [k]: e, ...r } = o;" "const{a:a, b:c, d=1, [k]:e, ...r}=o;"
+        rtp "let [a, , b = 1, [c], ...r] = xs;" "let[a, , b=1, [c], ...r]=xs;"
+        rtp "for (const [k, v] of xs) f(k)" "for(const[k, v]of xs)f(k);"
+        rtp "for (let [i, j] = [0, 1]; i < j; i++) f(i)" "for(let[i, j]=[0, 1];i<j;i++)f(i);"
+        rtp "[a, b] = [b, a]" "[a, b]=[b, a];"
+        rtp "({ a, b = 1 } = o)" "({a:a, b=1}=o);"
+        rtp "try { } catch ({ message }) { }" "try { } catch({message:message}){ }"
+        rtp "function f({ a }, [b] = [1], ...[c]) { }" "function f({a:a}, [b]=[1], ...[c]){ }"
+        rt "({ a, b }, [c] = []) => a" "({a:a, b:b}, [c]=[]) => a"
+        rt "async ({ a }) => a" "async({a:a}) => a"
+        rt "[, a, , b, , ]" "[, a, , b, ,]"
+        [ "const { a };"; "let [a];"; "for (const [a]; ;) { }"; "([a], 1) => 1"; "(a.b) => 1" ]
+        |> List.iter (fun s -> Testing.Throws<P.ParserError>(fun () -> pp s |> ignore))
+    }
+
+    Test "classes" {
+        rtp "class A { }" "class A { }"
+        rtp "class A extends f(B) { constructor(a, b = 1) { super(a) } }" "class A extends f(B){ constructor(a, b=1){ super(a);} }"
+        rtp "class A { m() { } static s() { } get g() { return 1 } set g(x) { } async a() { } *i() { } async *ai() { } }"
+            "class A { m(){ } static s(){ } get g(){ return 1;} set g(x){ } async a(){ }*i(){ } async*ai(){ } }"
+        rtp "class A { x; y = 1; static z = 2; 'a b' = 3; static { f() } }"
+            "class A { x;y=1;static z=2;[\"a b\"]=3;static { f();} }"
+        rtp "class A { #x = 1; static #y; #m() { return this.#x + this?.#x } h(o) { return #x in o } }"
+            "class A { #x=1;static #y;#m(){ return this.#x+this?.#x;} h(o){ return #x in o;} }"
+        rtp "class A { [Symbol.iterator]() { } ['k'] = 1 }" "class A {[Symbol.iterator](){ } k=1;}"
+        rtp "class A { get = 1; static static = 2; async() { } set; static async = 3 }" "class A { get=1;static[\"static\"]=2;async(){ } set;static async=3;}"
+        rtp "class A {\n  a = 1\n  b\n  c = () => { }\n  async\n  d() { }\n}" "class A { a=1;b;c=() => { };async;d(){ } }"
+        rtp "class A { delete() { } static new() { } }" "class A {[\"delete\"](){ } static[\"new\"](){ } }"
+        rt "class { }" "class { }"
+        rt "new (class B extends A { })(1)" "new class B extends A { }(1)"
+        rtp "(class { }).name" "((class { }).name);"
+        [ "class { }"; "class A { [f()]() { } }"; "class A { get constructor() { } }"; "class A { *x = 1 }"; "#x"; "class A { a b }" ]
+        |> List.iter (fun s -> Testing.Throws<P.ParserError>(fun () -> pp s |> ignore))
+    }
+
+    Test "arrow functions as operands" {
+        rt "a || (() => b)" "a||(() => b)"
+        rt "a ?? ((x) => x) ?? c" "a??((x) => x)??c"
+        rt "a = b = x => x" "a=b=(x) => x"
+        rt "[x => x, a ? () => 1 : () => 2]" "[(x) => x, a?() => 1:() => 2]"
+        rt "(x => x)(1)" "((x) => x)(1)"
+        // an arrow function ends at the end of the line
+        rtp "const f = () => { }\n[1].map(f)" "const f=() => { };[1].map(f);"
+        rtp "const f = () => { }\n(async x => { })\n(1)" "const f=() => { };((async(x) => { })(1));"
+    }
+
+    Test "comments and regular expressions" {
+        rtp "/** a **/ b /***/ + /* * / */ c" "b+c;"
+        rt "a.split(/=/)" "a.split(/=/)"
+        rtp "a /= 2; b = /=+$/g" "a/=2;b=/=+$/g;"
+    }
+
+    Test "await outside of functions" {
+        rtp "const x = await f(); for await (const y of x) { await y }" "const x=await f();for await(const y of x){ await y;}"
+        rtp "function f() { var await = 1; return await }" "function f(){ var await=1;return await;}"
+    }
+
+    Test "meta properties" {
+        rt "new.target" "new.target"
+        rt "new.target.name" "new.target.name"
+        rt "new new.target(1)" "new new.target(1)"
+        rt "import.meta.url" "import.meta.url"
+        rt "import('a')" "import(\"a\")"
+        Testing.Throws<P.ParserError>(fun () -> p "new.x" |> ignore)
+    }
+
+    Test "escape sequences" {
+        p @"'\u{41}\u{1F600}\uD83D\uDE00'" =? !~ (S.String "A\U0001F600\U0001F600")
+        // a tagged template keeps its source text
+        rt @"String.raw`C:\users\x\d\n${1}`" @"String.raw`C:\users\x\d\n${1}`"
+        rt "`\\u{1F600}`" "`\U0001F600`"
+        [ @"`\u`"; @"`\x1`"; @"'\u{110000}'"; @"'\u{}'"; @"'\u12'" ]
+        |> List.iter (fun s -> Testing.Throws<exn>(fun () -> p s |> ignore))
     }
 
     Report ()
