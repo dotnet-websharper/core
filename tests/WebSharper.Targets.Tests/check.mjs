@@ -502,6 +502,41 @@ public static class Program { [SPAEntryPoint] public static void Main() => Conso
     assert(p.read(file).startsWith("// by the user"), "change of the user after a build");
   },
 
+  // the files in obj are from a WebSharper version with another metadata format
+  async "library-version-update"(name, lang) {
+    const source = {
+      fs: `module App.Lib
+open WebSharper
+open WebSharper.JavaScript
+[<Import("addTen", "./helpers/lib.js")>]
+let addTen (x: int) = X<int>
+[<JavaScript>]
+let Run x = addTen x + 1
+`,
+      cs: `using WebSharper;
+namespace App;
+[JavaScript]
+public static class Lib {
+  [Import("addTen", "./helpers/lib.js")] public static extern int AddTen(int x);
+  public static int Run(int x) => AddTen(x) + 1;
+}
+`,
+    };
+    const p = new Project(name, lang, {
+      [`Lib.${lang}`]: source[lang],
+      "helpers/lib.js": "export function addTen(x) { return x + 10; }\n", "extra.files": "helpers/lib.js\n",
+      "wsconfig.json": `{ "project": "library", "javascriptExport": true, "dce": true, "outputDir": "build" }`,
+    }, { sources: [`Lib.${lang}`] });
+    await p.build();
+    const sidecar = p.path("obj/Debug/net11.0/App.websharper");
+    const data = fs.readFileSync(sidecar);
+    data[4 + data[4]] ^= 1; // the last character of the version, after a magic number and the length
+    fs.writeFileSync(sidecar, data);
+    p.write(`Lib.${lang}`, source[lang].replace("+ 1", "+ 2"));
+    await p.build();
+    assert(p.outputs().some(f => /^build\/.*Lib\.js$/.test(f) && / ?\+ ?2/.test(p.read(f))), `output: ${p.outputs()}`);
+  },
+
   // files the clean must not delete, and files of earlier compilations
   async "user-files"(name, lang) {
     const other = `Other.${lang}`;

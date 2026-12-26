@@ -755,7 +755,9 @@ let private getImportedFiles currentName (assemblies: Assembly list) (webResourc
                 a.TryGetResource r.FileName
                 |> Option.orElseWith (fun () -> a.TryGetResource (a.Name + "." + r.FileName.Replace('/', '.')))
                 |> Option.orElseWith (fun () ->
-                    a.GetWebResources() |> Seq.tryPick (fun f -> if f.FileName = r.FileName then Some (f.GetContentData()) else None)
+                    // a sidecar of the current assembly is from an earlier compilation, maybe with another version
+                    let files = if a.Name = currentName then Assembly.GetAllResources a.Image else a.GetWebResources()
+                    files |> Seq.tryPick (fun f -> if f.FileName = r.FileName then Some (f.GetContentData()) else None)
                 )
             )
         )
