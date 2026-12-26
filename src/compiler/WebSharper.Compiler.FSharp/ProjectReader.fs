@@ -376,10 +376,20 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
         | _ -> ()
         nr
 
+    let isVisible (mem: FSMFV) =
+        not (mem.Accessibility.IsPrivate || mem.Accessibility.IsInternal)
+
+    /// Private and internal members of a proxy are helpers of its own code, without a counterpart in the proxied type.
+    /// The members of an internal or private type have at most the accessibility of the type,
+    /// so a member with the same accessibility can be declared as public.
+    let isHelper (mem: FSMFV) =
+        mem.Accessibility.IsPrivate && not cls.Accessibility.IsPrivate
+        || mem.Accessibility.IsInternal && cls.Accessibility.IsPublic
+
     let addMethod (mem: option<FSMFV * Member>) (mAnnot: A.MemberAnnotation) (mdef: Method) kind compiled curriedArgs expr =
         match proxied, mem with
         | Some ms, Some (mem, memdef) ->
-            if not isInterfaceProxy && not (ms.Contains memdef) then
+            if not isInterfaceProxy && not (ms.Contains memdef) && not (isHelper mem) then
                 let candidates =
                     let n = mdef.Value.MethodName
                     match memdef with
@@ -406,7 +416,7 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                     | _ -> Seq.empty  
                     |> List.ofSeq
                 if List.isEmpty candidates then
-                    if not (mem.Accessibility.IsPrivate || mem.Accessibility.IsInternal) then
+                    if isVisible mem then
                         let msg = "Proxy member do not match any member names of target class."
                         comp.AddWarning(Some (CodeReader.getRange mem.DeclarationLocation), SourceWarning msg)
                 elif def.Value.FullName.StartsWith "Microsoft.FSharp.Core.OptimizedClosures+FSharpFunc`" then
@@ -430,7 +440,7 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                 let candidates = 
                     ms |> Seq.choose (function Member.Constructor c -> Some c | _ -> None)
                     |> Seq.map (fun m -> string m.Value) |> List.ofSeq
-                if not (mem.Accessibility.IsPrivate || mem.Accessibility.IsInternal) then
+                if isVisible mem then
                     let msg = sprintf "Proxy constructor do not match any constructor signatures of target class. Current: %s, candidates: %s" (string cdef.Value) (String.concat ", " candidates)
                     comp.AddWarning(Some (CodeReader.getRange mem.DeclarationLocation), SourceWarning msg)
         | _ -> ()

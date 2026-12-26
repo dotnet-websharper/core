@@ -435,10 +435,14 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
             JavaScriptOptions = mAnnot.JavaScriptOptions
         }
 
+    /// Private and internal members of a proxy are helpers of its own code, without a counterpart in the proxied type
+    let isVisible (mem: IMethodSymbol) =
+        not (mem.DeclaredAccessibility = Accessibility.Private || mem.DeclaredAccessibility = Accessibility.Internal)
+
     let addMethod (mem: option<IMethodSymbol * Member>) (mAnnot: A.MemberAnnotation) (mdef: Method) kind compiled expr =
         match proxied, mem with
         | Some ms, Some (mem, memdef) ->
-            if not <| ms.Contains memdef then
+            if not (ms.Contains memdef) && isVisible mem then
                 let candidates =
                     let n = mdef.Value.MethodName
                     match memdef with
@@ -465,9 +469,8 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                     | _ -> Seq.empty  
                     |> List.ofSeq
                 if List.isEmpty candidates then
-                    if not (mem.DeclaredAccessibility = Accessibility.Private || mem.DeclaredAccessibility = Accessibility.Internal) then
-                        let msg = "Proxy member do not match any member names of target class."
-                        comp.AddWarning(Some (CodeReader.getSourcePosOfSyntaxReference mem.DeclaringSyntaxReferences.[0]), SourceWarning msg)
+                    let msg = "Proxy member do not match any member names of target class."
+                    comp.AddWarning(Some (CodeReader.getSourcePosOfSyntaxReference mem.DeclaringSyntaxReferences.[0]), SourceWarning msg)
                 else 
                     let msg = sprintf "Proxy member do not match any member signatures of target class %s. Current: %s, candidates: %s" (string def.Value) (string mdef.Value) (String.concat ", " candidates)
                     comp.AddWarning(Some (CodeReader.getSourcePosOfSyntaxReference mem.DeclaringSyntaxReferences.[0]), SourceWarning msg)
@@ -487,7 +490,7 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                 let candidates = 
                     ms |> Seq.choose (function Member.Constructor c -> Some c | _ -> None)
                     |> Seq.map (fun m -> string m.Value) |> List.ofSeq
-                if not (mem.DeclaredAccessibility = Accessibility.Private || mem.DeclaredAccessibility = Accessibility.Internal) then
+                if isVisible mem then
                     let msg = sprintf "Proxy constructor do not match any constructor signatures of target class. Current: %s, candidates: %s" (string cdef.Value) (String.concat ", " candidates)
                     comp.AddWarning(Some (CodeReader.getSourcePosOfSyntaxReference mem.DeclaringSyntaxReferences.[0]), SourceWarning msg)
         | _ -> ()

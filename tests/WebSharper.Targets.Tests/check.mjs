@@ -599,6 +599,13 @@ let Main () =
   },
 };
 
+/** The names of the members of a proxy that the compiler warns about */
+async function proxyWarnings(name, lang, main) {
+  const p = new Project(name, lang, { [`Main.${lang}`]: main, "wsconfig.json": `{ "project": "library" }` }, { sources: [`Main.${lang}`] });
+  const warnings = (await p.build()).matchAll(/Proxy member do not match any member signatures of target class .*? Current: \((\w+) :/g);
+  return [...new Set([...warnings].map(m => m[1]))];
+}
+
 /** Tests of what the compiler reports */
 Object.assign(bundleTests, {
   // #1775 both properties use the same JavaScript field, hiding a property with another one is still an error
@@ -615,6 +622,33 @@ namespace App;
     const output = await p.build().then(() => "", e => e.message);
     const conflicts = [...new Set(output.match(/Instance member name conflict.*?(?= \[|\r|\n)/g))];
     assert.deepEqual(conflicts, ["Instance member name conflict on type App.Hiding name Hidden"]);
+  },
+
+  // #774 a private member of a proxy can have the name of a public one of the proxied type
+  async "warning-private-proxy-fs"(name) {
+    assert.deepEqual(await proxyWarnings(name, "fs", `module App.Main
+open WebSharper
+[<Proxy(typeof<System.Version>); JavaScript>]
+type internal VersionProxy() =
+    member private this.Equals(x: int, y: int) = x = y
+    member this.ToString(x: string) = x
+[<Proxy(typeof<System.Random>); JavaScript>]
+type RandomProxy() =
+    member internal this.Next(x: string) = x
+`), ["ToString"]);
+  },
+
+  async "warning-private-proxy-cs"(name) {
+    assert.deepEqual(await proxyWarnings(name, "cs", `using WebSharper;
+namespace App;
+[Proxy(typeof(System.Version)), JavaScript]
+class VersionProxy
+{
+    bool Equals(int x, int y) => x == y;
+    internal int CompareTo(int x, int y) => x - y;
+    public string ToString(string x) => x;
+}
+`), ["ToString"]);
   },
 });
 
