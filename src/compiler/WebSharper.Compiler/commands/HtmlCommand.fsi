@@ -58,6 +58,9 @@ module HtmlCommand =
 
             DownloadResources : bool
 
+            /// The extension of links to generated HTML pages: ".html" by default, empty for none.
+            LinkExtension : string
+
             Metadata : WebSharper.Core.Metadata.Info
 
             Logger : LoggerBase

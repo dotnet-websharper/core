@@ -332,6 +332,18 @@ let resolveContent (projectFolder: string) (rootFolder: string) (st: State) (loc
         }
     }
 
+/// The link to a generated file. HTML pages have the extension from the staticLinkExtension setting;
+/// if it is empty, then an index page is linked as its folder.
+let showLink (linkExtension: string) (path: P.Path) =
+    let link = P.ShowPath path
+    if linkExtension <> ".html" && link.EndsWith ".html" then
+        let page = link.Substring(0, link.Length - 5)
+        if linkExtension = "" && (page = "index" || page.EndsWith "/index") then
+            page.Substring(0, page.Length - 5)
+        else
+            page + linkExtension
+    else link
+
 /// Trims the starting slashes from a path.
 let trimPath (path: string) =
     path.TrimStart('/')
@@ -388,6 +400,7 @@ let WriteSite (aR: AssemblyResolver) (config: Config) =
     let projectFolder = config.Options.ProjectDirectory
     let rootFolder = config.Options.OutputDirectory
     let errors = ResizeArray<string>()
+    let showLink = showLink config.Options.LinkExtension
     let contents () =
         async {
             let res = ResizeArray()
@@ -423,13 +436,13 @@ let WriteSite (aR: AssemblyResolver) (config: Config) =
                         Link = (fun action ->
                             // First try to find from action table.
                             match actionTable.TryGetValue(action) with
-                            | true, p -> rC.RelativePath + P.ShowPath p
+                            | true, p -> rC.RelativePath + showLink p
                             | false, _ ->
                                 // Otherwise, link to the action using the router
                                 match config.Sitelet.Router.Link action with
                                 | Some loc ->
                                     match urlTable.TryGetValue(loc) with
-                                    | true, p -> rC.RelativePath + P.ShowPath p
+                                    | true, p -> rC.RelativePath + showLink p
                                     | false, _ -> rC.RelativePath + trimPath (string loc)
                                 | None ->
                                     let msg = "Failed to link to action from " + P.ShowPath rC.Path

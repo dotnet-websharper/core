@@ -39,6 +39,7 @@ module HtmlCommand =
             UnpackTypeScript : bool
             UnpackTypeScriptDeclaration : bool
             DownloadResources: bool
+            LinkExtension : string
             Metadata : WebSharper.Core.Metadata.Info
             Logger : LoggerBase
         }
@@ -54,6 +55,7 @@ module HtmlCommand =
                 UnpackTypeScript = false
                 UnpackTypeScriptDeclaration = false
                 DownloadResources = false
+                LinkExtension = ".html"
                 Metadata = WebSharper.Core.Metadata.Info.Empty
                 Logger = ConsoleLogger()
             }

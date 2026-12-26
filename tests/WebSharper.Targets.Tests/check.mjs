@@ -424,6 +424,29 @@ public static class Program { [SPAEntryPoint] public static void Main() => Conso
     assert(!p.exists("bin/html"), "bin/html is deleted");
   },
 
+  // #1068 links without the .html extension
+  async "html-link-extension"(name, lang) {
+    const pages = {
+      fs: site.fs.replace(`Sitelet.Content "/home" "home" (fun _ -> Content.Text "home")`,
+        `Sitelet.Sum [ for url, page in [ "/", "root"; "/docs/index", "docs"; "/docs/page", "page" ] -> Sitelet.Content url page (fun ctx -> Content.Text(ctx.Link "root" + " " + ctx.Link "docs" + " " + ctx.Link "page") |> Content.WithContentType "text/html") ]`)
+        .replace(`[ "home" ]`, `[ "root"; "docs"; "page" ]`),
+      cs: site.cs.replace(`{ "/home" }`, `{ "/", "/docs/index", "/docs/page" }`)
+        .replace(`.With("/home", ctx => Content.Text("home"))`, ["/", "/docs/index", "/docs/page"]
+          .map(url => `.With("${url}", ctx => Content.Text(ctx.Link("/") + " " + ctx.Link("/docs/index") + " " + ctx.Link("/docs/page")).WithContentType("text/html"))`).join("")),
+    };
+    const p = new Project(name, lang, {
+      [`Client.${lang}`]: client[lang], [`Site.${lang}`]: pages[lang],
+      "wsconfig.json": `{ "project": "html", "outputDir": "bin/html", "release": { "staticLinkExtension": "" } }`,
+    }, { sources: clientSources(lang, `Site.${lang}`) });
+    await p.build();
+    const read = f => fs.readFileSync(p.path(f), "utf8").trim();
+    assert.equal(read("bin/html/index.html"), "./index.html ./docs/index.html ./docs/page.html");
+    assert.equal(read("bin/html/docs/page.html"), "../index.html ../docs/index.html ../docs/page.html");
+    await p.build("Release");
+    assert.equal(read("bin/html/index.html"), "./ ./docs/ ./docs/page");
+    assert.equal(read("bin/html/docs/page.html"), "../ ../docs/ ../docs/page");
+  },
+
   async "library-multi-target"(name, lang) {
     const p = new Project(name, lang, {
       [`Client.${lang}`]: client[lang],

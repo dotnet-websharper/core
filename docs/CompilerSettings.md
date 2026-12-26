@@ -293,6 +293,13 @@ If the value is `true`, WebSharper errors for not finding a type or method in Ja
 
 Enable source maps for the generated JavaScript code. This is useful for debugging purposes, as it allows you to see the original F#/C# code in the browser's developer tools instead of the compiled JavaScript. This is currently available for non-[prebundle](#prebundle) `web` projects and `spa` projects.
 
+<a name="staticLinkExtension"></a>
+## "staticLinkExtension"
+
+**Type**: string (default is `".html"`)
+
+Only for `html` projects. The extension of the links to other pages, as created by `context.Link`. The generated files always have the `.html` extension. Some hosts, GitHub Pages for example, serve `about.html` for the URL `/about` too: use an empty string to have links without an extension. Then the link to an `index.html` file is the link of its folder.
+
 <a name="stubInterfaces"></a>
 ## "stubInterfaces"
 

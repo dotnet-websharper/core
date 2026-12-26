@@ -81,6 +81,8 @@ type WsConfig =
         ProjectType : ProjectType option
         OutputDir : string option
         ScriptBaseUrl : string option
+        /// The extension of links to pages in html projects, instead of ".html"; empty for none.
+        StaticLinkExtension : string option
         AssemblyFile : string
         References : string[] 
         Resources : (string * string option)[]
@@ -168,6 +170,7 @@ type WsConfig =
             ProjectType = None
             OutputDir = None
             ScriptBaseUrl = None
+            StaticLinkExtension = None
             AssemblyFile = null
             References = [||]
             Resources = [||]
@@ -300,6 +303,9 @@ type WsConfig =
                 res <- { res with OutputDir = Some (getPath k v) }
             | "scriptbaseurl" ->
                 res <- { res with ScriptBaseUrl = Some (getString k v) }
+            | "staticlinkextension" ->
+                let ext = getString k v
+                res <- { res with StaticLinkExtension = Some (if ext = "" || ext.StartsWith "." then ext else "." + ext) }
             | "dce" ->
                 res <- { res with DeadCodeElimination = Some (getBool k v) }
             | "sourcemap" ->
@@ -503,6 +509,7 @@ module ExecuteCommands =
                     UnpackTypeScript = settings.TypeScriptOutput
                     UnpackTypeScriptDeclaration = settings.TypeScriptDeclaration
                     DownloadResources = settings.DownloadResources |> Option.defaultValue false
+                    LinkExtension = settings.StaticLinkExtension |> Option.defaultValue ".html"
                     Metadata = meta
                     Logger = logger
             }

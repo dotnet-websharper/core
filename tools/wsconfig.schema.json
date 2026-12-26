@@ -325,6 +325,7 @@
         "stubinterfaces": { "$ref": "#/$defs/stubinterfaces" },
         "remotingProvider": { "$ref": "#/$defs/remotingProvider" },
         "scriptBaseUrl": { "$ref": "#/$defs/scriptBaseUrl" },
+        "staticLinkExtension": { "$ref": "#/$defs/staticLinkExtension" },
         "sourceMap": { "$ref": "#/$defs/sourceMap" },
         "debug": {
           "type": "object",
@@ -347,6 +348,7 @@
             "stubinterfaces": { "$ref": "#/$defs/stubinterfaces" },
             "remotingProvider": { "$ref": "#/$defs/remotingProvider" },
             "scriptBaseUrl": { "$ref": "#/$defs/scriptBaseUrl" },
+            "staticLinkExtension": { "$ref": "#/$defs/staticLinkExtension" },
             "sourceMap": { "$ref": "#/$defs/sourceMap" }
           },
           "additionalProperties": false
@@ -372,6 +374,7 @@
             "stubinterfaces": { "$ref": "#/$defs/stubinterfaces" },
             "remotingProvider": { "$ref": "#/$defs/remotingProvider" },
             "scriptBaseUrl": { "$ref": "#/$defs/scriptBaseUrl" },
+            "staticLinkExtension": { "$ref": "#/$defs/staticLinkExtension" },
             "sourceMap": { "$ref": "#/$defs/sourceMap" }
           },
           "additionalProperties": false
@@ -678,6 +681,11 @@
     "scriptBaseUrl": {
       "type": "string",
       "description": "The output directory for webworker scripts. This is set by default to /Scripts/WebSharper/ for runtime sitelets, /Scripts/ for Html sitelets and /Content/ for SPAs"
+    },
+    "staticLinkExtension": {
+      "type": "string",
+      "description": "The extension of links to other pages in Html projects. Empty for links without an extension, for hosts that find the .html file.",
+      "default": ".html"
     },
     "sourceMap": {
       "type": "boolean",
