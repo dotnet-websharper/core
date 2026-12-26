@@ -456,6 +456,34 @@ let Tests =
             isFalse (Some (d 1 0 [| 2 |]) = Some (d 1 0 [| 1; 5000000 |]))
         }
 
+        Test "#837 ||. and &&." {
+            let calls = ref 0
+            let call (x: obj) =
+                calls.Value <- calls.Value + 1
+                x
+            let a, zero, empty, one = ref "a", ref 0, ref "", ref 1
+            equal (a.Value ||. call "b") (box "a")
+            equal (zero.Value &&. call "b") (box 0)
+            equal calls.Value 0
+            equal (empty.Value ||. call "b") (box "b")
+            equal (one.Value &&. call "b") (box "b")
+            equal calls.Value 2
+            // the right side needs statements
+            let sum n =
+                let mutable s = 0
+                for i in 1 .. n do s <- s + i
+                box s
+            equal (call "" ||. (for i in 1 .. 2 do calls.Value <- calls.Value + 1
+                                sum 3)) (box 6)
+            equal (call "a" ||. (for i in 1 .. 2 do calls.Value <- calls.Value + 1
+                                 sum 3)) (box "a")
+            equal (call "a" &&. (for i in 1 .. 2 do calls.Value <- calls.Value + 1
+                                 sum 3)) (box 6)
+            equal (call "" &&. (for i in 1 .. 2 do calls.Value <- calls.Value + 1
+                                sum 3)) (box "")
+            equal calls.Value 10
+        }
+
         Test "lock" {
             let x =
                 lock (obj()) (fun () -> 1 + 1)

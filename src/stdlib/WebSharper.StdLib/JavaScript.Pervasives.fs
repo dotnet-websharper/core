@@ -80,6 +80,14 @@ let ( !=. ) x y = X<bool>
 [<Inline "$x !== $y">]
 let ( !==. ) x y = X<bool>
 
+/// JavaScript `||`: the left side if it is truthy, otherwise the right side, which is only evaluated in this case.
+[<Inline "$x || $y">]
+let ( ||. ) x y = X<obj>
+
+/// JavaScript `&&`: the left side if it is falsy, otherwise the right side, which is only evaluated in this case.
+[<Inline "$x && $y">]
+let ( &&. ) x y = X<obj>
+
 [<Inline "$x | $y">]
 let ( |. ) x y = X<obj>
 

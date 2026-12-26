@@ -233,6 +233,19 @@ let rec (|IgnoreCasts|) e =
 /// The truth value of a condition known at compile time: a `null` or boolean literal (also under casts), or a
 /// comparison of two literals of the same kind (not floating point: NaN). Such conditions come from
 /// inlining, and TypeScript rejects them (always falsy, or comparing types that do not overlap).
+/// Expressions that surely have a boolean value
+let rec isBoolExpr expr =
+    match IgnoreExprSourcePos expr with
+    | Value (Bool _)
+    | TypeCheck _
+    | Unary (UnaryOperator.``!``, _)
+    | Binary (_, (BinaryOperator.``==`` | BinaryOperator.``!=`` | BinaryOperator.``===`` | BinaryOperator.``!==``
+                 | BinaryOperator.``<`` | BinaryOperator.``<=`` | BinaryOperator.``>`` | BinaryOperator.``>=``
+                 | BinaryOperator.``in`` | BinaryOperator.instanceof), _) -> true
+    | Binary (a, (BinaryOperator.``&&`` | BinaryOperator.``||``), b)
+    | Conditional (_, a, b) -> isBoolExpr a && isBoolExpr b
+    | _ -> false
+
 let (|ConstCondition|_|) e =
     let literal e =
         match e with
@@ -600,7 +613,8 @@ let rec breakExpr expr : Broken<BreakResult> =
                 Variables = brA.Variables @ brB.Variables @ brC.Variables @ [res]
             }
 
-    let boolOp a b c =
+    /// `isBool` tells that the left side is a boolean. The operators of an inline return it as it is: `x || y` with a string `x`.
+    let logicalOp isBool a b c =
         match a with
         | ConstCondition v ->
             // a constant left side: `false && c` is `false`, `true && c` is `c`, and the reverse for `||`
@@ -615,10 +629,22 @@ let rec breakExpr expr : Broken<BreakResult> =
                 Statements = brA.Statements
                 Variables = brA.Variables @ brC.Variables
             }
-        elif b = BinaryOperator.``&&`` then
-            cond brA brC (broken (Value (Bool false)))
         else
-            cond brA (broken (Value (Bool true))) brC
+            let brA, resA =
+                if isBool || isBoolExpr a then
+                    brA, Value (Bool (b = BinaryOperator.``||``))
+                else
+                    match IgnoreExprSourcePos brA.Body with
+                    | Var _ as v -> brA, v
+                    | _ ->
+                        let v = Id.New(mut = false)
+                        { brA with Body = Var v; Statements = brA.Statements @ [ VarDeclaration (v, brA.Body) ] }, Var v
+            if b = BinaryOperator.``&&`` then
+                cond brA brC (broken resA)
+            else
+                cond brA (broken resA) brC
+
+    let boolOp a b c = logicalOp true a b c
 
     let coalesceOp a c =
         let brA = br a
@@ -753,7 +779,7 @@ let rec breakExpr expr : Broken<BreakResult> =
         match b with
         | BinaryOperator.``&&``
         | BinaryOperator.``||`` ->
-            boolOp a b c
+            logicalOp false a b c
         | BinaryOperator.``??`` ->
             coalesceOp a c    
         | _ ->
