@@ -1726,6 +1726,8 @@ type Compilation(meta: Info, ?hasGraph) =
                             match mi.Kind with
                             | NotResolvedMemberKind.Implementation ii
                             | NotResolvedMemberKind.InlineImplementation ii -> ii = ie
+                            // proxies of collections have it only as a method of the class
+                            | NotResolvedMemberKind.Instance -> ie = Definitions.SeqType && mi.StrongName = Some "GetEnumerator"
                             | _ -> false
                         | _ -> false
                     )
@@ -1823,6 +1825,11 @@ type Compilation(meta: Info, ?hasGraph) =
                             let mNode = graph.AddOrLookupNode(ImplementationNode(typ, intf, meth))
                             graph.AddImplementation(typ, intf, meth)
                             graph.AddEdge(mNode, clsNodeIndex)
+                            // JavaScript code can iterate it without a visible call, so bundles always keep it
+                            if intf = Definitions.SeqType then
+                                graph.AddEdge(clsNodeIndex, mNode)
+                                for td, m in Definitions.EnumerationMethods.Value do
+                                    graph.AddEdge(clsNodeIndex, AbstractMethodNode(td, m))
                             for req in reqs do
                                 graph.AddEdge(mNode, resNode req)
                         | N.Abstract ->

@@ -1138,6 +1138,20 @@ module Definitions =
             FullName = "System.Collections.Generic.IEnumerable`1"
         }
 
+    /// The members that Runtime.js calls on a sequence to iterate it
+    let EnumerationMethods =
+        lazy
+        [
+            for m in
+                [
+                    typedefof<IEnumerable<_>>.GetMethod "GetEnumerator"
+                    typeof<System.Collections.IEnumerator>.GetMethod "MoveNext"
+                    typedefof<IEnumerator<_>>.GetProperty("Current").GetGetMethod()
+                    typeof<System.IDisposable>.GetMethod "Dispose"
+                ] do
+                Reflection.ReadTypeDefinition m.DeclaringType, Reflection.ReadMethod m
+        ]
+
     /// Static method of C# structs with a parameterless constructor, creates the default value
     let StructDefault =
         Method {

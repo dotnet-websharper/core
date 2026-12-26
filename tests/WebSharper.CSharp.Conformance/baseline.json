@@ -1595,6 +1595,45 @@
   "params.many": {
     "status": "pass"
   },
+  "iterable.list": {
+    "status": "pass"
+  },
+  "iterable.dictionary": {
+    "status": "pass"
+  },
+  "iterable.hashset": {
+    "status": "pass"
+  },
+  "iterable.sorted": {
+    "status": "pass"
+  },
+  "iterable.linkedlist.queue.stack": {
+    "status": "pass"
+  },
+  "iterable.linq": {
+    "status": "pass"
+  },
+  "iterable.iterator.method": {
+    "status": "pass"
+  },
+  "iterable.class": {
+    "status": "pass"
+  },
+  "iterable.class.explicit": {
+    "status": "pass"
+  },
+  "iterable.class.inherited": {
+    "status": "pass"
+  },
+  "iterable.struct": {
+    "status": "pass"
+  },
+  "iterable.record": {
+    "status": "pass"
+  },
+  "iterable.generic": {
+    "status": "pass"
+  },
   "order.field": {
     "status": "pass"
   },

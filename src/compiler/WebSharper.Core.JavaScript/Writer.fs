@@ -317,7 +317,9 @@ and TemplateLiteralLayout (parts: list<string>) (holes: list<S.Expression>) =
 and IdOrString (id: S.Id) =
     let priv = if id.IsPrivate then "#" else ""
     Conditional (Token "...") id.Rest
-    ++ if Identifier.IsValid id.Name then Word (priv + id.Name) else Token (BracketString (priv + id.Name))
+    ++ if Identifier.IsValid id.Name then Word (priv + id.Name)
+       elif id.Name = "[Symbol.iterator]" then Token id.Name
+       else Token (BracketString (priv + id.Name))
     ++ Generics id.Generics
     ++ Conditional (Token "?") id.Optional
     ++ TypeAnnotation id.Type

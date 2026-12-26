@@ -634,6 +634,26 @@ let Main () =
     Console.Log(show (System.Collections.Generic.HashSet [ 5 ]))
 `), ["[ 2, 3, 4 ]", "[ 6 ]"]);
   },
+  // #1279 the collections are only enumerated by JavaScript code, which the compiler does not know about
+  async "bundle-enumerate-js-fs"(name) {
+    assert.deepEqual(await runSpa(name, "fs", `module App.Main
+open WebSharper
+open WebSharper.JavaScript
+[<JavaScript>]
+type Numbers() =
+    interface System.Collections.Generic.IEnumerable<int> with
+        member this.GetEnumerator() = (seq { yield 7; yield 8 }).GetEnumerator()
+        member this.GetEnumerator() = (seq { yield 7; yield 8 }).GetEnumerator() :> System.Collections.IEnumerator
+[<Inline "Array.from($x)">]
+let items (x: obj) = X<int[]>
+[<SPAEntryPoint; JavaScript>]
+let Main () =
+    Console.Log(items [ 1; 2 ])
+    Console.Log(items (Set.ofArray [| 4; 3 |]))
+    Console.Log(items (System.Collections.Generic.HashSet<int>()))
+    Console.Log(items (Numbers()))
+`), ["[ 1, 2 ]", "[ 3, 4 ]", "[]", "[ 7, 8 ]"]);
+  },
 };
 
 /** The names of the members of a proxy that the compiler warns about */

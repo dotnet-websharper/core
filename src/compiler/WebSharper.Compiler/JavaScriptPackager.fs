@@ -576,6 +576,32 @@ let packageTypeWith (factories: bool) (output: O) (untrimmed: M.Info) (refMeta: 
                 |> Some
         ) |> List.ofSeq
 
+    /// The type of the items, if the interface is IEnumerable<T> or inherits it
+    let rec sequenceItemType (i: Concrete<TypeDefinition>) =
+        if i.Entity = Definitions.SeqType then List.tryHead i.Generics else
+        match allInterfaces.TryFind i.Entity with
+        | Some info ->
+            let gs = Array.ofList i.Generics
+            info.Extends |> List.tryPick (fun e ->
+                sequenceItemType { e with Generics = e.Generics |> List.map (fun t -> t.SubstituteGenerics gs) }
+            )
+        | _ -> None
+
+    /// `[Symbol.iterator]`, so that JavaScript code can iterate a .NET sequence
+    let iteratorMethod body gs itemType =
+        let info =
+            {
+                IsStatic = false
+                Modifiers = Modifiers.None
+                IsAbstract = false
+                Kind = MemberKind.Simple
+                FuncKind = FuncKind.Normal
+            }
+        let signature =
+            if output = O.JavaScript then TSType.Any else
+            TSType.Function(None, [], None, TSType.Generic(TSType.Named [ "Iterator" ], [ tsTypeOf gs itemType ]))
+        ClassMethod(info, "[Symbol.iterator]", [], None, body, signature)
+
     let addGenerics g t =
         match g with
         | [] -> t
@@ -1309,6 +1335,17 @@ let packageTypeWith (factories: bool) (output: O) (untrimmed: M.Info) (refMeta: 
                             [||], [] // TODO: should this be an error? I don't think it should ever happen
             mem m mi.CompiledForm mParam M.Optimizations.None (Some intfGen) mi.Expression
 
+        let hasGetEnumerator =
+            members |> Seq.exists (function
+                | ClassMethod ({ IsStatic = false; IsAbstract = false; Kind = MemberKind.Simple }, "GetEnumerator", [], _, _, _) -> true
+                | _ -> false
+            )
+        if hasGetEnumerator then
+            c.Implements |> List.tryPick sequenceItemType |> Option.iter (fun itemType ->
+                let body() = Return (JSRuntime.IteratorOf (Appl(ItemGet(JSThis, Value (String "GetEnumerator"), Pure), [], NonPure, Some 0)))
+                members.Add (iteratorMethod (implStOpt body) gsArr itemType)
+            )
+
         let constructors = ResizeArray<string * Id option * Id list * Statement * TSType>()
         /// a constructor that is not public is protected: TypeScript code cannot call it, but can subclass the class,
         /// as .NET code of a friend assembly can
@@ -1976,6 +2013,10 @@ let packageTypeWith (factories: bool) (output: O) (untrimmed: M.Info) (refMeta: 
                         }
                     ClassMethod(info, n, args, None, None, signature |> addGenerics (getGenerics igen gc)) |> Some   
                 ) |> List.ofSeq
+            let imems =
+                if typ = Definitions.SeqType then
+                    imems @ [ iteratorMethod None gsArr (TypeParameter 0) ]
+                else imems
 
             let extends =
                 if output = O.JavaScript then [] else

@@ -236,16 +236,58 @@ function* IterChars(s) {
   for (let i = 0; i < s.length; i++) yield s[i];
 }
 
-function* IterEnumerable(s) {
-  const e = s.GetEnumerator();
-  try {
-    while (e.MoveNext()) yield e.Current;
-  } finally {
-    if (typeof e == "object" && "Dispose" in e) e.Dispose();
+// The JavaScript iterator for a .NET enumerator
+class SequenceIterator {
+  constructor(e) {
+    this.e = e;
+  }
+  [Symbol.iterator]() {
+    return this;
+  }
+  next() {
+    try {
+      if (this.e && this.e.MoveNext()) return { done: false, value: this.e.Current };
+    } catch (err) {
+      this.return();
+      throw err;
+    }
+    return this.return();
+  }
+  return(value) {
+    const e = this.e;
+    this.e = null;
+    if (e && "Dispose" in e) e.Dispose();
+    return { done: true, value };
   }
 }
 
-// Iterates a .NET enumerator. The result object is reused, so it is only used in the head of a `for...of`.
+export function IteratorOf(e) {
+  return new SequenceIterator(e);
+}
+
+// IEnumerable from a function returning an enumerator
+class FunctionEnumerable {
+  constructor(f) {
+    this.GetEnumerator = f;
+  }
+  [Symbol.iterator]() {
+    return new SequenceIterator(this.GetEnumerator());
+  }
+}
+
+export function EnumerableOf(f) {
+  return new FunctionEnumerable(f);
+}
+
+// Adds the JavaScript iterator to an object literal implementing IEnumerable
+export function AsIterable(s) {
+  s[Symbol.iterator] = function () {
+    return new SequenceIterator(this.GetEnumerator());
+  };
+  return s;
+}
+
+// Like `SequenceIterator`, but the result object is reused: only for the head of a `for...of`.
 class EnumeratorIterator {
   constructor(e) {
     this.e = e;
@@ -287,7 +329,7 @@ export function Each(s) {
 export function Iter(s) {
   if (Array.isArray(s) || s instanceof GeneratorEnumerable) return s;
   if (typeof s == "string") return IterChars(s);
-  return IterEnumerable(s);
+  return new SequenceIterator(s.GetEnumerator());
 }
 
 export function ThisFunc(d) {

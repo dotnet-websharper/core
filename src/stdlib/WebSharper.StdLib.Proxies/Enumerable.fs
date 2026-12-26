@@ -24,6 +24,5 @@ module private WebSharper.Enumerable
 open WebSharper.JavaScript
 
 /// Constructs an `IEnumerable`.
-[<JavaScript; Inline>]
-let Of (getEnumerator: unit -> System.Collections.Generic.IEnumerator<'T>) =
-    New [ "GetEnumerator" => getEnumerator ] : seq<'T>
+[<Inline "$wsruntime.EnumerableOf($getEnumerator)">]
+let Of (getEnumerator: unit -> System.Collections.Generic.IEnumerator<'T>) = X<seq<'T>>

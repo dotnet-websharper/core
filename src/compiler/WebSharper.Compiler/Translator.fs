@@ -502,23 +502,8 @@ let rec tryGetTypeCheck expr kind =
 
 //let objectCreate = ItemGet(GlobalAccess (Address.Lib "Object"), Value (String "create"), Pure)
 
-/// `Iter` and `Each` in Runtime.js: a JavaScript iterable for a .NET sequence
-let private runtimeIter = Address.Runtime "Iter"
-let private runtimeEach = Address.Runtime "Each"
-
-/// What `Iter` and `Each` call on a sequence
-let private enumerationMethods =
-    lazy
-    [
-        for m in
-            [
-                typedefof<IEnumerable<_>>.GetMethod "GetEnumerator"
-                typeof<System.Collections.IEnumerator>.GetMethod "MoveNext"
-                typedefof<IEnumerator<_>>.GetProperty("Current").GetGetMethod()
-                typeof<System.IDisposable>.GetMethod "Dispose"
-            ] do
-            Reflection.ReadTypeDefinition m.DeclaringType, Reflection.ReadMethod m
-    ]
+/// The functions of Runtime.js that call the members of a .NET sequence
+let private runtimeEnumeration = HashSet (Seq.map Address.Runtime [ "Iter"; "Each"; "EnumerableOf"; "AsIterable" ])
 
 type DefaultToUndefined() =
     inherit Transformer()
@@ -1128,9 +1113,9 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
         errorPlaceholderWith (string err)
 
     override this.TransformGlobalAccess(a) =
-        if (a = runtimeIter || a = runtimeEach) && comp.HasGraph then
+        if comp.HasGraph && runtimeEnumeration.Contains a then
             // the runtime calls the members of IEnumerable<T> untyped
-            for typ, meth in enumerationMethods.Value do
+            for typ, meth in Definitions.EnumerationMethods.Value do
                 this.AddMethodDependency(typ, meth)
         GlobalAccess a
 
@@ -2264,6 +2249,7 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
                 | _ ->
                     this.Error (sprintf "Could not get name of abstract method %s.%s" typ.Value.FullName meth.Value.MethodName) |> ignore
                     "$$ERROR$$", MemberKind.Simple
+        let isSequence = ovr |> List.exists (fun (t, _, _) -> t = Definitions.SeqType)
         match comp.TryLookupClassInfo(typ.TypeDefinition) with
         | Some (addr, _) when not (comp.IsInterface(typ.TypeDefinition)) ->
             let trCtor = 
@@ -2305,7 +2291,13 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
                 match typ with
                 | ConcreteType t -> t.Generics |> List.map comp.TypeTranslator.TSTypeOf
                 | _ -> []
-            New(ClassExpr(None, Some (GlobalAccess addr), Option.toList trCtor @ trOvr, [], bgen), [], [])
+            let iterator =
+                if isSequence then
+                    let getEnumerator = ItemGet(JSThis, Value (String "GetEnumerator"), Pure)
+                    let body = Return (JSRuntime.IteratorOf (Appl(getEnumerator, [], NonPure, Some 0)))
+                    [ ClassMethod(instanceInfo MemberKind.Simple, "[Symbol.iterator]", [], None, Some body, TSType.Any) ]
+                else []
+            New(ClassExpr(None, Some (GlobalAccess addr), Option.toList trCtor @ trOvr @ iterator, [], bgen), [], [])
         | _ -> 
             let obj =                
                 Object (
@@ -2314,6 +2306,7 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
                         name, kind, this.TransformExpression e
                     )
                 )
+            let obj = if isSequence then JSRuntime.AsIterable obj else obj
             match ctor with 
             | None -> obj        
             | Some c ->

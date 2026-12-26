@@ -3345,5 +3345,80 @@
   },
   "paramarray.lists": {
     "status": "pass"
+  },
+  "iterable.array": {
+    "status": "pass"
+  },
+  "iterable.list": {
+    "status": "pass"
+  },
+  "iterable.seq": {
+    "status": "pass"
+  },
+  "iterable.seq.functions": {
+    "status": "pass"
+  },
+  "iterable.seq.empty": {
+    "status": "pass"
+  },
+  "iterable.set": {
+    "status": "pass"
+  },
+  "iterable.map": {
+    "status": "pass"
+  },
+  "iterable.resizearray": {
+    "status": "pass"
+  },
+  "iterable.dictionary": {
+    "status": "pass"
+  },
+  "iterable.dict": {
+    "status": "pass"
+  },
+  "iterable.hashset": {
+    "status": "pass"
+  },
+  "iterable.sorteddictionary": {
+    "status": "pass"
+  },
+  "iterable.sortedset": {
+    "status": "pass"
+  },
+  "iterable.linkedlist": {
+    "status": "pass"
+  },
+  "iterable.queue.stack": {
+    "status": "pass"
+  },
+  "iterable.linq": {
+    "status": "pass"
+  },
+  "iterable.linq.groupby": {
+    "status": "pass"
+  },
+  "iterable.linq.lookup": {
+    "status": "pass"
+  },
+  "iterable.class": {
+    "status": "pass"
+  },
+  "iterable.class.collection": {
+    "status": "pass"
+  },
+  "iterable.object.expression": {
+    "status": "pass"
+  },
+  "iterable.object.expression.class": {
+    "status": "pass"
+  },
+  "iterable.first.disposes": {
+    "status": "pass"
+  },
+  "iterable.calls": {
+    "status": "pass"
+  },
+  "iterable.throws": {
+    "status": "pass"
   }
 }
