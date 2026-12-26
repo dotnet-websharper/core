@@ -856,6 +856,11 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                 | _ -> false
 
         if skipCompGen then () else
+
+        match mAnnot.Kind with
+        | Some (A.MemberKind.JavaScript | A.MemberKind.InlineJavaScript) when Option.isSome mAnnot.Import && not (meth.IsExtern || meth.IsAbstract) ->
+            warn A.ImportIgnoredWarning
+        | _ -> ()
                 
         match mAnnot.Kind with
         | Some A.MemberKind.Stub ->

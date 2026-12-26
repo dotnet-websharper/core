@@ -659,6 +659,37 @@ namespace App;
     assert.doesNotMatch(await p.build(), /Instance member name conflict/);
   },
 
+  async "import-ignored-cs"(name) {
+    const p = new Project(name, "cs", {
+      "Main.cs": `using WebSharper;
+namespace App;
+[JavaScript] public static class Main {
+  [JavaScript, Import("translated", "./lib.js")] public static int Translated(int x) => x;
+  [Import("imported", "./lib.js")] public static extern int Imported(int x);
+}
+`,
+      "wsconfig.json": `{ "project": "library" }`,
+    }, { sources: ["Main.cs"] });
+    assert.deepEqual([...new Set([...(await p.build()).matchAll(/Main\.cs\((\d+),.*The Import attribute has no effect/g)].map(m => m[1]))], ["4"]);
+  },
+
+  async "import-ignored-fs"(name) {
+    const p = new Project(name, "fs", {
+      "Main.fs": `module App.Main
+open WebSharper
+open WebSharper.JavaScript
+[<JavaScript; Import("translated", "./lib.js")>]
+let translated (x: int) = x
+[<Import("imported", "./lib.js")>]
+let imported (x: int) = X<int>
+[<JavaScript>]
+let sum x = translated x + imported x
+`,
+      "wsconfig.json": `{ "project": "library" }`,
+    }, { sources: ["Main.fs"] });
+    assert.deepEqual([...new Set([...(await p.build()).matchAll(/Main\.fs\((\d+),.*The Import attribute has no effect/g)].map(m => m[1]))], ["5"]);
+  },
+
   // #962 decimal and Complex are only supported by WebSharper.MathJS
   async "decimal-fs"(name) {
     const p = new Project(name, "fs", {

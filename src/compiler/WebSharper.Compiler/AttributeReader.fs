@@ -140,6 +140,11 @@ type ParameterAnnotation =
         ClientAccess: bool
     }
 
+/// For a member that has both `JavaScript` and `Import`: only members without a `JavaScript` attribute are imported
+[<Literal>]
+let ImportIgnoredWarning =
+    "The Import attribute has no effect here, because the member is translated from its own code. Remove its JavaScript attribute to use the import."
+
 [<CompilationRepresentation(CompilationRepresentationFlags.ModuleSuffix)>]
 module MemberAnnotation = 
     let BasicJavaScript =

@@ -696,6 +696,8 @@ let rec private transformClass (sc: Lazy<StartupCode>) (comp: Compilation) (ac: 
                 let memdef = sr.ReadMember(meth, cls)
 
                 if stubs.Contains memdef then () else
+                if Option.isSome mAnnot.Import && (kind = A.MemberKind.JavaScript || kind = A.MemberKind.InlineJavaScript) then
+                    warn A.ImportIgnoredWarning
                 let kind =
                     // for Proxy projects only, handle F# inline as WS Inline
                     if Option.isSome comp.ProxyTargetName && kind = A.MemberKind.JavaScript then
