@@ -34,7 +34,7 @@ System.Environment.GetCommandLineArgs()
 
 open WebSharper.Fake
 let version = "11.0"
-let pre = Some "preview.3"
+let pre = Some "preview.4"
 
 let baseVersion =
     version + match pre with None -> "" | Some x -> "-" + x
