@@ -110,6 +110,10 @@ type QuotationCompiler (meta : M.Info) =
                         comp.AddError(None, SourceError(sprintf "Error during reading reflected definition of %s.%s: %s" m.DeclaringType.FullName m.Name e.Message))
                         None
 
+                let hasParamArray (m: MethodBase) =
+                    m.GetParameters() |> Array.tryLast
+                    |> Option.exists (fun p -> p.IsDefined(typeof<System.ParamArrayAttribute>, false))
+
                 let getVars() =
                     match m.GetParameters() with
                     | [| u |] when u.GetType() = typeof<unit> -> []
@@ -178,7 +182,7 @@ type QuotationCompiler (meta : M.Info) =
                         match memdef with
                         | Member.Method (isInstance, mdef) ->
                             hasStubMember <- true
-                            let expr, err = Stubs.GetMethodInline comp.AssemblyName annot mAnnot false isInstance def mdef
+                            let expr, err = Stubs.GetMethodInline comp.AssemblyName annot mAnnot false isInstance (hasParamArray m) def mdef
                             err |> Option.iter error
                             addMethod nrInline true expr
                         | _ -> failwith "Member kind not expected for astract method"
@@ -266,7 +270,7 @@ type QuotationCompiler (meta : M.Info) =
                     | Some kind ->
                     match kind with
                     | A.MemberKind.Stub ->
-                        let expr = Stubs.GetConstructorInline comp.AssemblyName annot mAnnot def cdef
+                        let expr = Stubs.GetConstructorInline comp.AssemblyName annot mAnnot (hasParamArray m) def cdef
                         addConstructor nrInline true expr
                     | A.MemberKind.NoFallback ->
                         addConstructor N.NoFallback true Undefined

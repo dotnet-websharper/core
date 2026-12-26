@@ -639,6 +639,24 @@ module Bug1621 =
             (^Dictionary: (member TryGetValue: 'key * byref< ^value> -> bool) (dictionary, key, &output))
         if found then ValueSome output else ValueNone
 
+/// The items of a ParamArray of a stub are separate arguments
+module Bug1519 =
+    [<Stub; Name "Math">]
+    type MathStub =
+        [<Stub>]
+        static member max([<System.ParamArray>] values: int[]) = X<int>
+
+    [<Stub; Name "Array">]
+    type ArrayStub<'T> [<Stub>] ([<System.ParamArray>] items: 'T[]) =
+        [<Stub>]
+        member this.push([<System.ParamArray>] items: 'T[]) = X<int>
+        [<Stub>]
+        member this.splice(start: int, deleteCount: int, [<System.ParamArray>] items: 'T[]) = X<'T[]>
+        [<Stub>]
+        member this.join(separator: string) = X<string>
+        [<Stub>]
+        member this.length = X<int>
+
 /// A class that extends a JavaScript class declared as a stub
 module Bug1007 =
     [<Stub; Name "EventTarget">]
@@ -1377,6 +1395,18 @@ let Tests =
                 }
             equal caught (Result.Ok 4 : Result<int, string>)
             equal disposed.Value 13
+        }
+
+        Test "#1519 ParamArray of stub methods" {
+            equal (Bug1519.MathStub.max(1, 5, 3)) 5
+            let xs = [| 7; 8 |]
+            equal (Bug1519.MathStub.max(xs)) 8
+            let a = Bug1519.ArrayStub<string>("a", "b")
+            equal (a.push()) 2
+            equal (a.push("c", "d")) 4
+            equal (a.splice(1, 2)) [| "b"; "c" |]
+            equal (a.splice(1, 0, "x", "y")) [||]
+            equal (a.join "") "axyd"
         }
 
         Test "#1007 Classes extending a stub class" {

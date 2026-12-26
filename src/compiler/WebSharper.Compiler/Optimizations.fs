@@ -72,9 +72,22 @@ let thisFunc (this: Id) vars ret body isReturn =
 
 let globalArray = Address.Lib "Array"
 
+let private isSpreadOfArray e =
+    match e with
+    | Spread (NewArray _) -> true
+    | _ -> false
+
+/// Items of a spread array literal are items of the argument list
+let private flattenSpreads (args: Expression list) =
+    args |> List.collect (function Spread (NewArray items) -> items | a -> [ a ])
+
 let rec cleanRuntime force expr =
 //    let tr = Transform clean
     match expr with
+    | Application (f, args, info) when List.exists isSpreadOfArray args ->
+        Application (f, flattenSpreads args, info) |> cleanRuntime force
+    | New (f, ts, args) when List.exists isSpreadOfArray args ->
+        New (f, ts, flattenSpreads args)
     | Application (Runtime "id", [ x ], _) -> 
         x
     | Application (Runtime "ignore", [ x ], _) -> 

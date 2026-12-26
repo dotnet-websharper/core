@@ -786,13 +786,14 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
         | Some A.MemberKind.Stub ->
             hasStubMember <- true
             let memdef = sr.ReadMember meth
+            let hasParamArray = meth.Parameters.Length > 0 && meth.Parameters.[meth.Parameters.Length - 1].IsParams
             match memdef with
             | Member.Method (isInstance, mdef) ->
-                let expr, err = Stubs.GetMethodInline comp.AssemblyName annot mAnnot false isInstance def mdef
+                let expr, err = Stubs.GetMethodInline comp.AssemblyName annot mAnnot false isInstance hasParamArray def mdef
                 err |> Option.iter error
                 addMethod (Some (meth, memdef)) mAnnot mdef nrInline true expr
             | Member.Constructor cdef ->
-                let expr = Stubs.GetConstructorInline comp.AssemblyName annot mAnnot def cdef
+                let expr = Stubs.GetConstructorInline comp.AssemblyName annot mAnnot hasParamArray def cdef
                 //err |> Option.iter error
                 addConstructor (Some (meth, memdef)) mAnnot cdef nrInline true expr
             | Member.Implementation _ -> error "Implementation method can't have Stub attribute"

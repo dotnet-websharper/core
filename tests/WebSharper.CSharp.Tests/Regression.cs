@@ -161,6 +161,32 @@ namespace WebSharper.CSharp.Tests
             }
         }
 
+        [Stub, Name("Math")]
+        static class MathStub1519
+        {
+            [Stub] public static extern int max(params int[] values);
+        }
+
+        [Stub, Name("Array")]
+        class ArrayStub1519<T>
+        {
+            [Stub] public extern ArrayStub1519(params T[] items);
+            [Stub] public extern int push(params T[] items);
+            [Stub] public extern string join(string separator);
+        }
+
+        [Test("params of stub methods #1519")]
+        public void StubParams()
+        {
+            Equal(MathStub1519.max(1, 5, 3), 5);
+            var xs = new[] { 7, 8 };
+            Equal(MathStub1519.max(xs), 8);
+            var a = new ArrayStub1519<string>("a", "b");
+            Equal(a.push("c", "d"), 4);
+            Equal(a.push(), 4);
+            Equal(a.join(""), "abcd");
+        }
+
         [Test("static fields of a class with an Import method #1753")]
         public void StaticFieldsWithImport()
         {
