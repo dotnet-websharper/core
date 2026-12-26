@@ -56,8 +56,9 @@ let setNext (node: LLN<'T>) (n: LLN<'T>) = ()
 
 [<Proxy(typeof<LLE<_>>)>]
 [<Name "WebSharper.Collections.LinkedListEnumerator">]
-type EnumeratorProxy<'T> [<JavaScript>] (l: LLN<'T>) =
+type EnumeratorProxy<'T> [<JavaScript>] (l: LLN<'T>, version: unit -> int) =
     let mutable c = l
+    let start = version()
 
     interface IEnumerator<'T> with
         member this.Current = 
@@ -72,6 +73,8 @@ type EnumeratorProxy<'T> [<JavaScript>] (l: LLN<'T>) =
             (As<System.Collections.Generic.IEnumerator<obj>> this).Current  
 
         member this.MoveNext() =
+            if version() <> start then
+                raise (System.InvalidOperationException "Collection was modified after the enumerator was instantiated.")
             c <- c.Next
             c <> null
 
@@ -84,6 +87,7 @@ type EnumeratorProxy<'T> [<JavaScript>] (l: LLN<'T>) =
 [<Name "WebSharper.Collections.LinkedList">]
 type ListProxy<'T> [<JavaScript>] (coll: 'T seq) =
     let mutable c = 0
+    let mutable version = 0
     let mutable n = null
     let mutable p = null
 
@@ -118,6 +122,7 @@ type ListProxy<'T> [<JavaScript>] (coll: 'T seq) =
         setNext after node
         if before <> null then setPrev before node
         c <- c + 1
+        version <- version + 1
         node
 
     member this.AddBefore(before: LLN<'T>, value) =
@@ -127,6 +132,7 @@ type ListProxy<'T> [<JavaScript>] (coll: 'T seq) =
         setPrev before node
         if after <> null then setNext after node
         c <- c + 1
+        version <- version + 1
         node
 
     member this.AddFirst(value) =
@@ -135,6 +141,7 @@ type ListProxy<'T> [<JavaScript>] (coll: 'T seq) =
             n <- node
             p <- n 
             c <- 1
+            version <- version + 1
             node
         else this.AddBefore(n, value)
 
@@ -144,11 +151,13 @@ type ListProxy<'T> [<JavaScript>] (coll: 'T seq) =
             n <- node
             p <- n 
             c <- 1
+            version <- version + 1
             node
         else this.AddAfter(p, value)
 
     member this.Clear() =
         c <- 0
+        version <- version + 1
         n <- null
         p <- null
 
@@ -182,7 +191,7 @@ type ListProxy<'T> [<JavaScript>] (coll: 'T seq) =
                 
     [<Name("GetEnumerator")>]
     member this.GetEnumerator(): LinkedList<'T>.Enumerator =
-        As (new EnumeratorProxy<_>(As this))
+        As (new EnumeratorProxy<_>(As this, fun () -> version))
 
     interface IEnumerable with
         [<JavaScript(false)>]
@@ -199,6 +208,7 @@ type ListProxy<'T> [<JavaScript>] (coll: 'T seq) =
         if before = null then n <- after else setNext before after
         if after = null then p <- before else setPrev after before
         c <- c - 1
+        version <- version + 1
         
     member this.Remove(value) = 
         let node = this.Find(value)

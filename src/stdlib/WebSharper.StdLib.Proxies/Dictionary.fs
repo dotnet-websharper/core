@@ -70,15 +70,69 @@ module internal DictionaryUtil =
     [<Inline "$m.delete($h)">]
     let deleteBucket (m: obj) (h: int) = X<unit>
 
+    [<Inline "$m.clear()">]
+    let clearBuckets (m: obj) = X<unit>
+
     [<Inline "Array.prototype.concat.apply([], Array.from($m.values()))">]
     let allItems (m: obj) = X<Array<'T>>
+
+    /// Enumerates the items of the buckets without copying them first. Like in .NET, adding an item while enumerating
+    /// is an error, but removing one is not. `same` finds an item again among those with the same hash code.
+    [<Sealed>]
+    type BucketsEnumerator<'T>(buckets: obj, same: FuncWithArgs<'T * 'T, bool>, version: unit -> int) =
+        let start = version()
+        let entries = JS.Inline<obj>("$0.entries()", buckets)
+        let mutable hash = 0
+        let mutable items : 'T[] = [||]
+        let mutable i = 0
+        let mutable current = JS.Undefined<'T>
+        let mutable started = false
+        let mutable hasCurrent = false
+
+        interface IEnumerator<'T> with
+            member this.Current = if hasCurrent then current else Enumerator.NoCurrent started
+            member this.Current = (As<IEnumerator<obj>> this).Current
+            member this.MoveNext() =
+                if version() <> start then
+                    raise (System.InvalidOperationException "Collection was modified; enumeration operation may not execute.")
+                let mutable found = false
+                let mutable next = true
+                while next do
+                    i <- i + 1
+                    if i < items.Length then
+                        if i = 0 then
+                            current <- items.[0]
+                            found <- true
+                        else
+                            // the bucket can have changed since the first item
+                            let bucket : Array<'T> = getBucket buckets hash
+                            if bucket !=. null then
+                                match bucket.Self |> Array.tryFind (fun x -> same.Call(x, items.[i])) with
+                                | Some x ->
+                                    current <- x
+                                    found <- true
+                                | None -> ()
+                        next <- not found
+                    else
+                        let entry = JS.Inline<obj>("$0.next()", entries)
+                        if entry?``done`` then
+                            next <- false
+                        else
+                            hash <- JS.Inline("$0.value[0]", entry)
+                            items <- JS.Inline("$0.value[1].slice()", entry)
+                            i <- -1
+                started <- true
+                hasCurrent <- found
+                found
+            member this.Dispose() = ()
+            [<JavaScript(false)>]
+            member this.Reset() = ()
 
 open DictionaryUtil
 open System.Runtime.InteropServices
 
 // not really used, a sequence enumerator is cast to this type instead
 // proxy is needed so calls against it compile
-// TODO: lazy iterating
 [<Proxy(typeof<D<_,_>.KeyCollection.Enumerator>)>]
 [<Stub>]
 type private KeyCollectionEnumeratorProxy<'K,'V> [<JavaScript(false)>] () =
@@ -88,7 +142,6 @@ type private KeyCollectionEnumeratorProxy<'K,'V> [<JavaScript(false)>] () =
 
 // not really used, a sequence enumerator is cast to this type instead
 // proxy is needed so calls against it compile
-// TODO: lazy iterating
 [<Proxy(typeof<D<_,_>.ValueCollection.Enumerator>)>]
 [<Stub>]
 type private ValueCollectionEnumeratorProxy<'K,'V> [<JavaScript(false)>] () =
@@ -220,7 +273,8 @@ type internal Dictionary<'K,'V when 'K : equality>
              hash   : 'K -> int) =
 
         let mutable count = 0
-        let mutable data  = newBuckets ()
+        let mutable version = 0
+        let data = newBuckets ()
 
         let get k =
             let h = hash k
@@ -239,6 +293,7 @@ type internal Dictionary<'K,'V when 'K : equality>
             let d : Array<KVP<'K,'V>> = getBucket data h
             if d ==.null then
                 count <- count + 1
+                version <- version + 1
                 setBucket data h (Array(KVP(k, v)))
             else
                 match d.Self |> Array.tryFindIndex (fun (KeyValue(dk, _)) -> equals.Call(dk, k)) with
@@ -247,6 +302,7 @@ type internal Dictionary<'K,'V when 'K : equality>
                     d.[i] <- KVP(d.[i].Key, v) 
                 | None ->
                     count <- count + 1
+                    version <- version + 1
                     d.Push(KVP(k, v)) |> ignore
                     
         let add k v =
@@ -254,11 +310,13 @@ type internal Dictionary<'K,'V when 'K : equality>
             let d : Array<KVP<'K,'V>> = getBucket data h
             if d ==. null then
                 count <- count + 1
+                version <- version + 1
                 setBucket data h (Array(KVP(k, v)))
             else
                 if d.Self |> Array.exists (fun (KeyValue(dk, _)) -> equals.Call(dk, k)) then
                     alreadyAdded()                    
                 count <- count + 1
+                version <- version + 1
                 d.Push(KVP(k, v)) |> ignore
                     
         let remove k =
@@ -314,7 +372,7 @@ type internal Dictionary<'K,'V when 'K : equality>
             add k v
 
         member this.Clear() =
-            data <- newBuckets ()
+            clearBuckets data
             count <- 0
 
         /// adds the pair unless the key is already present
@@ -346,7 +404,8 @@ type internal Dictionary<'K,'V when 'K : equality>
 
         [<Name("GetEnumerator")>]
         member this.GetEnumerator() = 
-            As<D<'K,'V>.Enumerator> ((As<KeyValuePair<'K,'V>[]> (allItems data)).GetEnumerator())
+            let same = FuncWithArgs(fun (a: KVP<'K,'V>, b: KVP<'K,'V>) -> a.Key ===. b.Key)
+            As<D<'K,'V>.Enumerator> (new BucketsEnumerator<_>(data, same, fun () -> version))
             
         interface System.Collections.IEnumerable with
             [<JavaScript(false)>]

@@ -3420,5 +3420,89 @@
   },
   "iterable.throws": {
     "status": "pass"
+  },
+  "enumerate.linkedlist.changed": {
+    "status": "pass"
+  },
+  "enumerate.linkedlist.removed": {
+    "status": "pass"
+  },
+  "enumerate.linkedlist.set": {
+    "status": "pass"
+  },
+  "enumerate.sorted.changed": {
+    "status": "pass"
+  },
+  "enumerate.sorted.enumerator": {
+    "status": "pass"
+  },
+  "enumerate.dictionary.add": {
+    "status": "pass"
+  },
+  "enumerate.dictionary.set.new": {
+    "status": "pass"
+  },
+  "enumerate.dictionary.set": {
+    "status": "pass"
+  },
+  "enumerate.dictionary.remove": {
+    "status": "pass"
+  },
+  "enumerate.dictionary.remove.all": {
+    "status": "pass"
+  },
+  "enumerate.dictionary.clear": {
+    "status": "pass"
+  },
+  "enumerate.dictionary.keys.add": {
+    "status": "pass"
+  },
+  "enumerate.dictionary.add.after": {
+    "status": "pass"
+  },
+  "enumerate.dictionary.break": {
+    "status": "pass"
+  },
+  "enumerate.dictionary.nested": {
+    "status": "pass"
+  },
+  "enumerate.dictionary.readd": {
+    "status": "pass"
+  },
+  "enumerate.dictionary.empty": {
+    "status": "pass"
+  },
+  "enumerate.dictionary.enumerator": {
+    "status": "pass"
+  },
+  "enumerate.collisions": {
+    "status": "pass"
+  },
+  "enumerate.collisions.remove": {
+    "status": "pass"
+  },
+  "enumerate.collisions.remove.current": {
+    "status": "pass"
+  },
+  "enumerate.collisions.remove.set": {
+    "status": "pass"
+  },
+  "enumerate.hashset.add": {
+    "status": "pass"
+  },
+  "enumerate.hashset.add.existing": {
+    "status": "pass"
+  },
+  "enumerate.hashset.remove": {
+    "status": "pass"
+  },
+  "enumerate.hashset.clear": {
+    "status": "pass"
+  },
+  "enumerate.hashset.collisions": {
+    "status": "pass"
+  },
+  "enumerate.hashset.self": {
+    "status": "pass"
   }
 }

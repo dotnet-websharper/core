@@ -1634,6 +1634,21 @@
   "iterable.generic": {
     "status": "pass"
   },
+  "enumerate.dictionary.add": {
+    "status": "pass"
+  },
+  "enumerate.dictionary.remove": {
+    "status": "pass"
+  },
+  "enumerate.dictionary.set": {
+    "status": "pass"
+  },
+  "enumerate.hashset.add": {
+    "status": "pass"
+  },
+  "enumerate.hashset.remove": {
+    "status": "pass"
+  },
   "order.field": {
     "status": "pass"
   },

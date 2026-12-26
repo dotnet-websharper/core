@@ -50,6 +50,24 @@ open SortedUtil
 
 type private SD<'K,'V> = SortedDictionary<'K,'V>
 
+/// Enumerates the array of a collection without copying it. Like in .NET, adding or removing items while enumerating is an error.
+[<JavaScript; Sealed>]
+type internal SortedEnumerator<'T>(items: 'T[]) =
+    let length = items.Length
+    let mutable i = -1
+
+    interface IEnumerator<'T> with
+        member this.Current = items.[i]
+        member this.Current = (As<IEnumerator<obj>> this).Current
+        member this.MoveNext() =
+            if items.Length <> length then
+                raise (System.InvalidOperationException "Collection was modified after the enumerator was instantiated.")
+            i <- i + 1
+            i < length
+        member this.Dispose() = ()
+        [<JavaScript(false)>]
+        member this.Reset() = ()
+
 // The key and value collections are arrays (snapshots); arrays enumerate as sequences.
 [<Proxy(typeof<SD<_,_>.KeyCollection.Enumerator>)>]
 [<Stub>]
@@ -158,7 +176,7 @@ type internal SortedDictionaryProxy<'K,'V when 'K : comparison>
     member this.Values = As<SD<'K,'V>.ValueCollection> (items.Self |> Array.map (fun kv -> kv.Value))
 
     member this.GetEnumerator() =
-        As<SD<'K,'V>.Enumerator> ((As<seq<KeyValuePair<'K,'V>>> (items.Self |> Array.copy)).GetEnumerator())
+        As<SD<'K,'V>.Enumerator> (new SortedEnumerator<_>(items.Self) :> IEnumerator<_>)
 
     interface IEnumerable with
         [<JavaScript(false)>]
@@ -317,7 +335,7 @@ type internal SortedSetProxy<'T when 'T : comparison>
     member this.Reverse() = As<seq<'T>> (items.Self |> Array.rev)
 
     member this.GetEnumerator() =
-        As<SortedSet<'T>.Enumerator> ((As<seq<'T>> (items.Self |> Array.copy)).GetEnumerator())
+        As<SortedSet<'T>.Enumerator> (new SortedEnumerator<_>(items.Self) :> IEnumerator<_>)
 
     interface IEnumerable with
         [<JavaScript(false)>]

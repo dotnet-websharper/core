@@ -28,9 +28,8 @@ open WebSharper.JavaScript
 
 open DictionaryUtil
 
-// not really used, an array enumerator is cast to this type instead
+// not really used, the enumerator of the buckets is cast to this type instead
 // proxy is needed so calls against it compile
-// TODO: lazy iterating
 [<Proxy(typeof<HashSet<_>.Enumerator>)>]
 [<Stub>]
 type private HashSetEnumeratorProxy<'T> [<JavaScript(false)>] () =
@@ -47,8 +46,9 @@ type internal HashSetProxy<'T when 'T : equality>
              equals : FuncWithArgs<'T * 'T, bool>,
              hash   : 'T -> int) =
 
-        let mutable data  = newBuckets ()
+        let data = newBuckets ()
         let mutable count = 0
+        let mutable version = 0
 
         let arrContains (item: 'T) (arr: Array<'T>)  =
             let mutable c = true
@@ -79,11 +79,13 @@ type internal HashSetProxy<'T when 'T : equality>
             if arr ==. null then
                 setBucket data h (As [| item |])
                 count <- count + 1
+                version <- version + 1
                 true
             else
                 if arrContains item arr then false else    
                     arr.Push item |> ignore
                     count <- count + 1
+                    version <- version + 1
                     true
 
         do for x in init do add x |> ignore
@@ -113,7 +115,7 @@ type internal HashSetProxy<'T when 'T : equality>
         member this.Add(item: 'T) = add item
 
         member this.Clear() =
-            data <- newBuckets ()
+            clearBuckets data
             count <- 0
 
         member x.Contains(item: 'T) =
@@ -144,7 +146,8 @@ type internal HashSetProxy<'T when 'T : equality>
 
         [<Name("GetEnumerator")>]
         member this.GetEnumerator() =
-           As<HashSet<'T>.Enumerator>((As<seq<'T>>(allItems data)).GetEnumerator())
+            let same = FuncWithArgs(fun (a: 'T, b: 'T) -> a ===. b)
+            As<HashSet<'T>.Enumerator> (new BucketsEnumerator<_>(data, same, fun () -> version))
 
         interface IEnumerable with
             [<JavaScript(false)>]

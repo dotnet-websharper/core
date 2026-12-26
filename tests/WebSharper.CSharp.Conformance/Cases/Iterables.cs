@@ -66,6 +66,11 @@ namespace Conformance
             C("iterable.struct", () => S(Js.Items(new Pair3 { A = 2 }))),
             C("iterable.record", () => S(Js.Items(new Tags("x", "y")))),
             C("iterable.generic", () => S(Js.Items(new Bag<string> { "p", "q" })) + Js.Max(new Bag<int> { 5, 9 })),
+            C("enumerate.dictionary.add", () => { var d = new Dictionary<int, int> { [1] = 1, [2] = 2 }; return Attempt(() => { foreach (var p in d) d[p.Key + 10] = 0; return "added"; }); }),
+            C("enumerate.dictionary.remove", () => { var d = new Dictionary<int, int> { [1] = 1, [2] = 2, [3] = 3 }; return Attempt(() => { var s = ""; foreach (var (k, v) in d) { s += k; d.Remove(k); if (k == 1) d.Remove(2); } return s + d.Count; }); }),
+            C("enumerate.dictionary.set", () => { var d = new Dictionary<int, int> { [1] = 1, [2] = 2 }; return Attempt(() => { foreach (var k in d.Keys) d[k] *= 10; return S(d.Values); }); }),
+            C("enumerate.hashset.add", () => { var h = new HashSet<int> { 1, 2 }; return Attempt(() => { foreach (var x in h) h.Add(x + 2); return "added"; }); }),
+            C("enumerate.hashset.remove", () => { var h = new HashSet<int> { 1, 2, 3 }; return Attempt(() => { foreach (var x in h) if (x != 2) h.Remove(x); return S(h); }); }),
         ];
     }
 }

@@ -24,6 +24,14 @@ module internal WebSharper.Enumerator
 open WebSharper.JavaScript
 type IE<'T> = System.Collections.Generic.IEnumerator<'T>
 
+/// Error for reading the current item before the first or after the last one
+[<JavaScript>]
+let NoCurrent started =
+    if started then
+        failwith "Enumeration already finished."
+    else
+        failwith "Enumeration has not started. Call MoveNext."
+
 /// Represents an unfolding enumerator.
 [<Sealed; JavaScript>]
 type T<'S,'T> (s: 'S, c: 'T, n: T<'S,'T> -> bool, d: T<'S,'T> -> unit) =
@@ -49,12 +57,7 @@ type T<'S,'T> (s: 'S, c: 'T, n: T<'S,'T> -> bool, d: T<'S,'T> -> unit) =
 
     interface System.Collections.Generic.IEnumerator<'T> with
         member this.Current with get() = 
-            if e = 1 then
-                c
-            elif e = 0 then
-                failwith "Enumeration has not started. Call MoveNext."
-            else 
-                failwith "Enumeration already finished."
+            if e = 1 then c else NoCurrent (e = 2)
 
     interface System.IDisposable with
         member this.Dispose() = if As d then d this
