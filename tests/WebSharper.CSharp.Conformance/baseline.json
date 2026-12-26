@@ -542,6 +542,9 @@
   "array.2d.init": {
     "status": "pass"
   },
+  "array.2d.foreach": {
+    "status": "pass"
+  },
   "array.2d.defaults": {
     "status": "pass"
   },

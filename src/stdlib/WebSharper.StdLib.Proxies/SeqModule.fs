@@ -91,8 +91,10 @@ let Cache<'T> (s: seq<'T>) : seq<'T> =
         Enumerator.New 0 next
 
 /// IEnumerable is not supported.
-[<Inline "$i">]
-let Cast<'T> (i: System.Collections.IEnumerable) = X<seq<'T>>
+[<Name "cast">]
+let Cast<'T> (i: System.Collections.IEnumerable) =
+    // a T[,] is an array of row arrays with dims = 2
+    if i?dims = 2 then JS.Inline("[].concat(...$0)", i) else As<seq<'T>> i
 
 [<Inline>]
 let Contains (el: 'T) (s: seq<'T>) =

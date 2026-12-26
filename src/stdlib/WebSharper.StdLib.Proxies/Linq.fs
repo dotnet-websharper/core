@@ -232,11 +232,11 @@ type private LinqProxy =
 
     [<Inline>]
     static member Average(source: seq<Nullable<int>>) : Nullable<float> =
-        LinqProxy.Average(Seq.cast<Nullable<float>> source)
+        LinqProxy.Average(As<seq<Nullable<float>>> source)
 
     [<Inline>]
     static member Average(source: seq<Nullable<int64>>) : Nullable<float> =
-        LinqProxy.Average(Seq.cast<Nullable<float>> source)
+        LinqProxy.Average(As<seq<Nullable<float>>> source)
 
     [<Name "AverageNullable">]
     static member Average(source: seq<Nullable<float>>) : Nullable<float> =
@@ -256,11 +256,11 @@ type private LinqProxy =
 
     [<Inline>]
     static member Average(source: seq<int64>) : float =
-        Seq.average (LinqErrors.nonEmpty (Seq.cast<float> source))
+        Seq.average (LinqErrors.nonEmpty (As<seq<float>> source))
 
     [<Inline>]
     static member Average(source: seq<int>) : float =
-        Seq.average (LinqErrors.nonEmpty (Seq.cast<float> source))
+        Seq.average (LinqErrors.nonEmpty (As<seq<float>> source))
 
     [<Name "AverageNullableDecimal">]
     static member Average(source: seq<Nullable<decimal>>) : Nullable<decimal> =
@@ -274,7 +274,7 @@ type private LinqProxy =
 
     [<Name "AverageDecimal">]
     static member Average(source: seq<decimal>) : decimal =
-        let res = LinqProxy.Average(Seq.cast<Nullable<decimal>> source)
+        let res = LinqProxy.Average(As<seq<Nullable<decimal>>> source)
         if res.HasValue then res.Value else LinqErrors.noElements ()
 
     [<Inline>]
@@ -287,15 +287,15 @@ type private LinqProxy =
 
     [<Inline>]
     static member Average<'T>(source: seq<'T>, selector: Func<'T, Nullable<int64>>) : Nullable<float> =
-        LinqProxy.Average (Seq.cast<Nullable<float>> (Seq.map selector.Invoke source))
+        LinqProxy.Average (As<seq<Nullable<float>>> (Seq.map selector.Invoke source))
 
     [<Inline>]
     static member Average<'T>(source: seq<'T>, selector: Func<'T, int64>) : float =
-        Seq.average (Seq.cast<float> (Seq.map selector.Invoke source))
+        Seq.average (As<seq<float>> (Seq.map selector.Invoke source))
 
     [<Inline>]
     static member Average<'T>(source: seq<'T>, selector: Func<'T, Nullable<int>>) : Nullable<float> =
-        LinqProxy.Average (Seq.cast<Nullable<float>> (Seq.map selector.Invoke source))
+        LinqProxy.Average (As<seq<Nullable<float>>> (Seq.map selector.Invoke source))
 
     [<Inline>]
     static member Average<'T>(source: seq<'T>, selector: Func<'T, Nullable<float>>) : Nullable<float> =
@@ -307,7 +307,7 @@ type private LinqProxy =
 
     [<Inline>]
     static member Average<'T>(source: seq<'T>, selector: Func<'T, int>) : float =
-        Seq.average (Seq.cast<float> (Seq.map selector.Invoke source))
+        Seq.average (As<seq<float>> (Seq.map selector.Invoke source))
 
     [<Inline>]
     static member Cast<'T>(source: IEnumerable) : seq<'T> =
@@ -593,7 +593,7 @@ type private LinqProxy =
 
     [<Inline>]
     static member Max(source: seq<Nullable<int>>) : Nullable<int> =
-        As(LinqProxy.Max(Seq.cast<Nullable<float>> source))
+        As(LinqProxy.Max(As<seq<Nullable<float>>> source))
 
     [<Inline>]
     static member Max(source: seq<float>) : float =
@@ -601,7 +601,7 @@ type private LinqProxy =
 
     [<Inline>]
     static member Max(source: seq<Nullable<int64>>) : Nullable<int64> =
-        As(LinqProxy.Max(Seq.cast<Nullable<float>> source))
+        As(LinqProxy.Max(As<seq<Nullable<float>>> source))
 
     [<Inline>]
     static member Max(source: seq<int64>) : int64 =
@@ -667,7 +667,7 @@ type private LinqProxy =
 
     [<Inline>]
     static member Min(source: seq<Nullable<int>>) : Nullable<int> =
-        As(LinqProxy.Min(Seq.cast<Nullable<float>> source))
+        As(LinqProxy.Min(As<seq<Nullable<float>>> source))
 
     [<Inline>]
     static member Min(source: seq<float>) : float =
@@ -675,7 +675,7 @@ type private LinqProxy =
 
     [<Inline>]
     static member Min(source: seq<Nullable<int64>>) : Nullable<int64> =
-        As(LinqProxy.Min(Seq.cast<Nullable<float>> source))
+        As(LinqProxy.Min(As<seq<Nullable<float>>> source))
 
     [<Inline>]
     static member Min(source: seq<int64>) : int64 =
@@ -911,7 +911,7 @@ type private LinqProxy =
 
     [<Inline>]
     static member Sum(source: seq<Nullable<int64>>) : Nullable<int64> =
-        As(LinqProxy.Sum(Seq.cast<Nullable<float>> source))
+        As(LinqProxy.Sum(As<seq<Nullable<float>>> source))
 
     [<Inline>]
     static member Sum(source: seq<float>) : float =
@@ -924,7 +924,7 @@ type private LinqProxy =
 
     [<Inline>]
     static member Sum(source: seq<Nullable<int>>) : Nullable<int> =
-        As(LinqProxy.Sum(Seq.cast<Nullable<float>> source))
+        As(LinqProxy.Sum(As<seq<Nullable<float>>> source))
 
     /// checked like .NET: OverflowException when the sum leaves the Int32 range
     static member Sum(source: seq<int>) : int =

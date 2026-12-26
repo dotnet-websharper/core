@@ -104,7 +104,8 @@ let Get (x: seq<'T>) : IE<'T> =
 [<JavaScript(JavaScriptOptions.NoDefaultInterfaceImplementation)>]
 let Get0 (x: System.Collections.IEnumerable) : System.Collections.IEnumerator =
     if x :? System.Array then
-        As (ArrayEnumerator (As x))
+        // a T[,] is an array of row arrays with dims = 2
+        As (ArrayEnumerator (if x?dims = 2 then JS.Inline("[].concat(...$0)", x) else As x))
     elif JS.TypeOf x = JS.String then
         As (StringEnumerator (As x))
     elif JS.In "GetEnumerator0" x then
