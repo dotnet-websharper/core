@@ -624,6 +624,26 @@ namespace App;
     assert.deepEqual(conflicts, ["Instance member name conflict on type App.Hiding name Hidden"]);
   },
 
+  // #962 decimal and Complex are only supported by WebSharper.MathJS
+  async "decimal-fs"(name) {
+    const p = new Project(name, "fs", {
+      "Main.fs": `module App.Main
+open WebSharper
+[<JavaScript>]
+let sum (x: decimal) = x + 1M
+[<JavaScript>]
+let round (x: decimal) = System.Math.Round x
+[<JavaScript>]
+let complex () = System.Numerics.Complex(1., 2.)
+`,
+      "wsconfig.json": `{ "project": "library" }`,
+    }, { sources: ["Main.fs"] });
+    const errors = await p.build().then(() => "", e => e.message);
+    for (const type of ["System.Decimal", "System.Numerics.Complex"]) {
+      assert(errors.includes(`Reference the WebSharper.MathJS package to use ${type} in client-side code`), errors);
+    }
+  },
+
   // #774 a private member of a proxy can have the name of a public one of the proxied type
   async "warning-private-proxy-fs"(name) {
     assert.deepEqual(await proxyWarnings(name, "fs", `module App.Main

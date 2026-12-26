@@ -440,6 +440,28 @@ type internal MappedDictionary<'TKey, 'TOrigValue, 'TValue when 'TKey: equality>
                       raise (System.NotSupportedException())
             }
 
+module private MathJS =
+    /// The types that the WebSharper.MathJS package has the client-side support for
+    let (|MathJSType|_|) (typ: TypeDefinition) =
+        match typ.Value.FullName with
+        | "System.Decimal" | "System.Numerics.Complex" as n -> Some n
+        | _ -> None
+
+    /// Says where the client-side support of the first type is that needs the WebSharper.MathJS package
+    let hint (types: seq<Type>) =
+        let rec find t =
+            match t with
+            | ConcreteType { Entity = MathJSType n } -> Some n
+            | ConcreteType { Generics = ts }
+            | TupleType (ts, _) -> List.tryPick find ts
+            | ArrayType (t, _)
+            | ByRefType t -> find t
+            | FSharpFuncType (a, r) -> [ a; r ] |> List.tryPick find
+            | _ -> None
+        match types |> Seq.tryPick find with
+        | Some n -> sprintf ". Reference the WebSharper.MathJS package to use %s in client-side code" n
+        | None -> ""
+
 type CompilationError =
     | SourceError of string
     | NameConflict of string * string * string
@@ -454,12 +476,19 @@ type CompilationError =
         match this with
         | SourceError msg -> msg
         | NameConflict (msg, t, n) -> sprintf "%s on type %s JavaScript name: '%s'" msg t n
-        | TypeNotFound typ -> sprintf "Type not found in JavaScript compilation: %s from assembly %s" typ.Value.FullName typ.Value.Assembly
+        | TypeNotFound typ ->
+            sprintf "Type not found in JavaScript compilation: %s from assembly %s%s" typ.Value.FullName typ.Value.Assembly
+                (MathJS.hint [ NonGenericType typ ])
         | MethodNotFound (typ, meth, candidates) ->
-            sprintf "Method not found in JavaScript compilation: %s.%s, Candidates: %s" 
+            let hint =
+                match typ with
+                | MathJS.MathJSType _ -> "" // its proxy is referenced already
+                | _ -> MathJS.hint (meth.Value.ReturnType :: meth.Value.Parameters)
+            sprintf "Method not found in JavaScript compilation: %s.%s, Candidates: %s%s" 
                 typ.Value.FullName 
                 (string meth.Value) 
                 (candidates |> Seq.map (fun m -> string m.Value) |> String.concat ", ")
+                hint
         | MethodNameNotFound (typ, meth, candidates) ->
             sprintf "Method name not found in JavaScript compilation: %s.%s, Members: %s" 
                 typ.Value.FullName 
