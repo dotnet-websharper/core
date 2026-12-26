@@ -215,6 +215,26 @@ namespace WebSharper.CSharp.Tests
             IsFalse(task.IsFaulted);
         }
 
+        [Test("Canceled Task.Delay")]
+        public async Task CanceledDelay()
+        {
+            async Task<string> Wait(CancellationToken ct)
+            {
+                try { await Task.Delay(100000, ct); return "completed"; }
+                catch (OperationCanceledException) { return "canceled"; }
+            }
+            var before = new CancellationTokenSource();
+            before.Cancel();
+            Equal(await Wait(before.Token), "canceled", "canceled before");
+            var right = new CancellationTokenSource();
+            var t = Wait(right.Token);
+            right.Cancel();
+            Equal(await t, "canceled", "canceled right after starting");
+            var later = new CancellationTokenSource();
+            later.CancelAfter(20);
+            Equal(await Wait(later.Token), "canceled", "canceled later");
+        }
+
         [Test("try/finally around await")]
         public async Task AwaitInTryFinally()
         {

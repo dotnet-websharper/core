@@ -226,6 +226,7 @@ let StartWithContinuations (c: C<'T>, s: 'T -> unit, f: exn -> unit, cc: OCE -> 
                 | Cc e -> cc e
             ct = ct
         }
+    else cc (new OCE(As<System.Threading.CancellationToken> ct))
 
 [<JavaScript>]
 let UncaughtAsyncError (e: exn) =
