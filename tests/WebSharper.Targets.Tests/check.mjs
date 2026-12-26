@@ -681,6 +681,27 @@ let complex () = System.Numerics.Complex(1., 2.)
     }
   },
 
+  // #1572 a bundleOnly project has no symbols and no documentation file, but only compiles again after changes
+  async "bundleonly-incremental-fs"(name) {
+    const config = project => `{ "project": "${project}", "outputDir": "build" }`;
+    const p = new Project(name, "fs", { "Client.fs": client.fs, "Main.fs": spa.fs, "wsconfig.json": config("bundleonly") },
+      { sources: clientSources("fs", "Main.fs"), props: "<GenerateDocumentationFile>true</GenerateDocumentationFile>" });
+    const compiledAt = () => fs.statSync(p.path("obj/Debug/net11.0/App.websharper.files")).mtimeMs;
+    await p.build();
+    const first = compiledAt();
+    await p.build();
+    assert.equal(compiledAt(), first, "not compiled again without changes");
+    p.write("Client.fs", client.fs + "\n");
+    await p.build();
+    assert.notEqual(compiledAt(), first, "compiled again after a change");
+    p.write("wsconfig.json", config("spa"));
+    await p.build();
+    for (const f of ["App.pdb", "App.xml"]) assert(p.exists(`bin/Debug/net11.0/${f}`), `${f} of an spa project`);
+    const spaTime = compiledAt();
+    await p.build();
+    assert.equal(compiledAt(), spaTime, "the spa project is not compiled again without changes");
+  },
+
   // #1515 what an interface generator prints, also when the booster runs it (--booster)
   async "interface-generator-output"(name) {
     const p = new Project(name, "fs", {

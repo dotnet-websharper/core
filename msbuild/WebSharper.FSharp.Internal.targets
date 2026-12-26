@@ -57,6 +57,18 @@ $end{copyright}
       <_WebSharperMissingOutputFile Include="@(_WebSharperOutputFile)" Condition="!Exists('%(_WebSharperOutputFile.Identity)')" />
       <FileWrites Include="$(WebSharperOutputFilesList)" />
     </ItemGroup>
+    <!-- bundleOnly projects have no symbols and no documentation file, and unlike others no sidecar file. As missing outputs
+         of CoreCompile, the first two would make every build compile again. WebSharperCompile puts these items back. -->
+    <PropertyGroup Condition=" '@(_WebSharperOutputFile)' != '' ">
+      <_WebSharperBundleOnlyOutput>True</_WebSharperBundleOnlyOutput>
+      <_WebSharperBundleOnlyOutput Condition=" '%(_WebSharperOutputFile.Extension)' == '.websharper' ">False</_WebSharperBundleOnlyOutput>
+    </PropertyGroup>
+    <ItemGroup Condition=" '$(_WebSharperBundleOnlyOutput)' == 'True' ">
+      <_WebSharperSymbolsFile Include="@(_DebugSymbolsIntermediatePath)" />
+      <_WebSharperDocFile Include="@(DocFileItem)" />
+      <_DebugSymbolsIntermediatePath Remove="@(_DebugSymbolsIntermediatePath)" />
+      <DocFileItem Remove="@(DocFileItem)" />
+    </ItemGroup>
     <Message Importance="high" Text="$(MSBuildProjectName): recompiling, @(_WebSharperMissingOutputFile->Count()) WebSharper output file(s) are missing" Condition=" '@(_WebSharperMissingOutputFile)' != '' " />
     <Message Importance="normal" Text="Missing: %(_WebSharperMissingOutputFile.Identity)" Condition=" '@(_WebSharperMissingOutputFile)' != '' " />
     <!-- a separate file is touched, the time of the list tells which files were changed after the compilation -->
@@ -191,6 +203,11 @@ $end{copyright}
       TranslateOnly="$(_WebSharperTranslateOnly)"
     />
     <CallTarget Targets="WebSharperTypeScript" Condition=" '$(UsingMicrosoftTsGo)' == 'true' AND '$(TypeScriptCompileBlocked)' != 'true' " />
+    <!-- removed by WebSharperCheckOutputFiles, the project type can be a different one now -->
+    <ItemGroup>
+      <_DebugSymbolsIntermediatePath Include="@(_WebSharperSymbolsFile)" Condition="Exists('%(_WebSharperSymbolsFile.Identity)')" />
+      <DocFileItem Include="@(_WebSharperDocFile)" Condition="Exists('%(_WebSharperDocFile.Identity)')" />
+    </ItemGroup>
   </Target>
   <!-- WebSharper sidecar file: <AssemblyName>.websharper, written by the WebSharper compiler next to the intermediate assembly -->
   <PropertyGroup>
