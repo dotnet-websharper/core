@@ -137,36 +137,28 @@ module internal ServerRouting =
     and getDateTimeRouter name fmt (t: Type) =
         if t.FullName = "System.DateTime" then
             iDateTime (Some fmt)
+        elif t = typeof<Nullable<DateTime>> then
+            INullable (iDateTime (Some fmt))
         else failwithf "Expecting a DateTime field: %s, type %s" name t.FullName
 
-    and queryRouter (t: Type) name r =
+    /// `r` creates the router of the value: for an optional query argument, of the type inside `option` or `Nullable`
+    and queryRouter (t: Type) name (r: Type -> InferredRouter) =
         let gd = if t.IsGenericType then t.GetGenericTypeDefinition() else null
         if gd = typedefof<option<_>> then
             let item = t.GetGenericArguments().[0]
-            getRouter item |> IQueryOption item name
+            r item |> IQueryOption item name
         elif gd = typedefof<Nullable<_>> then
             let item = t.GetGenericArguments().[0]
-            getRouter item |> IQueryNullable name
+            r item |> IQueryNullable name
         else
-            r() |> IQuery name
-
-    and queryRouter2 (t: Type) name r queryName =
-        let gd = if t.IsGenericType then t.GetGenericTypeDefinition() else null
-        if gd = typedefof<option<_>> then
-            let item = t.GetGenericArguments().[0]
-            getRouter item |> IQueryOption item queryName
-        elif gd = typedefof<Nullable<_>> then
-            let item = t.GetGenericArguments().[0]
-            getRouter item |> IQueryNullable queryName
-        else
-            r() |> IQuery queryName
+            r t |> IQuery name
 
     and fieldRouter (t: Type) (annot: Annotation) name : InferredRouter =
         let name =
             match annot.EndPoints with
             | { Path = n } :: _ -> n
             | _ -> name
-        let r() =
+        let r t =
             match annot.DateTimeFormat with
             | Some (Choice1Of2 fmt) ->
                 getDateTimeRouter name fmt t
@@ -183,7 +175,7 @@ module internal ServerRouting =
         match annot.Json with
         | Some _ -> getJsonRouter t
         | _ when annot.IsWildcard -> wildCardRouter t
-        | _ -> r()
+        | _ -> r t
 
     and enumRouter (t: Type) : InferredRouter =
         getRouter (System.Enum.GetUnderlyingType(t))
@@ -242,18 +234,18 @@ module internal ServerRouting =
             fields |> Array.mapi (fun i f -> 
                 let fTyp = f.PropertyType
                 let fName = f.Name
-                let r() = 
+                let r t = 
                     match cAnnot.DateTimeFormat with
                     | Some (Choice1Of2 fmt) ->
-                        getDateTimeRouter fName fmt fTyp  
+                        getDateTimeRouter fName fmt t
                     | Some (Choice2Of2 m) when m.ContainsKey fName ->
-                        getDateTimeRouter fName m.[fName] fTyp    
+                        getDateTimeRouter fName m.[fName] t
                     | _ ->
-                        getRouter fTyp
+                        getRouter t
                 if queryFields.ContainsKey fName then 
                     let queryName = queryFields.Item fName
                     queryFields <- queryFields |> Map.remove fName
-                    queryRouter2 fTyp fName r queryName
+                    queryRouter fTyp queryName r
                 elif formDataFields.Contains fName then 
                     formDataFields <- formDataFields |> Set.remove fName
                     queryRouter fTyp fName r |> IFormData
@@ -262,7 +254,7 @@ module internal ServerRouting =
                     getJsonRouter fTyp
                 elif cAnnot.IsWildcard && i = fields.Length - 1 then
                     wildCardRouter fTyp
-                else r()
+                else r fTyp
             )
         if queryFields.Count > 0 then
             failwithf "Query field not found: %s" (Seq.head queryFields |> fun kvp -> kvp.Key)

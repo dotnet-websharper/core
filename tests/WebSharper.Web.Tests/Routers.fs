@@ -66,6 +66,12 @@ module PerformanceTests =
         | [<EndPoint "POST /c"; Json "body">] CorsC of body: RecTest
         | [<EndPoint "GET /d">] CorsD
 
+    type DateRecord =
+        {
+            [<DateTimeFormat "yyyyMMdd">] Day : DateTime
+            [<Query; DateTimeFormat "HHmm">] Time : option<DateTime>
+        }
+
     type FetchEcho =
         {
             ContentType : string
@@ -85,6 +91,11 @@ module PerformanceTests =
         | [<EndPoint "/nullable">] UNullable of System.Nullable<int>
         | [<EndPoint "/option-query"; Query "q">] UOptionQuery of q : option<int>
         | [<EndPoint "/nullable-query"; Query "q">] UNullableQuery of q : System.Nullable<int>
+        | [<EndPoint "/date"; DateTimeFormat("d", "yyyy-MM-dd")>] UDate of d : DateTime
+        | [<EndPoint "/date-nullable"; DateTimeFormat("d", "yyyy-MM-dd")>] UDateNullable of d : Nullable<DateTime>
+        | [<EndPoint "/date-option-query"; Query "d"; DateTimeFormat("d", "yyyy-MM-dd")>] UDateOptionQuery of d : option<DateTime>
+        | [<EndPoint "/date-nullable-query"; Query "d"; DateTimeFormat("d", @"yy.M.d_'at'_h\hmm_ss.fff_tt")>] UDateNullableQuery of d : Nullable<DateTime>
+        | [<EndPoint "/date-record">] UDateRecord of DateRecord
         | [<EndPoint "/union-query"; Query "q">] UUnionQuery of q : SubAction
         | [<EndPoint "/union-option-query"; Query "q">] UUnionOptionQuery of q : option<SubAction>
         | [<EndPoint "/record-query"; Query "q">] URecordQuery of q : RecTest
@@ -185,6 +196,22 @@ module PerformanceTests =
             UCors <| Cors.Of CorsD
         ]
 
+    /// #1221 The client creates its own values: remote calls do not support a DateTimeFormat
+    [<JavaScript>]
+    let DateTestValues () =
+        [|
+            UDate (DateTime(2021, 12, 2))
+            UDateNullable (Nullable())
+            UDateNullable (Nullable(DateTime(2021, 12, 2)))
+            UDateOptionQuery None
+            UDateOptionQuery (Some (DateTime(2021, 12, 2)))
+            UDateNullableQuery (Nullable())
+            UDateNullableQuery (Nullable(DateTime(2021, 2, 13, 15, 4, 5, 67)))
+            UDateNullableQuery (Nullable(DateTime(1999, 12, 1, 0, 30, 0)))
+            UDateRecord { Day = DateTime(2021, 12, 2); Time = None }
+            UDateRecord { Day = DateTime(2021, 12, 2); Time = Some (DateTime.Today.AddHours 13.5) }
+        |]
+
     let ExtraTestValues =
         [
             UString "", "/string"
@@ -262,6 +289,14 @@ module PerformanceTests =
             let l = ShiftedRouter.Link v 
             v, ShiftedRouter.Link v, Router.Parse ShiftedRouter (Route.FromUrl l)
         ) |> Array.ofSeq |> async.Return
+
+    /// The links of the date values, and if they are parsed back to the same value on the server
+    [<Remote>]
+    let GetDateLinks() =
+        DateTestValues() |> Array.map (fun v ->
+            let l = ShiftedRouter.Link v
+            l, Router.Parse ShiftedRouter (Route.FromUrl l) = Some v
+        ) |> async.Return
 
     [<Remote>]
     let GetExtraTestValues() =

@@ -1520,6 +1520,102 @@ module RouterOperators =
                 Some (Seq.singleton (Route.Segment s))
         }
 
+    /// DateTime.TryParseExact on the client, for custom formats that have only numbers, AM/PM and literal text
+    let private tryParseDateTime (format: string) (s: string) : option<System.DateTime> =
+        let mutable pos = 0
+        let mutable ok = true
+        let literal (c: char) =
+            if pos < s.Length && s.[pos] = c then pos <- pos + 1 else ok <- false
+        let digits min max =
+            let start = pos
+            while pos < s.Length && pos - start < max && System.Char.IsDigit s.[pos] do
+                pos <- pos + 1
+            if pos - start < min then
+                ok <- false
+                0
+            else
+                int (s.Substring(start, pos - start))
+        let today = System.DateTime.Today
+        let mutable year = today.Year
+        let mutable month = today.Month
+        let mutable day = today.Day
+        let mutable hour = 0
+        let mutable minute = 0
+        let mutable second = 0
+        let mutable ms = 0
+        let mutable isPM = None
+        let mutable i = 0
+        while ok && i < format.Length do
+            let c = format.[i]
+            let mutable n = 1
+            match c with
+            | 'y' | 'M' | 'd' | 'H' | 'h' | 'm' | 's' | 'f' | 't' ->
+                while i + n < format.Length && format.[i + n] = c do
+                    n <- n + 1
+                // a single letter stands for one or two digits
+                let twoDigits() = digits (min n 2) 2
+                match c with
+                | 'y' ->
+                    if n <= 2 then
+                        let y = twoDigits()
+                        year <- if y < 50 then 2000 + y else 1900 + y
+                    else
+                        year <- digits n (max n 4)
+                | 'M' when n <= 2 -> month <- twoDigits()
+                | 'd' when n <= 2 -> day <- twoDigits()
+                | 'H' | 'h' -> hour <- twoDigits()
+                | 'm' -> minute <- twoDigits()
+                | 's' -> second <- twoDigits()
+                | 'f' -> ms <- int (System.Math.Floor(float (digits n n) * System.Math.Pow(10., float (3 - n))))
+                | 't' ->
+                    let mark = s.Substring(pos, min (min n 2) (s.Length - pos)).ToUpper()
+                    if mark <> "" && "AM".StartsWith mark then isPM <- Some false
+                    elif mark <> "" && "PM".StartsWith mark then isPM <- Some true
+                    else ok <- false
+                    pos <- pos + mark.Length
+                | _ -> ok <- false // names of days and months
+            | '\\' when i + 1 < format.Length ->
+                n <- 2
+                literal format.[i + 1]
+            | '\'' | '"' ->
+                while i + n < format.Length && format.[i + n] <> c do
+                    literal format.[i + n]
+                    n <- n + 1
+                n <- n + 1
+            | '%' -> ()
+            | _ -> literal c
+            i <- i + n
+        match isPM with
+        | Some true when hour < 12 -> hour <- hour + 12
+        | Some false when hour = 12 -> hour <- 0
+        | _ -> ()
+        if ok && pos = s.Length then
+            try Some (System.DateTime(year, month, day, hour, minute, second, ms))
+            with _ -> None
+        else None
+
+    /// Parse/write a DateTime in a custom format, as given by the DateTimeFormat attribute.
+    let rDateTimeFormat (format: string) : Router<System.DateTime> =
+        {
+            Parse = fun path ->
+                match path.Segments with
+                | h :: t ->
+                    let d =
+                        if IsClient then
+                            tryParseDateTime format h
+                        else
+                            match System.DateTime.TryParseExact(h, format, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind) with
+                            | true, d -> Some d
+                            | _ -> None
+                    match d with
+                    | Some d -> Seq.singleton ({ path with Segments = t }, d)
+                    | _ -> Seq.empty
+                | _ -> Seq.empty
+            Write = fun d ->
+                let s = if IsClient then d.ToString(format) else d.ToString(format, CultureInfo.InvariantCulture)
+                Some (Seq.singleton (Route.Segment s))
+        }
+
     let rCors<'T when 'T : equality> (r: Router<'T>) : Router<Cors<'T>> =
         {
             Parse = fun path ->

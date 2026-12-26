@@ -298,7 +298,7 @@ module internal ServerInferredOperators =
                     | _ -> None
                 | _ -> None
             IWrite = fun (w, value) ->                
-                w.NextSegment().Append((value:?> System.DateTime).ToString(format)) |> ignore
+                w.NextSegment().Append((value:?> System.DateTime).ToString(format, System.Globalization.CultureInfo.InvariantCulture)) |> ignore
             IExplicitMethods = Set.empty
         }
 

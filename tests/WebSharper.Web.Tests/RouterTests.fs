@@ -85,6 +85,20 @@ module ClientServerTests =
                 )
             }
 
+            TestIf runServerTests "#1221 DateTimeFormat in links" {
+                let! serverResults = GetDateLinks()
+                forEach (Array.zip (DateTestValues()) serverResults) (fun (v, (link, parsedOnServer)) ->
+                    Do {
+                        equalMsg (ShiftedRouter.Link v) link ("Generated link equal: " + link)
+                        isTrueMsg parsedOnServer ("Parsing back on the server: " + link)
+                        equalMsg (Router.Parse ShiftedRouter (Route.FromUrl link)) (Some v) ("Parsing back on the client: " + link)
+                    }
+                )
+                let! response = JS.Fetch("/perf-tests/date-option-query?d=2021-12-02") |> JavaScript.Promise.AsAsync
+                let! text = response.Text() |> JavaScript.Promise.AsAsync
+                equal text "/perf-tests/date-option-query?d=2021-12-02"
+            }
+
             TestIf runServerTests "Router.Xhr" {
                 let settings ep =
                     let s =

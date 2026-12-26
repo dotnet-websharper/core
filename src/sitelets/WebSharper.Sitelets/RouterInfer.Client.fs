@@ -88,6 +88,7 @@ module private ClientRoutingInternals =
     let rIntOp = getMethod <@ RouterOperators.rInt @>
     let rDoubleOp = getMethod <@ RouterOperators.rDouble @>
     let rDateTimeOp = getMethod <@ RouterOperators.rDateTime @>
+    let rDateTimeFormatOp = getMethod <@ RouterOperators.rDateTimeFormat "" @>
     let rSByteOp = getMethod <@ RouterOperators.rSByte @>
     let rByteOp = getMethod <@ RouterOperators.rByte @>
     let rInt16Op = getMethod <@ RouterOperators.rInt16 @>
@@ -191,30 +192,38 @@ type RoutingMacro() =
                 | _ ->
                     failwithf "Invalid type for Wildcard field: %O" t
 
+            /// The router of a field, `fmt` is from a DateTimeFormat attribute
+            and valueRouter fmt (t: Type) =
+                match fmt, t with
+                | None, _ -> getRouter t
+                | Some fmt, C (T "System.DateTime", []) ->
+                    Call(None, NonGeneric routerOpsModule, NonGeneric rDateTimeFormatOp, [ cString fmt ])
+                | _, C (T "System.Nullable`1", [ t ]) ->
+                    Call(None, NonGeneric routerOpsModule, Generic NullableOp [ t ], [ valueRouter fmt t ])
+                | _ -> failwithf "Expecting a DateTime field for DateTimeFormat: type %O" t
+
+            and dateTimeFormat (annot: Annotation) name =
+                match annot.DateTimeFormat with
+                | Some (Choice1Of2 fmt) -> Some fmt
+                | Some (Choice2Of2 m) -> m.TryFind name
+                | None -> None
+
+            /// `r` creates the router of the value: for an optional query argument, of the type inside `option` or `Nullable`
             and queryRouter (t: Type) name r =
                 match t with
                 | C (T "Microsoft.FSharp.Core.FSharpOption`1", [ t ]) ->
-                    Call(None, NonGeneric routerOpsModule, Generic QueryOptionOp [ t ], [ cString name; getRouter t ])    
+                    Call(None, NonGeneric routerOpsModule, Generic QueryOptionOp [ t ], [ cString name; r t ])    
                 | C (T "System.Nullable`1", [ t ]) ->
-                    Call(None, NonGeneric routerOpsModule, Generic QueryNullableOp [ t ], [ cString name; getRouter t ])    
+                    Call(None, NonGeneric routerOpsModule, Generic QueryNullableOp [ t ], [ cString name; r t ])    
                 | _ ->
-                    Call(None, NonGeneric routerOpsModule, Generic QueryOp [t], [ cString name; r() ])
-
-            and queryRouter2 (t: Type) name r qName =
-                match t with
-                | C (T "Microsoft.FSharp.Core.FSharpOption`1", [ t ]) ->
-                    Call(None, NonGeneric routerOpsModule, Generic QueryOptionOp [ t ], [ cString qName; getRouter t ])    
-                | C (T "System.Nullable`1", [ t ]) ->
-                    Call(None, NonGeneric routerOpsModule, Generic QueryNullableOp [ t ], [ cString qName; getRouter t ])    
-                | _ ->
-                    Call(None, NonGeneric routerOpsModule, Generic QueryOp [t], [ cString qName; r() ])
+                    Call(None, NonGeneric routerOpsModule, Generic QueryOp [t], [ cString name; r t ])
 
             and fieldRouter (t: Type) (annot: Annotation) name =
                 let name =
                     match annot.EndPoints with
                     | { Path = n } :: _ -> n
                     | _ -> name
-                let r() = getRouter t
+                let r = valueRouter (dateTimeFormat annot name)
                 match annot.Query with
                 | Some _ -> 
                     queryRouter t name r
@@ -228,7 +237,7 @@ type RoutingMacro() =
                     Call(None, NonGeneric routerOpsModule, Generic JsonOp [ t ], [])
                 | _ when annot.IsWildcard ->
                     wildCardRouter t
-                | _ -> r()
+                | _ -> r t
 
             and createRouter t =
                 match t with
@@ -330,17 +339,17 @@ type RoutingMacro() =
                                                 let fRouters = 
                                                     fields |> List.map (fun f ->
                                                         let fTyp = f.UnionFieldType.SubstituteGenerics(Array.ofList g)
-                                                        let r() = getRouter fTyp
+                                                        let r = valueRouter (dateTimeFormat annot f.Name)
                                                         if queryFields |> Option.exists (fun q -> q.ContainsKey f.Name) then
                                                             let qName = queryFields |> Option.map (fun q -> q.Item f.Name)
                                                             queryFields <- queryFields |> Option.map (fun q -> q.Remove f.Name)
-                                                            queryRouter2 fTyp f.Name r (qName |> Option.defaultValue f.Name)
+                                                            queryRouter fTyp (qName |> Option.defaultValue f.Name) r
                                                         elif formDataFields |> Option.exists (fun q -> q.Remove f.Name) then
                                                             Call(None, NonGeneric routerOpsModule, Generic FormDataOp [ fTyp ], [ queryRouter fTyp f.Name r ])
                                                         elif jsonField |> Option.exists (fun j -> j = f.Name) then
                                                             Call(None, NonGeneric routerOpsModule, Generic JsonOp [ fTyp ], [])
                                                         elif annot.IsWildcard then wildCardRouter fTyp
-                                                        else r()
+                                                        else r fTyp
                                                     )
                                                 if queryFields |> Option.exists (fun q -> q.Count > 0) then
                                                     failwithf "Union case field specified by Query attribute not found: %s" (Seq.head queryFields.Value.Values)
