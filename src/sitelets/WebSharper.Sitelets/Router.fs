@@ -235,10 +235,26 @@ module StringEncoding =
             x
         , chars
 
+    /// Decodes the percent-encoding of URLs. An encoded ~ stays a character: it is not the start of an escape.
+    [<JavaScript>]
+    let percentDecode (s: string) =
+        if s.IndexOf '%' < 0 then s else
+        let s = s.Replace("%7E", "~7e").Replace("%7e", "~7e")
+        if IsClient then
+            try JS.DecodeURIComponent s
+            with _ -> s // a % that is not an escape
+        else
+            System.Uri.UnescapeDataString s
+
+    /// A query argument or form field of a request is already decoded: keeps a % in it from being decoded again
+    let ofDecoded (s: string) =
+        if s.IndexOf '%' < 0 then s else
+        System.Text.RegularExpressions.Regex.Replace(s, "%(?=[0-9a-fA-F]{2})", "~25")
+
     [<JavaScript>]
     let read (s: string) = 
-        // ASP.NET Core and browsers keep %2F encoded in a path segment, read it as an escaped slash
-        let s = s.Replace("%2F", "~2f").Replace("%2f", "~2f")
+        // ASP.NET Core and browsers keep the segments of a path percent-encoded
+        let s = percentDecode s
         if IsClient then
             let buf = ResizeArray()
             let rec loop chars =
@@ -596,6 +612,7 @@ type FetchException(response: Response) =
 module internal QueryValue =
     // A query argument value has the path segments of the value separated by '/' (#1256)
     let Parse (item: Router<'A>) (q: string) =
+        let q = if IsClient then q else StringEncoding.ofDecoded q
         item.Parse { Route.Empty with Segments = q.Split([| '/' |], System.StringSplitOptions.None) |> List.ofArray }
         |> Seq.filter (fun (p, _) -> p.Segments |> List.forall System.String.IsNullOrEmpty)
         |> Seq.map snd

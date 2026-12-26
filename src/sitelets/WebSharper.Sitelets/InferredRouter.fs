@@ -450,7 +450,7 @@ module internal ServerInferredOperators =
 
     // A query argument value has the path segments of the value separated by '/' (#1256)
     let private parseQueryValue (item: InferredRouter) (q: string) =
-        let path = { MRoute.Empty with Segments = q.Split('/') |> List.ofArray }
+        let path = { MRoute.Empty with Segments = (StringEncoding.ofDecoded q).Split('/') |> List.ofArray }
         match item.IParse path with
         | Some _ as res when path.Segments |> List.forall System.String.IsNullOrEmpty -> res
         | _ -> None

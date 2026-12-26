@@ -226,6 +226,10 @@ module PerformanceTests =
             UString "a/b", "/string/a%2Fb"
             UString "a/b", "/string/a%2fb"
             UPriority5 ("a/b", "c"), "/priority/a%2Fb/c"
+            UString "my text", "/string/my%20text"
+            UString "öü ű", "/string/%C3%B6%C3%BC%20%C5%B1"
+            UString "100%", "/string/100%25"
+            UString "a~20b", "/string/a%7E20b"
         ]
 
     let mutable expecting = None

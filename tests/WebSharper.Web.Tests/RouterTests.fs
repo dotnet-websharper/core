@@ -160,6 +160,20 @@ module ClientServerTests =
                 })
             }
 
+            TestIf runServerTests "#1773 Percent-encoded requests" {
+                let request (value: Action) (url: string) =
+                    async {
+                        do! Expect value
+                        let! res = JS.Fetch("/perf-tests" + url) |> JavaScript.Promise.AsAsync
+                        return! res.Text() |> JavaScript.Promise.AsAsync
+                    }
+                let! path = request (UString "my téxt 100%") "/string/my%20t%C3%A9xt%20100%25"
+                equal path (ShiftedRouter.Link (UString "my téxt 100%"))
+                // query arguments are decoded once
+                let! query = request (UQuery "%41 é") "/query?s=%2541%20%C3%A9"
+                equal query (ShiftedRouter.Link (UQuery "%41 é"))
+            }
+
             TestIf runServerTests "Router.FetchText" {
                 let baseUri ep =
                     match ep with
