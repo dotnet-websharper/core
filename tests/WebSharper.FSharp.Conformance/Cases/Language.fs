@@ -161,11 +161,20 @@ module Language =
         C "inheritance" (fun () -> let d = Dog "Rex" :> Animal in d.Speak())
         C "inheritance.tostring" (fun () -> string (Dog "Rex"))
         C "object.expression" (fun () -> let s = shape "sq" 2.0 in s.Name + string (s.Area()))
-#if !JS
         C "object.expression.override" (fun () -> let o = { new Object() with override _.ToString() = "custom" } in string o)
-#else
-        C "object.expression.override" (fun () -> "WS-COMPILE-ERROR")
-#endif
+        C "object.expression.override.object" (fun () ->
+            let o = { new Object() with
+                        override _.ToString() = "custom"
+                        override _.GetHashCode() = 5
+                        override _.Equals(o) = o :? Counter }
+            sprintf "%O %s %d %b %b %b" o (o.ToString()) (hash o) (o.Equals(Counter())) (o.Equals(Dog "Rex")) (o = box (Counter())))
+        C "object.expression.override.interface" (fun () ->
+            let o = { new Object() with
+                        override _.ToString() = "both"
+                      interface IDisposable with
+                        member _.Dispose() = () }
+            (o :?> IDisposable).Dispose()
+            string o)
         C "interface.cast" (fun () -> let o = shape "x" 1.0 in match box o with :? IShape as s -> s.Name | _ -> "no")
         C "interface.cast.fail" (fun () -> let o = box (Counter()) in try (o :?> IShape).Name with :? InvalidCastException -> "cast")
         C "downcast.fail" (fun () -> let o = box "s" in try string (unbox<int> o) with :? InvalidCastException -> "cast")

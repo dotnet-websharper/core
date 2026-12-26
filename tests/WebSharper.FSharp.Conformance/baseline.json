@@ -1854,9 +1854,13 @@
     "status": "pass"
   },
   "object.expression.override": {
-    "status": "unsupported",
-    "net": "custom",
-    "js": "WS-COMPILE-ERROR"
+    "status": "pass"
+  },
+  "object.expression.override.object": {
+    "status": "pass"
+  },
+  "object.expression.override.interface": {
+    "status": "pass"
   },
   "interface.cast": {
     "status": "pass"

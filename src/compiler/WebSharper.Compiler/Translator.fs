@@ -2218,11 +2218,14 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
         Binary(this.TransformExpression a, BinaryOperator.``??``, this.TransformExpression c) 
 
     override this.TransformObjectExpr(typ, ctor, ovr) =
-        let rec getOverrideNameAndKind typ meth fallback =
+        let rec getOverrideNameAndKind typ (meth: Method) fallback =
             match comp.LookupMethodInfo(typ, meth, false) with
             | Compiled (M.Instance (name, kind, _), _, _, _) 
             | Compiling ({ CompiledMember = M.Instance (name, kind, _) }, _, _) ->
                 name, kind
+            // a class overriding a method of System.Object has the same names
+            | _ when typ = Definitions.Object && meth.Value.MethodName = "ToString" -> "toString", MemberKind.Simple
+            | _ when typ = Definitions.Object -> meth.Value.MethodName, MemberKind.Simple
             | LookupMemberError err ->
                 let fail() =
                     this.Error err |> ignore
@@ -2248,8 +2251,12 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
                 else
                     fail()
             | _ -> 
-                this.Error ("Could not get name of abstract method") |> ignore
-                "$$ERROR$$", MemberKind.Simple
+                // an interface method with an inline default implementation, like those of IEnumerable<T>
+                match comp.TryLookupInterfaceInfo typ |> Option.bind (fun ii -> ii.Methods.TryFind meth) with
+                | Some (name, kind, _) -> name, kind
+                | _ ->
+                    this.Error (sprintf "Could not get name of abstract method %s.%s" typ.Value.FullName meth.Value.MethodName) |> ignore
+                    "$$ERROR$$", MemberKind.Simple
         match comp.TryLookupClassInfo(typ.TypeDefinition) with
         | Some (addr, _) when not (comp.IsInterface(typ.TypeDefinition)) ->
             let trCtor = 
