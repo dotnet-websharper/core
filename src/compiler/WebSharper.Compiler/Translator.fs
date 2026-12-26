@@ -495,6 +495,23 @@ let rec tryGetTypeCheck expr kind =
 
 //let objectCreate = ItemGet(GlobalAccess (Address.Lib "Object"), Value (String "create"), Pure)
 
+/// `Iter` in Runtime.js: a JavaScript iterable for a .NET sequence
+let private runtimeIter = Address.Runtime "Iter"
+
+/// What `Iter` calls on a sequence
+let private enumerationMethods =
+    lazy
+    [
+        for m in
+            [
+                typedefof<IEnumerable<_>>.GetMethod "GetEnumerator"
+                typeof<System.Collections.IEnumerator>.GetMethod "MoveNext"
+                typedefof<IEnumerator<_>>.GetProperty("Current").GetGetMethod()
+                typeof<System.IDisposable>.GetMethod "Dispose"
+            ] do
+            Reflection.ReadTypeDefinition m.DeclaringType, Reflection.ReadMethod m
+    ]
+
 type DefaultToUndefined() =
     inherit Transformer()
     
@@ -1101,6 +1118,13 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
     member this.Error(err) =
         comp.AddError(this.CurrentSourcePos, err)
         errorPlaceholderWith (string err)
+
+    override this.TransformGlobalAccess(a) =
+        if a = runtimeIter && comp.HasGraph then
+            // the runtime calls the members of IEnumerable<T> untyped
+            for typ, meth in enumerationMethods.Value do
+                this.AddMethodDependency(typ, meth)
+        GlobalAccess a
 
     member this.OptimizeArg (opt, expr) =
         match opt with

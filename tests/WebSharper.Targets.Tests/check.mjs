@@ -495,8 +495,41 @@ const tests = {
   },
 };
 
+/** Builds a single-file SPA from an entry point and runs it in Node: the lines that it logs. */
+async function runSpa(name, lang, main, project = {}) {
+  const p = new Project(name, lang, {
+    [`Main.${lang}`]: main, "package.json": `{ "type": "module" }`,
+    "wsconfig.json": `{ "project": "bundleonly", "outputDir": "build" }`,
+  }, { sources: [`Main.${lang}`], ...project });
+  await p.build();
+  const run = f => new Promise((resolve, reject) =>
+    execFile(process.execPath, [p.path(f)], { cwd: p.dir }, (err, stdout, stderr) =>
+      err ? reject(new Error(`${f} failed\n${stderr.slice(0, 2000)}`)) : resolve(stdout.trim().split(/\r?\n/))));
+  const lines = await run("build/App.js");
+  assert.deepEqual(await run("build/App.min.js"), lines, "the minified bundle does the same");
+  return lines;
+}
+
+/** Tests of the generated code that need a bundle of their own, to see what dead code elimination leaves out */
+const bundleTests = {
+  // #1700 the list is only enumerated by comprehensions, which use an untyped runtime helper
+  async "bundle-enumerate-fs"(name) {
+    assert.deepEqual(await runSpa(name, "fs", `module App.Main
+open WebSharper
+open WebSharper.JavaScript
+[<JavaScript>]
+let show (xs: seq<int>) = [| for x in xs -> x + 1 |]
+[<SPAEntryPoint; JavaScript>]
+let Main () =
+    Console.Log(show ([ 1; 2 ] @ [ 3 ]))
+    Console.Log(show (System.Collections.Generic.HashSet [ 5 ]))
+`), ["[ 2, 3, 4 ]", "[ 6 ]"]);
+  },
+};
+
 fs.rmSync(work, { recursive: true, force: true });
 const runs = Object.entries(tests).flatMap(([name, test]) => Object.keys(langs).map(lang => ({ name: `${name}-${lang}`, lang, test })))
+  .concat(Object.entries(bundleTests).map(([name, test]) => ({ name, test })))
   .filter(r => filters.length === 0 || filters.some(f => r.name.includes(f)));
 let failed = 0;
 async function worker() {
