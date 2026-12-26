@@ -30,6 +30,7 @@
     <Compile Include="..\Cases\StdLibMembers.fs" />
     <Compile Include="..\Cases\Classes.fs" />
     <Compile Include="..\Cases\Equality.fs" />
+    <Compile Include="..\Cases\Loops.fs" />
     <Compile Include="..\Cases\Runner.fs" />
     <Compile Include="Program.fs" />
     <None Include="paket.references" />

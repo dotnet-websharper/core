@@ -30,6 +30,7 @@
     <Compile Include="..\Cases\StdLibMembers.fs" />
     <Compile Include="..\Cases\Classes.fs" />
     <Compile Include="..\Cases\Equality.fs" />
+    <Compile Include="..\Cases\Loops.fs" />
     <Compile Include="..\Cases\Runner.fs" />
     <None Include="paket.references" />
     <None Include="wsconfig.json" />

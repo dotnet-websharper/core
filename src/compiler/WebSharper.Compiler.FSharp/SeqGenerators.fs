@@ -59,11 +59,16 @@ let private disposableType, disposeMethod =
     let mi = typeof<System.IDisposable>.GetMethod("Dispose")
     Reflection.ReadTypeDefinition mi.DeclaringType, Reflection.ReadMethod mi
 
-/// A JavaScript iterable for a .NET sequence, arrays are used directly
-let private iterable (e: Expression) =
+let private iterableWith runtimeFunc (e: Expression) =
     match e with
     | I.Coerce (src, ArrayType (_, 1), _) -> src
-    | _ -> Appl (GlobalAccess (Address.Runtime "Iter"), [ e ], NonPure, Some 1)
+    | _ -> Appl (GlobalAccess (Address.Runtime runtimeFunc), [ e ], NonPure, Some 1)
+
+/// What `for...of` loops over for a .NET sequence, arrays are used directly
+let forOfSource e = iterableWith "Each" e
+
+/// A JavaScript iterable for a .NET sequence, arrays are used directly
+let private iterable e = iterableWith "Iter" e
 
 /// How the items of the sequence are produced
 type private Emit =
@@ -86,9 +91,9 @@ let rec private gen (emit: Emit) (tr: Expression -> Expression) (e: Expression) 
     | SeqCall "Empty" [] -> Empty
     | SeqCall "Append" [ a; b ] -> Block [ g a; g b ]
     | SeqCall "Collect" [ I.Function ([ x ], None, _, I.Return body); src ] ->
-        ForOf (x, iterable (tr src), g body)
+        ForOf (x, forOfSource (tr src), g body)
     | SeqCall "Map" [ I.Function ([ x ], None, _, I.Return v); src ] ->
-        ForOf (x, iterable (tr src), emit.Item (tr v))
+        ForOf (x, forOfSource (tr src), emit.Item (tr v))
     | HelperCall "EnumerateWhile" [ I.Function ([], None, _, I.Return cond); body ] ->
         While (tr cond, g body)
     | HelperCall "EnumerateThenFinally" [ body; I.Function ([], None, _, fin) ] ->
@@ -172,7 +177,7 @@ let rec private genTask (run: Expression -> Expression) (tr: Expression -> Expre
     | TaskCall "While" [ I.Function ([], None, _, I.Return cond); body ] ->
         While (tr cond, g false body)
     | TaskCall "For" [ src; I.Function ([ x ], None, _, I.Return body) ] ->
-        ForOf (x, iterable (tr src), g false body)
+        ForOf (x, forOfSource (tr src), g false body)
     | TaskCall "TryWith" [ body; I.Function ([ x ], None, _, I.Return handler) ] ->
         TryWith (g tail body, Some x, g tail handler)
     | TaskCall "TryFinally" [ body; I.Function ([], None, _, fin) ] ->
@@ -235,7 +240,7 @@ type private SeqTransformer() =
                     Item = push
                     All = fun s ->
                         let x = Id.New("x", mut = false)
-                        ForOf (x, iterable s, push (Var x))
+                        ForOf (x, forOfSource s, push (Var x))
                 }
             Let (a, NewArray [], Sequential [ IgnoredStatementExpr (gen emit tr body); Var a ])
         | I.Call (None, td, m, [ SeqExpr body ])
@@ -260,7 +265,7 @@ type private SeqTransformer() =
                     Item = add
                     All = fun s ->
                         let x = Id.New("x", mut = false)
-                        ForOf (x, iterable s, add (Var x))
+                        ForOf (x, forOfSource s, add (Var x))
                 }
             Let (head, cons Undefined,
                 Sequential [

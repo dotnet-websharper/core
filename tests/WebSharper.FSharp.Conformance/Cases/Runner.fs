@@ -65,6 +65,7 @@ module Runner =
                 StdLibMembers.Cases ()
                 Classes.Cases ()
                 Equality.Cases ()
+                Loops.Cases ()
             ]
         [|
             for (name, f) in all ->

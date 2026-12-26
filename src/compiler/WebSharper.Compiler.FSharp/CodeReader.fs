@@ -817,6 +817,53 @@ let isMutableStruct (t: FSharpType) =
         td.IsFSharpRecord && td.IsValueType && td.FSharpFields |> Seq.exists (fun f -> f.IsMutable)
     )
 
+/// What a `for x in xs do` loop goes through
+type private ForEachSource =
+    /// An array, or a sequence that is enumerated as an `IEnumerable<T>`
+    | ForEachItems of FSharpExpr
+    /// The expression creating the enumerator, and the variable holding the collection if there is one
+    | ForEachEnumerator of option<FSharpMemberOrFunctionOrValue * FSharpExpr> * FSharpExpr
+
+/// The F# compiler gives `for x in xs do` as a loop over the indexes of an array, or over the enumerator of any
+/// other sequence, using variables with fixed names. The source is in a variable, unless it is a plain value.
+let private (|ForEachLoop|_|) (expr: FSharpExpr) =
+    let isGenerated name (v: FSharpMemberOrFunctionOrValue) = v.IsCompilerGenerated && v.LogicalName = name
+    // a mutable struct is copied to the loop variable
+    let isPlainItem (item: FSharpMemberOrFunctionOrValue) = not (isByRef item.FullType || isMutableStruct item.FullType)
+    let (|ArrayLoop|_|) e =
+        match e with
+        | P.FastIntegerForLoop(_, _, P.Lambda(idx, P.Let((item, getItem, _), body)), true, _, _)
+            when isGenerated "idx" idx && isPlainItem item -> Some (getItem, item, body)
+        | _ -> None
+    let (|EnumeratorLoop|_|) e =
+        match e with
+        | P.Let((enumerator, getEnumerator, _),
+                P.TryFinally(P.WhileLoop(_, P.Let((item, P.Call(_, current, _, _, _), _), body), _), _, _, _))
+            when isGenerated "enumerator" enumerator && isPlainItem item && current.CompiledName = "get_Current" ->
+            Some (getEnumerator, item, body)
+        | _ -> None
+    let enumeratorSource (source: option<FSharpMemberOrFunctionOrValue * FSharpExpr>) getEnumerator =
+        match getEnumerator with
+        | P.Call(Some this, m, _, _, []) ->
+            let items () = source |> Option.map snd |> Option.defaultValue this |> ForEachItems |> Some
+            match m.DeclaringEntity |> Option.bind (fun e -> e.TryFullName) with
+            | Some ("System.Collections.Generic.IEnumerable`1" | "System.String") -> items ()
+            // checks that the collection is not modified in the loop
+            | Some "System.Collections.Generic.List`1" -> Some (ForEachEnumerator (source, getEnumerator))
+            | Some n when n.StartsWith "System.Collections.Generic." || n.StartsWith "System.Collections.ObjectModel." -> items ()
+            | _ -> None
+        | _ -> None
+    match expr with
+    | P.Let((arr, src, _), ArrayLoop(_, item, body)) when isGenerated "arr" arr ->
+        Some (ForEachItems src, item, body)
+    | ArrayLoop(P.Call(None, _, _, _, [ src; P.Value idx ]), item, body) when isGenerated "idx" idx ->
+        Some (ForEachItems src, item, body)
+    | P.Let((seq, src, _), EnumeratorLoop(getEnumerator, item, body)) when isGenerated "inputSequence" seq ->
+        enumeratorSource (Some (seq, src)) getEnumerator |> Option.map (fun s -> s, item, body)
+    | EnumeratorLoop(getEnumerator, item, body) ->
+        enumeratorSource None getEnumerator |> Option.map (fun s -> s, item, body)
+    | _ -> None
+
 /// Reads a value that may be changed in place later through where it is stored. For calls this is not known,
 /// `xs.[0]`, `r.Value` and generic functions can return a stored value.
 let private readsStoredValue (env: Environment) (expr: FSharpExpr) =
@@ -1068,6 +1115,22 @@ and transformWithoutCopy (env: Environment) (expr: FSharpExpr) =
             let env = env.WithVar(i, id, LocalVar)
             let inline tr x = transformExpression env x
             Let (i, trValue, tr body)
+        | ForEachLoop (source, item, body) ->
+            let source =
+                match source with
+                | ForEachItems src ->
+                    match tr src, sr.ReadType env.TParams src.Type with
+                    | s, ArrayType (_, 1) -> s
+                    | s, _ -> SeqGenerators.forOfSource s
+                | ForEachEnumerator (None, getEnumerator) ->
+                    SeqGenerators.forOfSource (tr getEnumerator)
+                | ForEachEnumerator (Some (seq, src), getEnumerator) ->
+                    let s = namedId (Some env) false seq
+                    Let (s, tr src, transformExpression (env.WithVar(s, seq, LocalVar)) getEnumerator)
+                    |> SeqGenerators.forOfSource
+            let i = namedId (Some env) false item
+            let body = transformExpression (env.WithVar(i, item, LocalVar)) body
+            ForOf (i, source, ExprStatement body) |> IgnoredStatementExpr
         | P.Let((id, value, _), body) ->
             let i = namedId (Some env) false id
             if id.InlineAnnotation = FSharpInlineAnnotation.AlwaysInline then

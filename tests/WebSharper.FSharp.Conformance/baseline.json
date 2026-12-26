@@ -3107,5 +3107,152 @@
   },
   "hash.cancellation": {
     "status": "pass"
+  },
+  "loop.array": {
+    "status": "pass"
+  },
+  "loop.array.empty": {
+    "status": "pass"
+  },
+  "loop.array.as.seq": {
+    "status": "pass"
+  },
+  "loop.array.2d": {
+    "status": "pass"
+  },
+  "loop.array.2d.cast": {
+    "status": "pass"
+  },
+  "loop.array.set": {
+    "status": "pass"
+  },
+  "loop.array.reassigned": {
+    "status": "pass"
+  },
+  "loop.list": {
+    "status": "pass"
+  },
+  "loop.list.empty": {
+    "status": "pass"
+  },
+  "loop.list.function": {
+    "status": "pass"
+  },
+  "loop.string": {
+    "status": "pass"
+  },
+  "loop.string.as.seq": {
+    "status": "pass"
+  },
+  "loop.seq": {
+    "status": "pass"
+  },
+  "loop.seq.function": {
+    "status": "pass"
+  },
+  "loop.seq.twice": {
+    "status": "pass"
+  },
+  "loop.seq.infinite.take": {
+    "status": "pass"
+  },
+  "loop.resizearray": {
+    "status": "pass"
+  },
+  "loop.resizearray.modified": {
+    "status": "pass"
+  },
+  "loop.dictionary": {
+    "status": "pass"
+  },
+  "loop.hashset": {
+    "status": "pass"
+  },
+  "loop.set.map": {
+    "status": "pass"
+  },
+  "loop.queue.stack": {
+    "status": "pass"
+  },
+  "loop.linkedlist": {
+    "status": "pass"
+  },
+  "loop.sorted": {
+    "status": "pass"
+  },
+  "loop.tuple.pattern": {
+    "status": "pass"
+  },
+  "loop.record.pattern": {
+    "status": "pass"
+  },
+  "loop.union.pattern": {
+    "status": "pass"
+  },
+  "loop.incomplete.pattern": {
+    "status": "pass"
+  },
+  "loop.wildcard": {
+    "status": "pass"
+  },
+  "loop.mutable.struct": {
+    "status": "pass"
+  },
+  "loop.closure": {
+    "status": "pass"
+  },
+  "loop.closure.mutable": {
+    "status": "pass"
+  },
+  "loop.nested": {
+    "status": "pass"
+  },
+  "loop.nested.same.name": {
+    "status": "pass"
+  },
+  "loop.shadowed.source": {
+    "status": "pass"
+  },
+  "loop.source.once": {
+    "status": "pass"
+  },
+  "loop.conditional.source": {
+    "status": "pass"
+  },
+  "loop.let.source": {
+    "status": "pass"
+  },
+  "loop.inline": {
+    "status": "pass"
+  },
+  "loop.in.expression": {
+    "status": "pass"
+  },
+  "loop.members.only": {
+    "status": "pass"
+  },
+  "loop.nongeneric": {
+    "status": "pass"
+  },
+  "loop.enumerator.calls": {
+    "status": "pass"
+  },
+  "loop.enumerator.empty": {
+    "status": "pass"
+  },
+  "loop.enumerator.body.throws": {
+    "status": "pass"
+  },
+  "loop.enumerator.move.throws": {
+    "status": "pass"
+  },
+  "loop.seq.finally": {
+    "status": "pass"
+  },
+  "loop.comprehension": {
+    "status": "pass"
+  },
+  "loop.comprehension.enumerator": {
+    "status": "pass"
   }
 }

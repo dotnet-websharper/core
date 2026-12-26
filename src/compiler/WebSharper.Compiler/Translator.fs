@@ -495,10 +495,11 @@ let rec tryGetTypeCheck expr kind =
 
 //let objectCreate = ItemGet(GlobalAccess (Address.Lib "Object"), Value (String "create"), Pure)
 
-/// `Iter` in Runtime.js: a JavaScript iterable for a .NET sequence
+/// `Iter` and `Each` in Runtime.js: a JavaScript iterable for a .NET sequence
 let private runtimeIter = Address.Runtime "Iter"
+let private runtimeEach = Address.Runtime "Each"
 
-/// What `Iter` calls on a sequence
+/// What `Iter` and `Each` call on a sequence
 let private enumerationMethods =
     lazy
     [
@@ -1120,7 +1121,7 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
         errorPlaceholderWith (string err)
 
     override this.TransformGlobalAccess(a) =
-        if a = runtimeIter && comp.HasGraph then
+        if (a = runtimeIter || a = runtimeEach) && comp.HasGraph then
             // the runtime calls the members of IEnumerable<T> untyped
             for typ, meth in enumerationMethods.Value do
                 this.AddMethodDependency(typ, meth)

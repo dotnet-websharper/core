@@ -302,6 +302,7 @@ let wsRuntimeFunctions =
         "CompileError"
         "Iterate"
         "Iter"
+        "Each"
         "ThisFunc"
         "ThisFuncOut"
         "ParamsFunc"

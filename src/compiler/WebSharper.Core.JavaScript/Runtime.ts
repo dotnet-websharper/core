@@ -250,6 +250,45 @@ function* IterEnumerable(s: any) {
   }
 }
 
+// Iterates a .NET enumerator. The result object is reused, so it is only used in the head of a `for...of`.
+class EnumeratorIterator {
+  e: any; done: boolean; value: any;
+  constructor(e: any) {
+    this.e = e;
+    this.done = false;
+    this.value = void 0;
+  }
+  [Symbol.iterator](): any {
+    return this;
+  }
+  next() {
+    try {
+      if (this.e.MoveNext()) {
+        this.value = this.e.Current;
+        return this;
+      }
+    } catch (err) {
+      this.return();
+      throw err;
+    }
+    this.done = true;
+    this.value = void 0;
+    this.return();
+    return this;
+  }
+  return() {
+    if ("Dispose" in this.e) this.e.Dispose();
+    return this;
+  }
+}
+
+// What a `for...of` loop goes through for a .NET sequence or enumerator
+export function Each(s: any): Iterable<any> {
+  if (Array.isArray(s) || s instanceof GeneratorEnumerable) return s;
+  if (typeof s == "string") return s.split("");
+  return new EnumeratorIterator("GetEnumerator" in s ? s.GetEnumerator() : s);
+}
+
 // A JavaScript iterable for a .NET sequence
 export function Iter(s: any): Iterable<any> {
   if (Array.isArray(s) || s instanceof GeneratorEnumerable) return s;
