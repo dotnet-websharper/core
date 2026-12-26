@@ -28,6 +28,14 @@ namespace Conformance
     [JavaScript] public interface IGreeter { string Name { get; } string Greet() => $"Hello {Name}"; }
     [JavaScript] public class Plain : IGreeter { public string Name => "plain"; }
     [JavaScript] public class Custom : IGreeter { public string Name => "custom"; public string Greet() => "Yo"; }
+    [JavaScript] public class NameBase { public string Name => "inherited"; public virtual string Greet() => "Hey " + Name; }
+    [JavaScript] public class NameDerived : NameBase, IGreeter { }
+    [JavaScript] public class NameDerived2 : NameDerived { public override string Greet() => base.Greet() + "!"; }
+    [JavaScript] public abstract class AbstractGreeter : IGreeter { public abstract string Name { get; } public abstract string Greet(); }
+    [JavaScript] public class ConcreteGreeter : AbstractGreeter { public override string Name => "concrete"; public override string Greet() => "Hi " + Name; }
+    [JavaScript] public interface IHolder<T> { T Item { get; set; } U Map<U>(Func<T, U> f); }
+    [JavaScript] public class HolderBase<T> { public T Item { get; set; } public U Map<U>(Func<T, U> f) => f(Item); }
+    [JavaScript] public class IntHolder : HolderBase<int>, IHolder<int> { }
 
     [JavaScript] public abstract class Animal { public virtual string Sound() => "..."; public string Describe() => $"{GetName()} says {Sound()}"; protected abstract string GetName(); }
     [JavaScript] public class Dog : Animal { public override string Sound() => "woof"; protected override string GetName() => "dog"; }
@@ -169,6 +177,9 @@ namespace Conformance
             C("primary.struct", () => { var p = new PrimaryStruct(1, 2); var q = p; q.X = 5; return $"{p.Sum()},{q.Sum()},{default(PrimaryStruct).Sum()}"; }),
             C("primary.record", () => { var p = new PrimaryRecord("a", 1, "n"); var q = p with { Note = "o" }; return $"{p.Name},{p.Age},{p.Note},{p.Info},{q.Age},{q.Note},{((PrimaryRecordBase)p).Name},{p == q}"; }),
             C("interface.default.method", () => { IGreeter a = new Plain(), b = new Custom(); return a.Greet() + "|" + b.Greet(); }),
+            C("interface.inherited.member", () => { IGreeter a = new NameDerived(), b = new NameDerived2(); return a.Name + "|" + a.Greet() + "|" + b.Greet(); }),
+            C("interface.abstract.member", () => { IGreeter a = new ConcreteGreeter(); return a.Name + "|" + a.Greet(); }),
+            C("interface.inherited.generic", () => { IHolder<int> a = new IntHolder(); a.Item = 4; return $"{a.Item}" + "|" + a.Map(x => "m" + x); }),
             C("virtual.dispatch", () => new Dog().Describe() + "|" + new Puppy().Describe()),
             C("new.hiding", () => { var h = new Hider(); Dog d = h; return h.Sound() + "|" + d.Sound(); }),
             C("generic.constraint", () => B(new Box<int>(5).Bigger(3)) + "," + B(new Box<string>("a").Bigger("b"))),

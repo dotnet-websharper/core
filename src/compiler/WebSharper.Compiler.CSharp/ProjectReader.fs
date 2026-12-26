@@ -1747,7 +1747,18 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                     let imdef = sr.ReadMethod imeth
                     let ret = imdef.Value.ReturnType
                     let thisVar = Id.NewThis()
-                    Function(vars, Some thisVar, Some ret, Return(Call(Some (Var thisVar), NonGeneric idef, NonGeneric (getDefImpl mdef), vars |> List.map Var)))
+                    let implType, implMeth =
+                        if meth.ContainingType.TypeKind = TypeKind.Interface then
+                            // default implementation in the interface
+                            NonGeneric idef, NonGeneric (getDefImpl mdef)
+                        else
+                            // a member inherited from a base class, or an abstract member that a subclass overrides
+                            let target = match meth.OverriddenMethod with null -> meth | o -> o
+                            let methodGenerics =
+                                let classGenerics = Seq.length (CodeReader.allTypeParameters cls)
+                                List.init mdef.Value.Generics (fun i -> TypeParameter (classGenerics + i))
+                            sr.ReadNamedType target.ContainingType, Generic (sr.ReadMethod target) methodGenerics
+                    Function(vars, Some thisVar, Some ret, Return(Call(Some (Var thisVar), implType, implMeth, vars |> List.map Var)))
                     |> addMethod None A.MemberAnnotation.BasicJavaScript imdef (N.Implementation idef) false
 
     if isInterface then

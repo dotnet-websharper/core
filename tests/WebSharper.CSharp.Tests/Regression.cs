@@ -201,5 +201,60 @@ namespace WebSharper.CSharp.Tests
             try { f(); return null; }
             catch (System.Exception e) { return e; }
         }
+
+        interface INamed1668 { string Name { get; } string Describe(string prefix); T Echo<T>(T value); }
+
+        class Base1668
+        {
+            public string Name => "base";
+            public virtual string Describe(string prefix) => prefix + Name;
+            public T Echo<T>(T value) => value;
+        }
+
+        class Inherits1668 : Base1668, INamed1668 { }
+
+        class Overrides1668 : Inherits1668
+        {
+            public override string Describe(string prefix) => "overridden " + base.Describe(prefix);
+        }
+
+        interface IBox1668<T> { T Value { get; set; } }
+
+        class BoxBase1668<T> { public T Value { get; set; } }
+
+        class IntBox1668 : BoxBase1668<int>, IBox1668<int> { }
+
+        abstract class Shape1668 : INamed1668
+        {
+            public abstract string Name { get; }
+            public abstract string Describe(string prefix);
+            public abstract T Echo<T>(T value);
+        }
+
+        class Square1668 : Shape1668
+        {
+            public override string Name => "square";
+            public override string Describe(string prefix) => prefix + Name;
+            public override T Echo<T>(T value) => value;
+        }
+
+        [Test("Interface members implemented by an inherited or an abstract member (#1668)")]
+        public void InheritedImplementations()
+        {
+            INamed1668 i = new Inherits1668();
+            Equal(i.Name, "base");
+            Equal(i.Describe("a "), "a base");
+            Equal(i.Echo(3), 3);
+            INamed1668 o = new Overrides1668();
+            Equal(o.Describe("a "), "overridden a base");
+            IBox1668<int> b = new IntBox1668();
+            b.Value = 4;
+            Equal(b.Value, 4);
+            Equal(((IntBox1668)b).Value, 4);
+            INamed1668 s = new Square1668();
+            Equal(s.Name, "square");
+            Equal(s.Describe("a "), "a square");
+            Equal(s.Echo("x"), "x");
+        }
     }
 }

@@ -1163,6 +1163,15 @@
   "interface.default.method": {
     "status": "pass"
   },
+  "interface.inherited.member": {
+    "status": "pass"
+  },
+  "interface.abstract.member": {
+    "status": "pass"
+  },
+  "interface.inherited.generic": {
+    "status": "pass"
+  },
   "virtual.dispatch": {
     "status": "pass"
   },
