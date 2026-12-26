@@ -1632,6 +1632,15 @@
     "net": "float",
     "js": "int"
   },
+  "match.typetest.collections": {
+    "status": "pass"
+  },
+  "match.typetest.string.sequence": {
+    "status": "pass"
+  },
+  "match.typetest.interface.null": {
+    "status": "pass"
+  },
   "match.typetest.int64": {
     "status": "pass"
   },

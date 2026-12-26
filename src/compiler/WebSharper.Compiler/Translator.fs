@@ -457,6 +457,7 @@ type TypeCheckKind =
     | IsInteger
     | InstanceOf of Address
     | IsDecimal
+    | IsList
     | IsNull
     | PlainObject of bool
     | OtherTypeCheck
@@ -481,6 +482,12 @@ let rec tryGetTypeCheck expr kind =
         let comparedTo = ItemGet(Cast(TSType.Any, Var v), Value (String "comparedTo"), Pure)
         Let(v, expr,
             (Var v ^!= Value Null) ^&& (Unary(UnaryOperator.typeof, comparedTo) ^== Value (String "function"))) |> Some
+    | IsList ->
+        // a List<T> is an array marked by the runtime as resizable
+        let v = Id.New(mut = false)
+        Let(v, expr,
+            Binary(Var v, BinaryOperator.instanceof, GlobalAccess (Address.Lib "Array"))
+            ^&& (ItemGet(Cast(TSType.Any, Var v), Value (String "resizable"), Pure) ^=== Value (Bool true))) |> Some
     | IsNull ->
         Binary(expr, BinaryOperator.``===``, Value Null) |> Some
     | Union ts ->
@@ -2498,6 +2505,8 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
             | "WebSharper.JavaScript.Array"
             | "System.Array" ->
                 InstanceOf (Address.Lib "Array")
+            | "System.Collections.Generic.List`1" ->
+                IsList
             | "WebSharper.JavaScript.Function" ->
                 TypeOf "function"
             | "WebSharper.JavaScript.Optional`1" ->
@@ -2611,17 +2620,35 @@ type DotNetToJavaScript private (comp: Compilation, ?inProgress) =
                 | Some ii ->
                     warnIgnoringGenerics()
                     // TODO if we already know it's an object we could skip "object" test
-                    let check e =
+                    let checkInterface t (ii: M.InterfaceInfo) e =
                         this.AddMethodDependency(t, isFunctionMethodForInterface t)
-                        Appl(GlobalAccess ({ ii.Address with Address = [ isFunctionNameForInterface t ] }), [ e ], Pure, Some 1)                            
+                        Appl(GlobalAccess ({ ii.Address with Address = [ isFunctionNameForInterface t ] }), [ e ], Pure, Some 1)
+                    let check e =
+                        // the .NET collections have only the generic GetEnumerator in JavaScript
+                        match comp.TryLookupInterfaceInfo Definitions.SeqType with
+                        | Some seqInfo when tname = "System.Collections.IEnumerable" ->
+                            checkInterface Definitions.SeqType seqInfo e ^|| checkInterface t ii e
+                        | _ -> checkInterface t ii e
                     let i = Id.New(mut = false)
-                    Let(i, trExpr,
-                        Binary(
-                            (tryGetTypeCheck (Var i) (TypeOf "object") ).Value,
-                            BinaryOperator.``&&``,
-                            check (Var i)
-                        )
-                    )
+                    // the collection interfaces that arrays and strings also implement
+                    let builtIn =
+                        match tname with
+                        | "System.Collections.IEnumerable" ->
+                            [ InstanceOf (Address.Lib "Array"); TypeOf "string" ]
+                        | "System.Collections.Generic.IEnumerable`1" when gs = [ NonGenericType Definitions.Char ] ->
+                            [ InstanceOf (Address.Lib "Array"); TypeOf "string" ]
+                        | "System.Collections.Generic.IEnumerable`1"
+                        | "System.Collections.ICollection"
+                        | "System.Collections.Generic.ICollection`1"
+                        | "System.Collections.Generic.IReadOnlyCollection`1"
+                        | "System.Collections.IList"
+                        | "System.Collections.Generic.IList`1"
+                        | "System.Collections.Generic.IReadOnlyList`1" ->
+                            [ InstanceOf (Address.Lib "Array") ]
+                        | _ -> []
+                        |> List.choose (tryGetTypeCheck (Var i))
+                    let implements = (tryGetTypeCheck (Var i) (TypeOf "object")).Value ^&& check (Var i)
+                    Let(i, trExpr, List.foldBack (^||) builtIn implements)
                 | _ ->
                     match comp.TryLookupClassAddressOrCustomType t with
                     | Choice1Of2 a ->

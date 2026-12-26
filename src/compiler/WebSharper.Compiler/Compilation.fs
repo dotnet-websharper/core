@@ -1595,15 +1595,17 @@ type Compilation(meta: Info, ?hasGraph) =
                 let returnType =
                     Some (TSType (TSType.TypeGuard(x, intfType)))
                 let body =
+                    // null is an object in JavaScript, and `in` throws an error for it
+                    let isNotNull = Var x ^!== Value Null
                     if Seq.isEmpty allNames then
-                        Function([x], None, returnType, Return (Value (Bool true)))
+                        Function([x], None, returnType, Return isNotNull)
                     else         
                         let check = 
                             allNames
                             |> Seq.map fst
                             |> Seq.distinct
                             |> Seq.map (fun name -> Binary(Value (String name), BinaryOperator.``in``, Var x))
-                            |> Seq.reduce (^&&)                            
+                            |> Seq.fold (^&&) isNotNull
                         Function([x], None, returnType, Return check)
                 let nrm =
                     {

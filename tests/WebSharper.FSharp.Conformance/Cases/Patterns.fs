@@ -63,6 +63,13 @@ module Patterns =
         C "match.null" (fun () -> match (null: string) with null -> "null" | s -> s)
         C "match.typetest" (fun () -> J ([ box 1; box "s"; box [ 1; 2 ]; null; box 1.5 ] |> List.map classify))
         C "match.typetest.float.int" (fun () -> match box 2.0 with :? int -> "int" | :? float -> "float" | _ -> "?")
+        C "match.typetest.collections" (fun () ->
+            let test (o: obj) =
+                B (o :? System.Collections.IEnumerable) + B (o :? seq<int>) + B (o :? System.Collections.Generic.ICollection<int>)
+                + B (o :? System.Collections.Generic.IList<int>) + B (o :? System.Collections.Generic.IReadOnlyList<int>) + B (o :? ResizeArray<int>)
+            J (List.map test [ box [| 1 |]; box (ResizeArray [ 1 ]); box [ 1 ]; box (set [ 1 ]); box "s"; box 1; null; box (Some 1); box (Seq.init 2 id) ]))
+        C "match.typetest.string.sequence" (fun () -> match box "ab" with :? seq<char> as s -> string (Seq.length s) | _ -> "no")
+        C "match.typetest.interface.null" (fun () -> let test (o: obj) = (match o with :? IDisposable -> "disposable" | :? System.Collections.IEnumerable as e -> "sequence" | _ -> "other") in test null + test "a" + test [| 1 |] + test 1)
         C "match.typetest.int64" (fun () -> match box 2L with :? int -> "int" | :? int64 -> "int64" | _ -> "?")
         C "match.typetest.char.string" (fun () -> match box 'c' with :? string -> "string" | :? char -> "char" | _ -> "?")
         C "match.incomplete" (fun () -> let f x = match x with 1 -> "one" in f (n 2))

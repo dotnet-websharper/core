@@ -1132,6 +1132,11 @@ let isFunctionMethodForInterface (t: TypeDefinition) =
     }
 
 module Definitions =
+    let SeqType =
+        TypeDefinition {
+            Assembly = "netstandard"
+            FullName = "System.Collections.Generic.IEnumerable`1"
+        }
 
     /// Static method of C# structs with a parameterless constructor, creates the default value
     let StructDefault =

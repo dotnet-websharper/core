@@ -61,6 +61,8 @@ namespace Conformance
             C("readonlylist", () => Show(new List<int> { 1, 2 }) + Show(new[] { 3, 4 }) + Show([5, 6]) + Show(new List<int> { 7 }.AsReadOnly())),
             C("collection.expression.interfaces", () => { IReadOnlyCollection<int> a = [1, 2]; ICollection<int> b = [3]; IList<int> c = [4, .. a]; b.Add(4); c.Add(5); c[0] = 0; IReadOnlyList<string> d = []; return $"{a.Count} {string.Join(",", a)} {string.Join(",", b)} {string.Join(",", c)} {d.Count} {b.IsReadOnly} {c is List<int>}"; }),
             C("readonlylist.class", () => { var d = new Doubled(); IList<int> l = d; l[0] = 5; return Show(d) + l[0] + Show(new Squares(4)); }),
+            C("collection.typetest", () => { string T(object o) => o switch { null => "null", List<int> l => "list" + l.Count, int[] a => "array" + a.Length, string s => s, ICollection<int> c => "collection" + c.Count, IEnumerable<int> e => "sequence" + e.Count(), _ => "other" }; return T(null) + T(new List<int> { 1 }) + T(new[] { 1, 2 }) + T("s") + T(new HashSet<int> { 1, 2, 3 }) + T(new[] { 1, 2, 3, 4 }.Where(x => x > 0)) + T(5); }),
+            C("readonlylist.typetest", () => { object a = new[] { 1 }, l = new List<int> { 2 }, q = new Squares(1); return $"{a is IReadOnlyList<int>} {l is IReadOnlyList<int>} {q is IReadOnlyList<int>}"; }),
             C("list.ops", () => { var l = new List<int> { 3, 1, 2 }; l.Add(5); l.Insert(0, 9); l.Remove(1); l.RemoveAt(1); return J(l) + l.Count; }),
             C("list.sort.default", () => { var l = new List<int> { 10, 9, 1, 100 }; l.Sort(); return J(l); }),
             C("list.sort.strings", () => { var l = new List<string> { "b", "B", "a", "A" }; l.Sort(StringComparer.Ordinal); return J(l); }),

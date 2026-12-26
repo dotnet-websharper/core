@@ -503,6 +503,12 @@
   "readonlylist.class": {
     "status": "pass"
   },
+  "collection.typetest": {
+    "status": "pass"
+  },
+  "readonlylist.typetest": {
+    "status": "pass"
+  },
   "list.ops": {
     "status": "pass"
   },
