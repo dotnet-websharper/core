@@ -260,6 +260,12 @@ let Tests =
             equal (JavaScript.Math.Max xs) 2.5
         }
 
+        Test "#521 JavaScript Math.round" {
+            let rounded : float = JavaScript.Math.Round 2.5
+            equal rounded 3.
+            equal (JavaScript.Math.Round 1e10 / 4.) 2.5e9
+        }
+
         Test "Math.Tanh" {
             approxEqual (Math.Tanh 1.25) 0.84828364
             approxEqual (tanh 1.25) 0.84828364
