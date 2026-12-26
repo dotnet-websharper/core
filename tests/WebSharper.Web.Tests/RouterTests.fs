@@ -230,6 +230,22 @@ module ClientServerTests =
                 equal res (418, "fetch-status-body")
             }
 
+            TestIf runServerTests "#555 FormData and Query members of C# classes" {
+                let! res = Bug555.Test()
+                equal res [| "3 Ann 30 en -"; "3 Ann - en -"; "not parsed" |]
+            }
+
+            Test "#555 FormData and Query members of C# classes on the client" {
+                let router = Router.Infer<WebSharper.CSharp.Sitelets.Tests.CSharpEndPointRoot>()
+                let ep = WebSharper.CSharp.Sitelets.Tests.CSharpEndPointRoot.Form(Id = 3, Name = "Ann", Lang = "en")
+                equal (Router.Link router ep) "/form/3?lang=en"
+                let route =
+                    { Route.FromUrl "/form/3?lang=en&Page=2" with
+                        Method = Some "POST"
+                        FormData = Map.ofList [ "Name", "Ann"; "Age", "30" ] }
+                equal (Bug555.describe (Router.Parse router route)) "3 Ann 30 en 2"
+            }
+
             Test "Router primitives" {
                 equal (Router.Link rUnit ()) "/"
                 equal (parse rUnit "/") (Some ())

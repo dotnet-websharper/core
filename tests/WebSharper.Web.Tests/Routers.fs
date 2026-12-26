@@ -361,6 +361,31 @@ module Bug940 =
         | None -> Some "Failed to parse /about"
         |> async.Return
 
+module Bug555 =
+    let private route fields =
+        { Route.FromUrl "/form/3?lang=en" with
+            Method = Some "POST"
+            FormData = Map.ofList fields }
+
+    [<JavaScript>]
+    let describe (ep: option<CSharpEndPointRoot>) =
+        match ep with
+        | Some (:? CSharpEndPointRoot.Form as f) ->
+            let num (n: Nullable<int>) = if n.HasValue then string n.Value else "-"
+            sprintf "%d %s %s %s %s" f.Id f.Name (num f.Age) f.Lang (num f.Page)
+        | _ -> "not parsed"
+
+    [<Remote>]
+    let Test() =
+        let router = Router.Infer<CSharpEndPointRoot>()
+        [|
+            [ "Name", "Ann"; "Age", "30" ]
+            [ "Name", "Ann" ]
+            []
+        |]
+        |> Array.map (route >> Router.Parse router >> describe)
+        |> async.Return
+
 module HttpMethods =
     open WebSharper.Sitelets.UrlHelpers
 

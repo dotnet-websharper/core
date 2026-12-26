@@ -582,9 +582,10 @@ module internal ServerInferredOperators =
     let IFormData (item: InferredRouter) : InferredRouter =
         {
             IParse = fun path ->
-                let res = item.IParse { path with QueryArgs = path.FormData }
-                match path.Result with
-                | MissingQueryParameter k -> path.Result <- MissingFormData k
+                let formPath = { path with QueryArgs = path.FormData }
+                let res = item.IParse formPath
+                match formPath.Result with
+                | MissingQueryParameter k when formPath.Result <> path.Result -> path.Result <- MissingFormData k
                 | _ -> ()
                 res
             IWrite = ignore

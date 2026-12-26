@@ -411,8 +411,9 @@ type RoutingMacro() =
                                 let rec getAllFields td (cls: M.IClassInfo) = 
                                     let currentFields =
                                         cls.Fields |> Seq.map (fun (KeyValue(fn, f)) -> 
-                                            let fAnnot = comp.GetFieldAttributes(td, fn) |> getAnnotNamed fn
-                                            fn, (f, fAnnot)
+                                            let name = S.FieldName fn
+                                            let fAnnot = comp.GetFieldAttributes(td, fn) |> getAnnotNamed name
+                                            name, (f, fAnnot)
                                         )
                                     match cls.BaseClass with
                                     | None -> currentFields
@@ -421,10 +422,8 @@ type RoutingMacro() =
                                 let allFieldsArr = getAllFields e cls |> Array.ofSeq
                                 let allFields = dict allFieldsArr
                                 let allQueryFields =
-                                    allFieldsArr |> Seq.choose (
-                                        function
-                                        | fn, (_, { Query = Some _ }) -> Some fn
-                                        | _ -> None
+                                    allFieldsArr |> Seq.choose (fun (fn, (_, a)) ->
+                                        if S.IsOutsidePath a then Some fn else None
                                     ) |> Set
                                 let getFieldRouter fName = 
                                     match allFields.TryFind fName with
@@ -450,7 +449,7 @@ type RoutingMacro() =
                                             | S.StringSegment _ -> None
                                             | S.FieldSegment fName -> Some fName 
                                         )
-                                    ) |> Seq.distinct |> Array.ofSeq
+                                    ) |> Seq.append allQueryFields |> Seq.distinct |> Array.ofSeq
                                 let fieldIndexes =
                                     routedFieldNames |> Seq.mapi (fun i n -> n, cInt i) |> dict
                                 let fieldRouters =

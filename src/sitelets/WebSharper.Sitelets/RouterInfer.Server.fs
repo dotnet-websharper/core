@@ -96,8 +96,22 @@ module internal ServerRouting =
     let getPropertyAnnot (p: Reflection.PropertyInfo) =
         attrReader.GetAnnotation(p.GetCustomAttributesData(), p.Name)
 
+    /// The name of a field, or of the C# auto-property that it belongs to
+    let FieldName (name: string) =
+        name.Replace("<", "").Replace(">k__BackingField", "")
+
     let getFieldAnnot (f: Reflection.FieldInfo) =
-        attrReader.GetAnnotation(f.GetCustomAttributesData(), f.Name)
+        let name = FieldName f.Name
+        let property =
+            if name = f.Name then null else
+            f.DeclaringType.GetProperty(name, flags ||| BF.DeclaredOnly)
+        let attrs = f.GetCustomAttributesData() :> seq<_>
+        let attrs = if isNull property then attrs else Seq.append attrs (property.GetCustomAttributesData())
+        attrReader.GetAnnotation(attrs, name)
+
+    /// Class fields with one of these attributes do not have to be in the EndPoint path
+    let IsOutsidePath (annot: Annotation) =
+        Option.isSome annot.Query || Option.isSome annot.FormData || Option.isSome annot.Json
 
     let routerCache = System.Collections.Concurrent.ConcurrentDictionary<Type, InferredRouter>()
     let parsedClassEndpoints = Dictionary<Type, Annotation>()
@@ -312,16 +326,11 @@ module internal ServerRouting =
             if List.isEmpty endpoints then [None, [||]] else endpoints
         let allFieldsArr =
             t.GetFields(BF.Instance ||| BF.Public ||| BF.NonPublic)
-            |> Array.map (fun f ->
-                f.Name.Replace("<", "").Replace(">k__BackingField", ""),
-                (f, getFieldAnnot f)
-            )
+            |> Array.map (fun f -> FieldName f.Name, (f, getFieldAnnot f))
         let allFields = dict allFieldsArr
         let allQueryFields =
-            allFieldsArr |> Seq.choose (
-                function
-                | fn, (_, { Query = Some _ }) -> Some fn
-                | _ -> None
+            allFieldsArr |> Seq.choose (fun (fn, (_, a)) ->
+                if IsOutsidePath a then Some fn else None
             ) |> Set
         let routedFieldNames =
             endpoints |> Seq.collect (fun (_, ep) ->
@@ -379,7 +388,7 @@ module internal ServerRouting =
                 let parNames = ctor.GetParameters() |> Array.map (fun p -> p.Name)
                 let fieldIndexList = 
                     fields |> Array.map (fun f ->
-                        Array.IndexOf(parNames, f.Name.Replace("<","").Replace(">k__BackingField", ""))
+                        Array.IndexOf(parNames, FieldName f.Name)
                     )
                 let createObject values =
                     let data = Array.zeroCreate fieldIndexList.Length

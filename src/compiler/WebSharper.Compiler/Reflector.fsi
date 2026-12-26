@@ -24,4 +24,7 @@ module WebSharper.Compiler.Reflector
 
 open WebSharper.Core.AST
 
+/// The attributes of a field with their constructor arguments, None if the assembly has no such field.
+val FieldAttributes : assembly: WebSharper.Compiler.PEMetadata.PEAssembly -> typ: TypeDefinition -> field: string -> option<list<TypeDefinition * WebSharper.Core.Metadata.ParameterObject[]>>
+
 val TransformAssembly : prototypes: IDictionary<string, string> -> hasTypes: bool -> WebSharper.Compiler.PEMetadata.PEAssembly -> WebSharper.Core.Metadata.Info

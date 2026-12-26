@@ -641,6 +641,31 @@ let private trAsm (prototypes: IDictionary<string, string>) hasTypes (assembly :
         RemoteMethods = Map.empty
     }
 
+let FieldAttributes (assembly: PE) (typ: TypeDefinition) (field: string) =
+    let md = assembly.Reader
+    md.TypeDefinitions
+    |> Seq.tryFind (fun h -> PM.TypeDefinitionName md h = typ.Value.FullName)
+    |> Option.bind (fun h ->
+        md.GetTypeDefinition(h).GetFields()
+        |> Seq.map md.GetFieldDefinition
+        |> Seq.tryFind (fun f -> md.GetString f.Name = field)
+    )
+    |> Option.map (fun f ->
+        f.GetCustomAttributes()
+        |> Seq.map (fun h ->
+            let attr = md.GetCustomAttribute h
+            let asm =
+                match PM.DeclaringTypeOf md attr.Constructor with
+                | Some t when t.Kind = HandleKind.TypeReference ->
+                    fst (PM.TypeReferenceName md (TypeReferenceHandle.op_Explicit t))
+                | _ -> None
+            let a = CustomAttr(md, attr)
+            typeDefinition (defaultArg asm assembly.Name) a.TypeName,
+            a.Arguments |> Array.map (parameterObject md assembly.Name)
+        )
+        |> List.ofSeq
+    )
+
 /// Metadata of a WIG-generated assembly image. `hasTypes` tells that the binding has TypeScript declarations:
 /// without them, types that are not JavaScript globals are `any` in TypeScript output.
 let TransformAssembly prototypes hasTypes (assembly: WebSharper.Compiler.PEMetadata.PEAssembly) =

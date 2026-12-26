@@ -1896,7 +1896,11 @@ let transformAssembly (logger: LoggerBase) (comp : Compilation) (config: WsConfi
         lookupTypeDefinition typ |> Option.bind (fun s ->
             match s.GetMembers(field).OfType<IFieldSymbol>() |> List.ofSeq with
             | [ f ] ->
-                Some (f.GetAttributes() |> Seq.map readAttribute |> List.ofSeq)
+                let propertyAttributes =
+                    match f.AssociatedSymbol with
+                    | null -> Seq.empty
+                    | p -> p.GetAttributes() |> Seq.cast<AttributeData>
+                Some (Seq.append (f.GetAttributes()) propertyAttributes |> Seq.map readAttribute |> List.ofSeq)
             | _ -> None
         )
 

@@ -43,6 +43,28 @@ namespace WebSharper.CSharp.Sitelets.Tests
             public int X; 
         }
 
+        [Serializable]
+        [Method("POST"), EndPoint("/form/{Id}")]
+        public class Form : CSharpEndPointRoot
+        {
+            public override int Tag => 2;
+            public override object[] Data => new object[] { Id, Name, Age, Lang, Page };
+
+            public int Id;
+
+            [FormData]
+            public string Name;
+
+            [FormData]
+            public int? Age { get; set; }
+
+            [Query, Name("lang")]
+            public string Lang;
+
+            [Query]
+            public int? Page { get; set; }
+        }
+
         public override bool Equals(object obj)
         {
             switch (obj)

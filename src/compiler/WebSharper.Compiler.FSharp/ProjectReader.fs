@@ -1650,8 +1650,28 @@ let transformAssemblyWith (logger: LoggerBase) (comp : Compilation) assemblyName
             e.Attributes |> Seq.map readAttribute |> List.ofSeq
         )
 
+    let assemblyMetadata = Dictionary<string, PEMetadata.PEAssembly>()
+
     let lookupFieldAttributes (typ: TypeDefinition) (field: string) =
         lookupTypeDefinition typ |> Option.bind (fun e -> 
+            // the fields of a C# class are not visible here, only its properties
+            let property =
+                if field.StartsWith "<" && field.EndsWith ">k__BackingField" then
+                    let name = field.Substring(1, field.IndexOf '>' - 1)
+                    e.MembersFunctionsAndValues |> Seq.tryFind (fun m -> m.IsProperty && m.DisplayName = name)
+                else None
+            match property, e.Assembly.FileName with
+            | Some p, _ -> Some (readAttributes p.Attributes)
+            | None, Some file when not e.IsFSharp && System.IO.File.Exists file ->
+                let asm =
+                    match assemblyMetadata.TryGetValue file with
+                    | true, asm -> asm
+                    | _ ->
+                        let asm = PEMetadata.PEAssembly.ReadFileMetadata file
+                        assemblyMetadata.Add(file, asm)
+                        asm
+                Reflector.FieldAttributes asm typ field
+            | _ ->
             e.FSharpFields |> Seq.tryFind (fun f -> f.Name = field) |> Option.map (fun f ->
                 Seq.append f.FieldAttributes f.PropertyAttributes |> Seq.map readAttribute |> List.ofSeq
             ) 
