@@ -153,6 +153,10 @@ namespace WebSharper.CSharp.Tests
             [Import("double", "./importTest.js")]
             public static extern int Double(int x);
 
+            // #1523 the body is not used
+            [Import("double", "./importTest.js")]
+            public static int DoubleWithBody(int x) { return x; }
+
             public static int DoubleAndCount(int x)
             {
                 calls++;
@@ -193,6 +197,7 @@ namespace WebSharper.CSharp.Tests
             Equal(ImportWithStaticField.Double(4), 8);
             Equal(ImportWithStaticField.DoubleAndCount(4), 14);
             Equal(ImportWithStaticField.DoubleAndCount(4), 15);
+            Equal(ImportWithStaticField.DoubleWithBody(4), 8);
         }
 
         [Test("Compiler errors and gaps from the C# conformance sweep (#1648)")]
