@@ -292,7 +292,12 @@ module internal Definition =
                 "log1p" => F
                 "log10" => F
                 "log2" => F
+                // the overloads for numbers take an array too, which would be a single argument as an object
+                "max" => !+ D ^-> D
+                "max" => !+ T<int> ^-> D
                 "max" => !+ T<obj> ^-> D
+                "min" => !+ D ^-> D
+                "min" => !+ T<int> ^-> D
                 "min" => !+ T<obj> ^-> D
                 "pow" => D * D ^-> D
                 "random" => T<unit> ^-> D

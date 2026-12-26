@@ -250,6 +250,16 @@ let Tests =
             approxEqual (tan 1.25) 3.009569674
         }
 
+        Test "#1079 JavaScript Math.min and Math.max with an array" {
+            equal (JavaScript.Math.Min [| 3.; 4. |]) 3.
+            equal (JavaScript.Math.Max [| 3; 4 |]) 4.
+            equal (JavaScript.Math.Max(3., 4.)) 4.
+            equal (JavaScript.Math.Min(3, 4, 2)) 2.
+            equal (JavaScript.Math.Max(3, 4.5)) 4.5
+            let xs = [| 1.5; 2.5 |]
+            equal (JavaScript.Math.Max xs) 2.5
+        }
+
         Test "Math.Tanh" {
             approxEqual (Math.Tanh 1.25) 0.84828364
             approxEqual (tanh 1.25) 0.84828364
