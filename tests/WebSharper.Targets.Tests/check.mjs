@@ -303,6 +303,18 @@ const tests = {
     assert.deepEqual(p.outputs(), outputs, "outputs after a rebuild");
   },
 
+  // #1774 F# embeds its signature data in a resource that ends with the assembly name, here with the extension of a script
+  async "assembly-named-ts"(name, lang) {
+    const p = new Project(name, lang, {
+      [`Client.${lang}`]: client[lang], [`Site.${lang}`]: site[lang],
+      "wsconfig.json": `{ "project": "web", "outputDir": "wwwroot", "ts": true }`,
+    }, { sdk: "Microsoft.NET.Sdk.Web", sources: clientSources(lang, `Site.${lang}`), props: "<AssemblyName>ts</AssemblyName>" });
+    await p.build();
+    assert(p.outputs().some(f => /^wwwroot\/Scripts\/WebSharper\/ts\/.*\.ts$/.test(f)), `TypeScript output: ${p.outputs()}`);
+    await p.clean();
+    p.assertClean();
+  },
+
   // #1560 an SPA project that references another one gets the extra.files that the other's code imports
   async "spa-reference"(name, lang) {
     const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xff, 0xfe, 0x00, 0x80]);

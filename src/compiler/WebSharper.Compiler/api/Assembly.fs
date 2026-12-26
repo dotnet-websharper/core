@@ -76,12 +76,17 @@ module AssemblyUtility =
             ParseWebResourcesUnchecked def
         else Seq.empty
 
+    /// The signature and optimization data that F# embeds, their names end with the name of the assembly: a project
+    /// named `ts` has FSharpSignatureData.ts
+    let private isFSharpData (name: string) =
+        name.StartsWith "FSharpSignature" || name.StartsWith "FSharpOptimization"
+
     let ReadAllScriptResources (def: PE) filter =
         let byAttr = ParseWebResourcesUnchecked def |> Array.ofSeq
         let byAttrNames = byAttr |> Seq.map (fun r -> r.EmbeddedFileName) |> System.Collections.Generic.HashSet
         def.ResourceNames
         |> Seq.choose (fun n ->
-            if filter n && not (byAttrNames.Contains n) then
+            if filter n && not (isFSharpData n) && not (byAttrNames.Contains n) then
                 def.TryGetResource n
                 |> Option.map (fun c -> EmbeddedFile.Create(def.FullName, n, c, CT.Text.JavaScript))
             else None)
