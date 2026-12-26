@@ -58,6 +58,12 @@ module Provider =
         fun () (x: System.DateTimeOffset) ->
             box (New [ "d" => x.DateTime.JS.ToISOString(); "o" => x?o ])
 
+    /// JSON has no NaN and infinite numbers, they are strings
+    let EncodeFloat () =
+        ()
+        fun () (x: obj) ->
+            JS.Inline("typeof $0 === 'number' && !isFinite($0) ? String($0) : $0", x) : obj
+
     let EncodeBigInteger () =
         ()
         fun () (x: System.Numerics.BigInteger) ->
@@ -198,6 +204,11 @@ module Provider =
                 System.DateTimeOffset(Date(x?d: string).Self, System.TimeSpan.FromMinutes x?o)
             else 
                 System.DateTimeOffset(Date(x :?> string).Self, System.TimeSpan.Zero)
+
+    let DecodeFloat() =
+        ()
+        fun () (x: obj) ->
+            JS.Inline("typeof $0 === 'string' ? Number($0) : $0", x) : obj
 
     let DecodeBigInteger() =
         ()
@@ -478,7 +489,6 @@ module Macro =
                             | "System.SByte"   | "System.Byte"
                             | "System.Int16"   | "System.UInt16"
                             | "System.Int32"   | "System.UInt32"
-                            | "System.Single"  | "System.Double"
                             | "System.String"  | "System.Guid"
                             | "WebSharper.Core.Json+Encoded"), []) ->
                     ok ident.Value
@@ -524,6 +534,8 @@ module Macro =
                         <| []
                 | TSType (TSType.Tuple ts) ->
                     encodeTuple (List.map TSType ts)
+                | C (T ("System.Single" | "System.Double"), []) ->
+                    ok (call "Float" [])
                 | C (T "System.DateTime", []) ->
                     ok (call "DateTime" [])
                 | C (T "System.DateTimeOffset", []) ->

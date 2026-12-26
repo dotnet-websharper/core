@@ -42,7 +42,8 @@ type Value =
     | Object of list<string * Value>
 
 exception ReadException
-exception WriteException
+exception WriteException with
+    override this.Message = "Json.Number value is not a valid JSON number."
 
 let readNumber (w: System.Text.StringBuilder) (tr: System.IO.TextReader) =
     let c (x: char) = w.Append x |> ignore
@@ -499,6 +500,20 @@ let numeric<'T> dec =
 let addNumeric<'T> (dec: string -> bool * 'T) (d: Dictionary<_,_>) =
     d.[typeof<'T>] <- numeric dec
 
+/// JSON has no NaN and infinite numbers, they are written as strings, like Newtonsoft.Json does by default
+/// and System.Text.Json with JsonNumberHandling.AllowNamedFloatingPointLiterals.
+let addFloating<'T> (isFinite: 'T -> bool) (dec: string -> bool * 'T) (d: Dictionary<_,_>) =
+    let { Encode = enc; Decode = decNumber } = numeric dec
+    let enc (x: obj) =
+        match x with
+        | :? 'T as v when not (isFinite v) ->
+            String (System.Convert.ToString(x, System.Globalization.CultureInfo.InvariantCulture))
+        | _ -> enc.Value x
+    let dec = function
+        | String ("NaN" | "Infinity" | "-Infinity" as x) -> box (snd (dec x))
+        | x -> decNumber.Value x
+    d.[typeof<'T>] <- simple enc dec
+
 let add<'T> (e: 'T -> Value) (d: Value -> 'T) (dict: Dictionary<_,_>) =
     let enc (x: obj) =
         match x with
@@ -528,8 +543,8 @@ let serializers =
     addNumeric System.Int32.TryParse d
     addNumeric System.UInt16.TryParse d
     addNumeric System.UInt32.TryParse d
-    addNumeric tryParseSingle d
-    addNumeric tryParseDouble d
+    addFloating (fun x -> not (System.Single.IsNaN x || System.Single.IsInfinity x)) tryParseSingle d
+    addFloating (fun x -> not (System.Double.IsNaN x || System.Double.IsInfinity x)) tryParseDouble d
     let encBool = function
         | true -> True
         | false -> False

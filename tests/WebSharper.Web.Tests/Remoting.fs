@@ -545,6 +545,12 @@ module Server =
     [<Remote>]
     let countM2 () = async.Return counterM2.Value
 
+    type FloatRecord = { F: float; S: single; O: option<float> }
+
+    [<Remote>]
+    let EchoFloats (x: float) (r: FloatRecord) (a: float[]) =
+        async.Return (string x + " " + string r.S, x, r, a)
+
     /// #1629: decimal and 64-bit integer JSON is written and read with the
     /// invariant culture, also when the server culture uses a decimal comma.
     [<Remote>]
@@ -622,6 +628,21 @@ module Remoting =
                 let! (encoded: string[]), (decoded: string[]) = Server.JsonNumbersUnderCommaCulture()
                 equal encoded [| "\"1234.5\""; "\"-9007199254740993\""; "\"18446744073709551615\""; "\"12345678901234567890\"" |]
                 equal decoded [| "1234.5"; "-9007199254740993"; "18446744073709551615"; "12345678901234567890"; "1.5" |]
+            }
+
+            Test "#918 NaN and infinity" {
+                let r : Server.FloatRecord = { F = -infinity; S = nanf; O = Some nan }
+                let! text, x, res, arr = Server.EchoFloats infinity r [| 1.5; nan; infinity |]
+                equal text "Infinity NaN"
+                equal x infinity
+                equal res.F -infinity
+                isTrue (System.Single.IsNaN res.S)
+                isTrue (System.Double.IsNaN res.O.Value)
+                equal arr.[0] 1.5
+                isTrue (System.Double.IsNaN arr.[1])
+                equal arr.[2] infinity
+                equal (Json.Serialize [| 1.5; nan; -infinity |]) "[1.5,\"NaN\",\"-Infinity\"]"
+                equal (Json.Deserialize<float[]> "[1.5,\"Infinity\"]") [| 1.5; infinity |]
             }
 
             Test "string -> string -> Async<string>" {
