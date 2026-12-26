@@ -303,6 +303,62 @@ const tests = {
     assert.deepEqual(p.outputs(), outputs, "outputs after a rebuild");
   },
 
+  // #1560 an SPA project that references another one gets the extra.files that the other's code imports
+  async "spa-reference"(name, lang) {
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xff, 0xfe, 0x00, 0x80]);
+    const other = new Project(name + "-other", lang, {
+      [`Main.${lang}`]: {
+        fs: `module Other.Program
+open WebSharper
+open WebSharper.JavaScript
+[<JavaScript>]
+let Hello () = JS.Import<string -> string>("hello", "./js/hello.mjs") "SPA"
+[<SPAEntryPoint; JavaScript>]
+let Main () = Console.Log("other")
+`,
+        cs: `using WebSharper;
+using WebSharper.JavaScript;
+namespace Other;
+[JavaScript]
+public static class Program {
+  public static string Hello() => JS.Import<System.Func<string, string>>("hello", "./js/hello.mjs")("SPA");
+  [SPAEntryPoint] public static void Main() => Console.Log("other");
+}
+`,
+      }[lang],
+      "js/hello.mjs": `export const hello = name => "Hello " + name;\n`,
+      "extra.files": "js/*.mjs\n{img/*.png}\n",
+      "wsconfig.json": `{ "project": "spa", "outputDir": "build" }`,
+    }, { sources: [`Main.${lang}`], props: "<AssemblyName>Other</AssemblyName>" });
+    fs.mkdirSync(other.path("img"));
+    fs.writeFileSync(other.path("img/logo.png"), png);
+    await other.build();
+    for (const f of ["build/js/hello.mjs", "build/img/logo.png"]) assert(other.exists(f), `${f} of the referenced project`);
+    const p = new Project(name, lang, {
+      [`Main.${lang}`]: {
+        fs: `module App.Main
+open WebSharper
+open WebSharper.JavaScript
+[<SPAEntryPoint; JavaScript>]
+let Main () = Console.Log(Other.Program.Hello())
+`,
+        cs: `using WebSharper;
+using WebSharper.JavaScript;
+namespace App;
+[JavaScript]
+public static class Program { [SPAEntryPoint] public static void Main() => Console.Log(Other.Program.Hello()); }
+`,
+      }[lang],
+      "package.json": `{ "type": "module" }`,
+      "wsconfig.json": `{ "project": "bundleonly", "outputDir": "build" }`,
+    }, { sources: [`Main.${lang}`], items: `<Reference Include="${other.path("bin/Debug/net11.0/Other.dll")}" />` });
+    await p.build();
+    assert.deepEqual(await runNode(p, "build/App.js"), ["Hello SPA"]);
+    assert(fs.readFileSync(p.path("build/Other/img/logo.png")).equals(png), "contents of the image");
+    await p.clean();
+    p.assertClean();
+  },
+
   // .ts output next to the TypeScript code of the project, type-checked by the TypeScript package: the generated files are
   // among the TypeScriptCompile items of a rebuild
   async typescript(name, lang) {
@@ -495,6 +551,13 @@ const tests = {
   },
 };
 
+/** Runs a file of a project in Node: the lines that it logs. */
+function runNode(p, f) {
+  return new Promise((resolve, reject) =>
+    execFile(process.execPath, [p.path(f)], { cwd: p.dir }, (err, stdout, stderr) =>
+      err ? reject(new Error(`${f} failed\n${stderr.slice(0, 2000)}`)) : resolve(stdout.trim().split(/\r?\n/))));
+}
+
 /** Builds a single-file SPA from an entry point and runs it in Node: the lines that it logs. */
 async function runSpa(name, lang, main, project = {}) {
   const p = new Project(name, lang, {
@@ -502,11 +565,8 @@ async function runSpa(name, lang, main, project = {}) {
     "wsconfig.json": `{ "project": "bundleonly", "outputDir": "build" }`,
   }, { sources: [`Main.${lang}`], ...project });
   await p.build();
-  const run = f => new Promise((resolve, reject) =>
-    execFile(process.execPath, [p.path(f)], { cwd: p.dir }, (err, stdout, stderr) =>
-      err ? reject(new Error(`${f} failed\n${stderr.slice(0, 2000)}`)) : resolve(stdout.trim().split(/\r?\n/))));
-  const lines = await run("build/App.js");
-  assert.deepEqual(await run("build/App.min.js"), lines, "the minified bundle does the same");
+  const lines = await runNode(p, "build/App.js");
+  assert.deepEqual(await runNode(p, "build/App.min.js"), lines, "the minified bundle does the same");
   return lines;
 }
 

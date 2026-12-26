@@ -177,7 +177,8 @@ let CopyFiles (dir: string) (dest: string) =
     else
         stdout.WriteLine("No extra.files specified. Skipping...")
 
-let ProcessFiles (dir: string) (plainDest: string option) (asmDest: string option) =
+/// Copies the files listed in extra.files, and returns the ones to embed: lines with braces, and with `embedAll` the others too.
+let ProcessFiles (dir: string) (plainDest: string option) (asmDest: string option) (embedAll: bool) =
     let extras = Path.Combine(dir, "extra.files")
     let embed = ResizeArray()
     if File.Exists(extras) then
@@ -190,6 +191,16 @@ let ProcessFiles (dir: string) (plainDest: string option) (asmDest: string optio
                 P.TryParsePath(pd)
             | _ -> None
 
+        let addEmbed e =
+            match e with
+            | FileEntry f ->
+                let shouldAdd =
+                    match plainPathOpt with
+                    | Some pp -> not (P.StartsWithPath pp f)
+                    | None -> true
+                if shouldAdd && not (embed.Contains(P.ToAbsolute "" f)) then embed.Add(P.ToAbsolute "" f)
+            | DirectoryEntry _ -> ()
+
         for line in readLines extras do
             if line.StartsWith("{") && line.EndsWith("}") then
                 let line = line.[1..line.Length - 2]
@@ -197,20 +208,15 @@ let ProcessFiles (dir: string) (plainDest: string option) (asmDest: string optio
                 | Some p ->
                     for e in findEntries dir p do
                         asmEntries.Add(e)
-                        match e with
-                        | FileEntry f ->
-                            let shouldAdd =
-                                match plainPathOpt with
-                                | Some pp -> not (P.StartsWithPath pp f)
-                                | None -> true
-                            if shouldAdd then embed.Add(P.ToAbsolute "" f)
-                        | DirectoryEntry _ -> ()
+                        addEmbed e
                 | None ->
                     stderr.WriteLine("Invalid pattern: {0}", line)
             else
                 match P.TryParsePattern(line) with
                 | Some p ->
-                    for e in findEntries dir p do plainEntries.Add(e)
+                    for e in findEntries dir p do
+                        plainEntries.Add(e)
+                        if embedAll then addEmbed e
                 | None ->
                     stderr.WriteLine("Invalid pattern: {0}", line)
 

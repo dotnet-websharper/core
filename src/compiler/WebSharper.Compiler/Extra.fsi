@@ -28,6 +28,6 @@ val CopyFiles : dir: string -> dest: string -> unit
 val FindAllFiles: dir: string -> paths: string list -> string list
 
 /// Copies files specified in extra.files to the output directory if present.
-/// Returns extra resources to be potentially embedded in the assembly.
+/// Returns the resources to embed in the assembly: files of lines with braces, and with `embedAll` the others too.
 /// Returns None if extra.files is not present.
-val ProcessFiles : dir: string -> plainDest: string option -> asmDest: string option -> string[] option
+val ProcessFiles : dir: string -> plainDest: string option -> asmDest: string option -> embedAll: bool -> string[] option

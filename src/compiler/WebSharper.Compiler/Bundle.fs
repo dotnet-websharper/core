@@ -480,12 +480,12 @@ module Bundling =
                 comp.AllExtraBundles
                 |> Seq.map (fun b ->
                     if b.AssemblyName = comp.AssemblyName then
-                        b.AssemblyName, currentExtraBundles |> List.map (fun (name, content) -> name, content.Text)
+                        b.AssemblyName, currentExtraBundles |> List.map (fun (name, content) -> name, System.Text.Encoding.UTF8.GetBytes content.Text)
                     else
                         let asm = refAssemblies |> List.find (fun asm -> asm.Name = b.AssemblyName)
                         let scripts = asm.GetScripts WebSharper.Core.JavaScript.Output.JavaScript
                         let findScript name = 
-                            name, (scripts |> Seq.find (fun s -> s.FileName = name || s.FileName = name + "x")).Content
+                            name, (scripts |> Seq.find (fun s -> s.FileName = name || s.FileName = name + "x")).GetContentData()
                         asm.Name, [findScript ("../workers/" + b.FileName)]
                 )
                 |> Seq.append (
@@ -503,7 +503,7 @@ module Bundling =
                         else
                             [
                                 asm.Name,
-                                res |> List.map (fun r -> r.FileName, r.Content )
+                                res |> List.map (fun r -> r.FileName, r.GetContentData())
                             ]
                     )
                 )
@@ -512,7 +512,7 @@ module Bundling =
                 for filename, content in bundle do
                     let path = Path.Combine(baseDir, filename)
                     System.IO.Directory.CreateDirectory (Path.GetDirectoryName path) |> ignore
-                    System.IO.File.WriteAllText(path, content)
+                    System.IO.File.WriteAllBytes(path, content)
                     FileSystem.OutputFiles.Add path
         | None -> ()
 

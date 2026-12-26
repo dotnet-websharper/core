@@ -894,7 +894,8 @@ let HandleExtraFiles (logger: LoggerBase) (embed: bool) (assemblyName: string) (
         )
 
     if not embed && Option.isNone outputDir then [||] else
-    match Extra.ProcessFiles projectDir outputDir asmOutputDir with
+    // all extra files of a bundle are in the output folder, where its code imports them from
+    match Extra.ProcessFiles projectDir outputDir asmOutputDir isBundle with
     | Some embeds ->
         logger.TimedStage "Processing extra.files"
         if embed && embeds.Length > 0 then

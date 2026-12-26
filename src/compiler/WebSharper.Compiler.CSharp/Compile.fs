@@ -210,11 +210,11 @@ let Compile config (logger: LoggerBase) tryGetMetadata =
                 aR.Wrap <| fun () ->
                     Bundling.AddExtraBundles config logger (getExtraBundleRefMetas()) currentMeta refs comp comp.AssemblyName
 
-            // extra.files of libraries and web worker bundles go into the sidecar file
+            // extra.files of libraries and SPA projects, and web worker bundles go into the sidecar file
             let extraFiles =
                 let embed =
                     match config.ProjectType with
-                    | Some (Bundle | Website | Html) -> false
+                    | Some (Website | Html) -> false
                     | _ -> true
                 try
                     HandleExtraFiles logger embed comp.AssemblyName config.ProjectFile config.OutputDir (config.ProjectType = Some Bundle)
