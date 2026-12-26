@@ -1666,7 +1666,12 @@ type Compilation(meta: Info, ?hasGraph) =
                                     let be = this.FindProxied b.Entity
                                     if classes.ContainsKey be || notResolvedClasses.ContainsKey be then Some { b with Entity = be } else None
                                 )
-                            baseCls |> Option.forall (fun bc -> doesClassHavePrototype bc.Entity) && 
+                            // a stub base class has the prototype of the JavaScript class that it stands for
+                            let isStub bc =
+                                match notResolvedClasses.TryFind bc with
+                                | Some b -> b.Kind = NotResolvedClassKind.Stub
+                                | _ -> false
+                            baseCls |> Option.forall (fun bc -> isStub bc.Entity || doesClassHavePrototype bc.Entity) && 
                             hasWSPrototype cls.Kind baseCls cls.Members
                         | _ -> 
                             true
@@ -1753,12 +1758,20 @@ type Compilation(meta: Info, ?hasGraph) =
                 }
             
             let clAddress = 
-                let defCtorInline =
+                let ctorInline isUsed =
                     cls.Members |> Seq.tryPick (fun m ->
                         match m with
-                        | NotResolvedMember.Constructor(ctor, { Kind = N.Inline _; Body = expr }) when ctor = ConstructorInfo.Default() -> Some expr
+                        | NotResolvedMember.Constructor(ctor, { Kind = N.Inline _; Body = expr }) when isUsed ctor -> Some expr
                         | _ -> None
                     )    
+                let defCtorInline =
+                    match ctorInline (fun ctor -> ctor = ConstructorInfo.Default()) with
+                    // all constructors of a stub are `new` calls of the same JavaScript class
+                    | None when isStub ->
+                        match ctorInline (fun _ -> true) with
+                        | Some (IgnoreSourcePos.New(f, _, _)) -> Some (Expression.New(f, [], []))
+                        | _ -> None
+                    | res -> res
                 match defCtorInline with
                 | Some (IgnoreSourcePos.New(IgnoreSourcePos.GlobalAccess ctorAddr, _, [])) ->
                     ctorAddr

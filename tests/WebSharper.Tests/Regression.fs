@@ -639,6 +639,33 @@ module Bug1621 =
             (^Dictionary: (member TryGetValue: 'key * byref< ^value> -> bool) (dictionary, key, &output))
         if found then ValueSome output else ValueNone
 
+/// A class that extends a JavaScript class declared as a stub
+module Bug1007 =
+    [<Stub; Name "EventTarget">]
+    type EventTargetStub() = class end
+
+    [<Stub; Name "Map">]
+    type MapStub<'K, 'V> [<Stub>] (items: ('K * 'V)[]) =
+        [<Stub>]
+        member this.size = X<int>
+        [<Stub>]
+        member this.get(k: 'K) = X<'V>
+
+    [<JavaScript>]
+    type Target() =
+        inherit EventTargetStub()
+        member this.Foo = 1
+
+    /// without members: only the base class makes it a class
+    [<JavaScript>]
+    type EmptyTarget() =
+        inherit EventTargetStub()
+
+    [<JavaScript>]
+    type Lookup(key: string) =
+        inherit MapStub<string, int>([| key, 1; "b", 2 |])
+        member this.First = this.get key
+
 [<JavaScript>]
 let Tests =
     TestCategory "Regression" {
@@ -1350,6 +1377,16 @@ let Tests =
                 }
             equal caught (Result.Ok 4 : Result<int, string>)
             equal disposed.Value 13
+        }
+
+        Test "#1007 Classes extending a stub class" {
+            isTrue (JS.Inline("$0 instanceof EventTarget", Bug1007.Target()))
+            equal (Bug1007.Target().Foo) 1
+            isTrue (JS.Inline("$0 instanceof EventTarget", Bug1007.EmptyTarget()))
+            let l = Bug1007.Lookup("a")
+            isTrue (JS.Inline("$0 instanceof Map", l))
+            equal l.size 2
+            equal l.First 1
         }
 
         Test "#1622 Unit literal equals other unit values" {
