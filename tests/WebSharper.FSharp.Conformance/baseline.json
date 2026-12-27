@@ -3319,6 +3319,12 @@
   "paramarray.inline": {
     "status": "pass"
   },
+  "paramarray.inline.instance": {
+    "status": "pass"
+  },
+  "paramarray.inline.instance.function": {
+    "status": "pass"
+  },
   "paramarray.instance": {
     "status": "pass"
   },
@@ -3421,21 +3427,6 @@
   "iterable.throws": {
     "status": "pass"
   },
-  "enumerate.linkedlist.changed": {
-    "status": "pass"
-  },
-  "enumerate.linkedlist.removed": {
-    "status": "pass"
-  },
-  "enumerate.linkedlist.set": {
-    "status": "pass"
-  },
-  "enumerate.sorted.changed": {
-    "status": "pass"
-  },
-  "enumerate.sorted.enumerator": {
-    "status": "pass"
-  },
   "enumerate.dictionary.add": {
     "status": "pass"
   },
@@ -3503,6 +3494,21 @@
     "status": "pass"
   },
   "enumerate.hashset.self": {
+    "status": "pass"
+  },
+  "enumerate.linkedlist.changed": {
+    "status": "pass"
+  },
+  "enumerate.linkedlist.removed": {
+    "status": "pass"
+  },
+  "enumerate.linkedlist.set": {
+    "status": "pass"
+  },
+  "enumerate.sorted.changed": {
+    "status": "pass"
+  },
+  "enumerate.sorted.enumerator": {
     "status": "pass"
   }
 }

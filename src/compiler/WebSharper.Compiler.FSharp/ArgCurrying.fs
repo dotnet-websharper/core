@@ -94,7 +94,9 @@ type FuncArgVisitor(opts: FuncArgOptimization list, margs: Id list, isInstance) 
             setAppl i 0
 
     override this.VisitHole i =
-        this.VisitId(margs.[i])
+        // the first hole of an instance member is `this`
+        let i = if isInstance then i - 1 else i
+        if i >= 0 then this.VisitId(margs.[i])
 
     override this.VisitFunction(args, arr, ret, body) =
         this.VisitStatement body

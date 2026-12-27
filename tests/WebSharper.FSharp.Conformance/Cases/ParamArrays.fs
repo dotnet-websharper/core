@@ -39,6 +39,12 @@ type Logger(prefix: string) =
     member this.Log(a: string, [<ParamArray>] xs: obj[]) = prefix + a + string xs.Length
     member this.Add([<ParamArray>] xs: int[]) = (for x in xs do total <- total + x); total
     member this.Keep([<ParamArray>] xs: int[]) = this.Items <- xs
+    [<Inline>]
+    member this.LogInline(a: string, [<ParamArray>] xs: obj[]) = this.Log(a, xs)
+    [<Inline>]
+    member this.LogItems(a: string, [<ParamArray>] xs: string[]) = this.Log(a + String.Join(",", (xs :> seq<string>)))
+    [<Inline>]
+    member this.LogFunction(f: int -> int -> int, x: int) = [ f ], x
     abstract Virt: [<ParamArray>] xs: int[] -> int
     default this.Virt([<ParamArray>] xs: int[]) = xs.Length
     interface ILog with
@@ -111,6 +117,8 @@ let Cases () =
         C "paramarray.passed.on" (fun () -> sprintf "%d %d" (P.Pass(1, 2, 3)) (P.Rec(0, 1, 2, 3)))
         C "paramarray.arrays" (fun () -> P.Arrays([| 1; 2 |], [| 3 |]) + P.Arrays([| [| 4 |] |]))
         C "paramarray.inline" (fun () -> sprintf "%d %d %d" (P.Inlined(1, 2)) (P.Inlined2(3, 4)) (P.Inlined2([| 5 |])))
+        C "paramarray.inline.instance" (fun () -> let l = Logger("p") in sprintf "%s %s %s %s" (l.LogInline("a", 1, 2)) (l.LogInline("b")) (l.LogItems("c", "d", "e")) (l.LogItems("f", [| "g"; "h" |])))
+        C "paramarray.inline.instance.function" (fun () -> let fs, x = Logger("p").LogFunction((fun a b -> a * 10 + b), 3) in string (fs.Head 1 2 + x))
         C "paramarray.instance" (fun () -> let l = Logger("p") in sprintf "%s %s %d %d" (l.Log("a", 1, 2)) ((l :> ILog).Log("b", 3)) (l.Add(1, 2)) (l.Add([| 3 |])))
         C "paramarray.virtual" (fun () -> let l = LoggerDer() :> Logger in sprintf "%d %d" (l.Virt(1, 2)) (Logger("").Virt(1, 2, 3)))
         C "paramarray.constructor" (fun () -> sprintf "%d %d" (Items<int>(1, 2).With(3, 4).Count) (Items<string>().With("a").Count))
