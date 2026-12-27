@@ -90,7 +90,7 @@ module internal DictionaryUtil =
         let mutable hasCurrent = false
 
         interface IEnumerator<'T> with
-            member this.Current = if hasCurrent then current else Enumerator.NoCurrent started
+            member this.Current = if hasCurrent then current else Enumerator.Errors.NoCurrent started
             member this.Current = (As<IEnumerator<obj>> this).Current
             member this.MoveNext() =
                 if version() <> start then
