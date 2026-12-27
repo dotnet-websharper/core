@@ -753,7 +753,7 @@ let rec transformExpr (env: Environment) (expr: Expression) : J.Expression =
             | Some b -> 
                 Some (trE b, transformGenerics env bg)
             | None -> None
-        J.ClassExpr(jn, trB, [], List.map (transformMember innerEnv) m)
+        J.ClassExpr(jn, trB, [], transformMembers innerEnv m)
     | GlobalAccess a ->
         match a.Module with     
         | ImportedModule g when g.IsGlobal() ->
@@ -1079,7 +1079,7 @@ and transformStatement (env: Environment) (statement: Statement) : J.Statement =
                     | _ -> ()
                     for t in i -> (transformTypeName env false t).Name
                 ]
-        J.Class(jn, isAbstract, trB, List.map (transformType env) i, List.map (transformMember innerEnv) m)
+        J.Class(jn, isAbstract, trB, List.map (transformType env) i, transformMembers innerEnv m)
     | Interface (n, e, m, g) ->
         let jn = (transformId env n).WithGenerics(transformGenericParams env g)
         J.Interface(jn, List.map trT e, List.map (transformMember env) m)
@@ -1255,6 +1255,12 @@ and memberName (name: string) =
     match name with
     | PrivateName.PrivateName n -> n, true
     | _ -> name, false
+
+and transformMembers (env: Environment) (members: Statement list) : J.Member list =
+    members |> List.choose (function
+        | ClassProperty (_, ClassMemberName.IndexSignature, _, _) when env.Output = O.JavaScript -> None
+        | m -> Some (transformMember env m)
+    )
 
 and transformMember (env: Environment) (mem: Statement) : J.Member =
     let inline trE x = transformExpr env x

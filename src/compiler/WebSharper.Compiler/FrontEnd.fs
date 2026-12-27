@@ -796,7 +796,7 @@ let private getImportedFiles currentName (assemblies: Assembly list) (webResourc
 let UnpackLibraryCode (logger: LoggerBase) (comp: Compilation option) (refMeta: M.Info) (current: M.Info) dts ts (runtimeMeta: option<M.MetadataOptions * M.Info list>) (assemblies: Assembly list) webResources outputDir =
     match comp, runtimeMeta with
     | Some c, Some (_, refMetas) ->
-        let currentL =
+        let meta, currentL =
             let nodes = GetDepsFromJSExports c.JavaScriptExports M.EntryPointNode c.Graph
             let meta = c.ToRuntimeMetadata(true)
             let graph =
@@ -805,7 +805,7 @@ let UnpackLibraryCode (logger: LoggerBase) (comp: Compilation option) (refMeta: 
                     |> Seq.append [ meta.Dependencies ]
                 )
             let deps = graph.GetDependencies nodes
-            trimMetadata meta deps
+            meta, trimMetadata meta deps
 
         let makeBinaryFile name (contents: byte[]) =
             let path = Path.Combine(outputDir, name)
@@ -828,7 +828,7 @@ let UnpackLibraryCode (logger: LoggerBase) (comp: Compilation option) (refMeta: 
             [
                 for output, ext in (O.JavaScript, ".js") :: typeOutputs do
                     let pkg = 
-                        JavaScriptPackager.packageAssemblyWithImports (dts || ts) output refMeta currentL "" true (comp |> Option.bind (fun c -> c.EntryPoint)) JavaScriptPackager.EntryPointStyle.LibraryBundle
+                        JavaScriptPackager.packageAssemblyWithImports (dts || ts) output meta refMeta currentL "" true (comp |> Option.bind (fun c -> c.EntryPoint)) JavaScriptPackager.EntryPointStyle.LibraryBundle
                     for name, p, _ in pkg do
                         let program, isJsx = p |> WebSharper.Compiler.JavaScriptWriter.transformProgram output WebSharper.Core.JavaScript.Readable
                         let code, _, _ = WebSharper.Compiler.JavaScriptPackager.programToString WebSharper.Core.JavaScript.Readable WebSharper.Core.JavaScript.Writer.CodeWriter program false

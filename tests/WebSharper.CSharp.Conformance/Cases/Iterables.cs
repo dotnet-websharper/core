@@ -49,6 +49,7 @@ namespace Conformance
     public static class Iterables
     {
         static IEnumerable<int> Gen(List<string> log) { try { yield return 1; yield return 2; } finally { log.Add("done"); } }
+        static IEnumerable<int> Goto(int n) { again: yield return n; if (--n > 0) goto again; }
         static string Attempt(Func<string> f) { try { return f(); } catch (InvalidOperationException e) { return "InvalidOperation:" + e.Message; } catch (Exception e) { return e.Message; } }
         static string S<T>(IEnumerable<T> s) => string.Join(",", s);
 
@@ -60,6 +61,7 @@ namespace Conformance
             C("iterable.linkedlist.queue.stack", () => S(Js.Items(new LinkedList<int>([1, 2]))) + S(Js.Items(new Queue<int>([1, 2]))) + S(Js.Items(new Stack<int>([1, 2])))),
             C("iterable.linq", () => S(Js.Items(new[] { 3, 1, 2 }.Where(x => x > 1).OrderBy(x => x))) + Js.Max(Enumerable.Range(1, 5)) + S(Js.Items(from x in new[] { 1, 2, 3 } group x by x % 2 into g select g.Key + ":" + Js.Max(g)))),
             C("iterable.iterator.method", () => { var log = new List<string>(); return S(Js.Items(Gen(log))) + S(log) + Js.First(Gen(log)) + S(log); }),
+            C("iterable.iterator.goto", () => S(Js.Items(Goto(3))) + Js.First(Goto(5)) + S(Goto(2))),
             C("iterable.class", () => S(Js.Items(new Range(1, 3))) + S(Js.Items(new Range(1, 0))) + Js.First(new Range(4, 1000000000))),
             C("iterable.class.explicit", () => S(Js.Items(new RangeExplicit()))),
             C("iterable.class.inherited", () => { var r = new RangeDer(); return r.Name + S(Js.Items(r)); }),

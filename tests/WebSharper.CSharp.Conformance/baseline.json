@@ -1619,6 +1619,9 @@
   "iterable.iterator.method": {
     "status": "pass"
   },
+  "iterable.iterator.goto": {
+    "status": "pass"
+  },
   "iterable.class": {
     "status": "pass"
   },

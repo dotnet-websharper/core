@@ -1348,6 +1348,15 @@ let packageTypeWith (factories: bool) (output: O) (untrimmed: M.Info) (refMeta: 
                             [||], [] // TODO: should this be an error? I don't think it should ever happen
             mem m mi.CompiledForm mParam M.Optimizations.None (Some intfGen) mi.Expression
 
+        // members of different interfaces can have the same name, like the Count of IReadOnlyCollection<T> and ICollection<T>:
+        // JavaScript uses the last one, TypeScript does not allow it
+        let lastMembers = HashSet()
+        for i = members.Count - 1 downto 0 do
+            match members[i] with
+            | ClassMethod ({ IsStatic = false; IsAbstract = false } as info, n, _, _, Some _, _) ->
+                if not (lastMembers.Add (n, info.Kind)) then members.RemoveAt i
+            | _ -> ()
+
         let hasGetEnumerator =
             members |> Seq.exists (function
                 | ClassMethod ({ IsStatic = false; IsAbstract = false; Kind = MemberKind.Simple }, "GetEnumerator", [], _, _, _) -> true
@@ -1532,7 +1541,7 @@ let packageTypeWith (factories: bool) (output: O) (untrimmed: M.Info) (refMeta: 
             match c.BaseClass |> Option.bind (fun b -> tryFindClass b.Entity) with
             | Some ({ Module = StandardLibrary }, _, Some { Type = Some TSType.Any }) when output = O.TypeScriptDeclaration ->
                 // a declaration cannot extend a global class that has no type, allow using any inherited member instead
-                members.Add <| ClassProperty(propInfo false Modifiers.None false, "[name: string]", TSType.Any, None)
+                members.Add <| ClassProperty(propInfo false Modifiers.None false, ClassMemberName.IndexSignature, TSType.Any, None)
                 None, [], None, false
             | Some (ba, _, _) -> 
                 let bgen =
@@ -2288,9 +2297,9 @@ let jsInteropClasses =
     ]
 
 /// Creates the modules of an assembly, with the files that each one imports.
-/// `factories`: see packageTypeWith
-let packageAssemblyWithImports factories output (refMeta: M.Info) (current: M.Info) asmName flattened entryPoint entryPointStyle =
-    let packageType output = packageTypeWith factories output current
+/// `factories`, `untrimmed`: see packageTypeWith
+let packageAssemblyWithImports factories output (untrimmed: M.Info) (refMeta: M.Info) (current: M.Info) asmName flattened entryPoint entryPointStyle =
+    let packageType output = packageTypeWith factories output untrimmed
     let pkgs = ResizeArray()
     let classes = HashSet(current.Classes.Keys)
     let pkgTyp (typ: TypeDefinition) =
@@ -2317,7 +2326,7 @@ let packageAssemblyWithImports factories output (refMeta: M.Info) (current: M.In
     pkgs |> Seq.map (fun (fn, _, pkg) -> fn, pkg.Statements, List.ofSeq pkg.Imports) |> Array.ofSeq
 
 let packageAssemblyWith factories output refMeta current asmName flattened entryPoint entryPointStyle =
-    packageAssemblyWithImports factories output refMeta current asmName flattened entryPoint entryPointStyle
+    packageAssemblyWithImports factories output current refMeta current asmName flattened entryPoint entryPointStyle
     |> Array.map (fun (fn, statements, _) -> fn, statements)
 
 /// TypeScript and declaration output get constructor factories, see packageTypeWith

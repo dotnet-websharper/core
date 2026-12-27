@@ -124,20 +124,29 @@ let private boundIds (id: S.Id) =
     | Some p -> patternIds p
     | None -> [ id ]
 
+/// The variables of a declaration. In TypeScript, the type of an object literal or a class does not have the members that
+/// the code adds later, a variable without a type annotation is `any` instead.
+let private declaredIds (id: S.Id, value: option<S.Expression>) =
+    match value |> Option.map S.IgnoreExprPos with
+    | Some (S.NewObject _ | S.ClassExpr _) when id.Pattern.IsNone && id.Type.IsNone ->
+        [ { id with Type = Some (S.Var (S.Id.New("any", typn = true))) } ]
+    | _ -> boundIds id
+
 /// The `let`, `const`, `class` and function declarations of a block, with a flag if it can be assigned
 let private blockIds (statements: S.Statement list) =
     statements |> List.collect (fun s ->
         match S.IgnoreStatementPos s with
         | S.Vars (vs, (S.LetDecl | S.ConstDecl as kind)) ->
-            vs |> List.collect (fst >> boundIds) |> List.map (fun i -> i, kind = S.LetDecl)
-        | S.Class (id, _, _, _, _)
+            vs |> List.collect declaredIds |> List.map (fun i -> i, kind = S.LetDecl)
+        | S.Class (id, baseClass, _, _, members) ->
+            declaredIds (id, Some (S.ClassExpr (None, None, [], members))) |> List.map (fun i -> i, true)
         | S.Function (id, _, _, _) -> [ id, true ]
         | _ -> []
     )
 
 /// The `var` declarations inside statements, not looking into functions
 let rec private varIds (statement: S.Statement) : list<S.Id> =
-    let ofVars vs = vs |> List.collect (fst >> boundIds)
+    let ofVars vs = vs |> List.collect declaredIds
     match statement with
     | S.StatementPos (s, _)
     | S.StatementComment (s, _)
@@ -674,7 +683,13 @@ let private usedThis (env: Environment) (body: Statement) =
 
 /// Parameters of a function and the environment of its body
 let private functionScope (env: Environment) (pars: S.Id list) isArrow =
-    let vars = pars |> List.map (trI env)
+    // parameters after one with a default value have to be optional in TypeScript
+    let firstDefault = pars |> List.tryFindIndex (fun p -> p.DefaultValue.IsSome)
+    let vars =
+        pars |> List.mapi (fun i p ->
+            let isOptional = match firstDefault with Some d -> i >= d && not p.Rest | None -> false
+            trI env (if isOptional then { p with Optional = true } else p)
+        )
     let innerEnv = env.WithNewScope(Seq.zip pars vars, isArrow)
     for p in pars do
         if p.Pattern.IsSome then
@@ -1197,6 +1212,10 @@ and private transformClass (env: Environment) (name: option<S.Id>) (baseClass: o
             | S.Static body ->
                 ClassStatic (transformBody (fieldEnv ()) body)
         )
+    // TypeScript needs a declaration for all fields, these allow any name
+    let indexSignature isStatic =
+        ClassProperty ({ IsStatic = isStatic; Modifiers = Modifiers.None; IsOptional = false }, ClassMemberName.IndexSignature, TSType.Named [ "any" ], None)
+    let trMembers = indexSignature false :: indexSignature true :: trMembers
     ClassExpr (classId, baseClass |> Option.map (fst >> transformExpression env), trMembers, [], [])
 
 and private transformStatement (env: Environment) (statement: S.Statement) : Statement =

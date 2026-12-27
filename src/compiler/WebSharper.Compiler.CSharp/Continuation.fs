@@ -501,20 +501,19 @@ type GeneratorTransformer(labels) =
         let inner =
             this.TransformMethodBodyInner s |> extract.TransformStatement
 
-        Return <| Object [ 
-            "GetEnumerator", MemberKind.Simple,
-                Function ([], None, None,
-                    Block [
-                        yield VarDeclaration(en, CopyCtor(enumeratorTy, Object ["d", MemberKind.Simple, Function ([], None, None, Empty)])) // TODO: disposing iterators
-                        yield VarDeclaration(this.StateVar, Value (Int 0))
-                        yield! this.LocalFunctions
-                        for v in extract.Vars do
-                            yield VarDeclaration(v, Undefined)
-                        yield ExprStatement <| ItemSet(Var en, Value (String "n"), Function ([], None, None, inner))
-                        yield Return (Var en)
-                    ]
-                )
-        ]
+        Return <| JSRuntime.EnumerableOf (
+            Function ([], None, None,
+                Block [
+                    yield VarDeclaration(en, CopyCtor(enumeratorTy, Object ["d", MemberKind.Simple, Function ([], None, None, Empty)])) // TODO: disposing iterators
+                    yield VarDeclaration(this.StateVar, Value (Int 0))
+                    yield! this.LocalFunctions
+                    for v in extract.Vars do
+                        yield VarDeclaration(v, Undefined)
+                    yield ExprStatement <| ItemSet(Var en, Value (String "n"), Function ([], None, None, inner))
+                    yield Return (Var en)
+                ]
+            )
+        )
 
 type TaskReturn =
     | ReturnsVoid

@@ -1457,6 +1457,11 @@ module PrivateName =
     let (|PrivateName|_|) (name: string) =
         if name.StartsWith(Marker, System.StringComparison.Ordinal) then Some (name.Substring Marker.Length) else None
 
+module ClassMemberName =
+    /// A property with this name allows any member in TypeScript, it is not written to JavaScript
+    [<Literal>]
+    let IndexSignature = "[name: string]"
+
 module ClassMethodInfo =
     let SimpleStatic =
         {
@@ -1543,6 +1548,7 @@ module JSRuntime =
     let CombineDelegates dels = runtimeFunc "CombineDelegates" Pure [dels]  
     let IteratorOf enumerator = runtimeFunc "IteratorOf" Pure [enumerator]
     let AsIterable obj = runtimeFunc "AsIterable" Pure [obj]
+    let EnumerableOf getEnumerator = runtimeFunc "EnumerableOf" Pure [getEnumerator]
     /// Copy of an object without the given keys, for `{ a, ...rest }` patterns
     let ObjectRest obj keys = runtimeFunc "ObjectRest" NoSideEffect [obj; keys]
     /// Items of an iterable to destructure as an array, reads no more than the given number
