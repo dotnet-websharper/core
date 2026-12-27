@@ -857,6 +857,27 @@
   "closure.mutation.inline.arg.earlier.func": {
     "status": "pass"
   },
+  "inline.instance.no.arguments": {
+    "status": "pass"
+  },
+  "inline.instance.arguments": {
+    "status": "pass"
+  },
+  "inline.instance.void": {
+    "status": "pass"
+  },
+  "inline.instance.closure": {
+    "status": "pass"
+  },
+  "inline.instance.properties": {
+    "status": "pass"
+  },
+  "inline.instance.evaluation.order": {
+    "status": "pass"
+  },
+  "inline.instance.in.lambda": {
+    "status": "pass"
+  },
   "local.function.recursive": {
     "status": "pass"
   },

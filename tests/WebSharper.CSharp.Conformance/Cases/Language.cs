@@ -86,6 +86,24 @@ namespace Conformance
         // the argument is read twice, around a call that may assign the variable passed in
         [Inline] static string ReadAround(int x, Action f) { var before = x; f(); return $"{before},{x}"; }
         [Inline] static int ReadTwice(int x, Func<int> f) => x + f() + x;
+        class InlineMembers
+        {
+            string log = "";
+            public InlineMembers Log(string s) { log += s; return this; }
+            public string Text() => log;
+            [Inline] public string Get() => Text();
+            [Inline] public object GetCast() => (string)Text() + (log == "" ? "empty" : "");
+            [Inline] public string Twice() => log + log;
+            [Inline] public string Add(string s) => Log(s).Text();
+            [Inline] public string AddTwo(string a, string b) => Log(b + a).Text() + a;
+            [Inline] public string Block(int n) { var r = ""; for (int i = 0; i < n; i++) r += log + i; return r; }
+            [Inline] public void Clear() { log = ""; }
+            [Inline] public Func<string, string> Later() => x => Log(x).Text();
+            [Inline] public string AddAll(params string[] xs) => Log(string.Concat(xs)).Text();
+            public string Prop { [Inline] get => log + "!"; [Inline] set { log = value + value; } }
+            public string this[int i] { [Inline] get => log.Substring(i, 1); }
+            public string Nested() { var f = Later(); return f("n") + Add("m") + Twice(); }
+        }
 
         public static List<(string, Func<string>)> Cases() => new List<(string, Func<string>)>
         {
@@ -98,6 +116,13 @@ namespace Conformance
             C("closure.mutation.inline.arg.expression", () => { int n = 0; var r = ReadTwice(n, () => { n++; return 0; }); return $"{r},{n}"; }),
             C("closure.mutation.inline.arg.earlier.closure", () => { int n = 0; Action f = () => n++; return ReadAround(n, f); }),
             C("closure.mutation.inline.arg.earlier.func", () => { int n = 0; Func<int> f = () => { n++; return 0; }; var r = ReadTwice(n, f); return $"{r},{n}"; }),
+            C("inline.instance.no.arguments", () => { var m = new InlineMembers(); return $"{m.Log("a").Get()},{m.Get()},{m.GetCast()},{new InlineMembers().GetCast()},{m.Log("b").Twice()}"; }),
+            C("inline.instance.arguments", () => { var m = new InlineMembers(); return $"{m.Add("a")},{m.AddTwo("b", "c")},{new InlineMembers().Log("x").AddTwo("y", "z")},{m.Block(2)},{m.AddAll("p", "q")}"; }),
+            C("inline.instance.void", () => { var m = new InlineMembers().Log("a"); m.Clear(); return m.Log("b").Get(); }),
+            C("inline.instance.closure", () => { var m = new InlineMembers(); var f = m.Log("a").Later(); return $"{f("b")},{f("c")},{m.Nested()}"; }),
+            C("inline.instance.properties", () => { var m = new InlineMembers(); m.Prop = "ab"; return $"{m.Prop},{m[1]},{m.Log("c").Prop}"; }),
+            C("inline.instance.evaluation.order", () => { var r = ""; InlineMembers M() { r += "m"; return new InlineMembers(); } string S(string s) { r += s; return s; } return M().AddTwo(S("a"), S("b")) + "," + M().Twice() + "," + r; }),
+            C("inline.instance.in.lambda", () => J(new[] { "a", "b" }.Select(x => new InlineMembers().Log(x).Twice() + new InlineMembers().Add(x)))),
             C("local.function.recursive", () => { int Fact(int n) => n <= 1 ? 1 : n * Fact(n - 1); return $"{Fact(10)}"; }),
             C("static.local.function", () => { static int Sq(int n) => n * n; return $"{Sq(7)}"; }),
             C("local.function.default.params", () => { int F(int a = 5) { a++; return a; } static string G(string s = "d", bool b = true, char c = 'x', DayOfWeek d = DayOfWeek.Friday) => s + B(b) + c + (int)d; return $"{F()},{F(1)},{G()},{G("a", false)}"; }),

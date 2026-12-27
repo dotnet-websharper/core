@@ -1541,9 +1541,10 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                         let allVars = Option.toList parsed.This @ args
                         makeExprInline allVars (Void(e))
                     | _ ->
-                        let b = Function(args, parsed.This, returnType, parsed.Body)
-                        let allVars = Option.toList parsed.This @ (args |> List.map (fun i -> i.Clone()))
-                        makeExprInline allVars (Appl (b, allVars |> List.map Var, NonPure, None))
+                        // `this` is a variable around the function, not its own `this` or an argument
+                        let b = Function(args, None, returnType, parsed.Body)
+                        let argVars = args |> List.map (fun i -> i.Clone())
+                        makeExprInline (Option.toList parsed.This @ argVars) (Appl (b, argVars |> List.map Var, NonPure, None))
                 else
                     if isInterface then
                         Function(parsed.This.Value :: args, None, returnType, parsed.Body)
