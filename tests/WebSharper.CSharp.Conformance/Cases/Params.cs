@@ -56,6 +56,10 @@ namespace Conformance
         static void SetFirst(params int[] xs) => xs[0] = 9;
         static void Bump(params int[] xs) { for (var i = 0; i < xs.Length; i++) xs[i] += 1; }
         static void SortAll(params int[] xs) => Array.Sort(xs);
+        static void Change(int[] xs) { xs[0] += 100; }
+        static void ViaChange(params int[] xs) => Change(xs);
+        static IEnumerable<int> Tens(params int[] xs) => xs.Select(x => x * 10);
+        static int SumTens(params int[] xs) => xs.Select(x => x * 10).Where(x => x > 10).Sum();
         static string NullCheck(params string[] xs) => xs == null ? "null" : xs.Length.ToString();
         static string NullPattern(params string[] xs) => xs is null ? "null" : xs.Length.ToString();
         static int NullOr(params int[] xs) => xs?.Length ?? -1;
@@ -90,6 +94,9 @@ namespace Conformance
             C("params.item.set", () => { var a = new[] { 1, 2 }; SetFirst(a); SetFirst(3); return $"{a[0]}"; }),
             C("params.item.bump", () => { var a = new[] { 1, 2 }; Bump(a); return Join(a); }),
             C("params.sorted", () => { var a = new[] { 3, 1, 2 }; SortAll(a); return Join(a); }),
+            C("params.changed.by.method", () => { var a = new[] { 1, 2 }; ViaChange(a); ViaChange(3); return Join(a); }),
+            C("params.read.later", () => { var a = new[] { 1, 2 }; var f = Later(a); var s = Tens(a); var t = Twice(a); a[0] = 7; return $"{f()} {Join(s.ToArray())} {Join(t.ToArray())}"; }),
+            C("params.lazy.methods", () => $"{SumTens(1, 2, 3)} {SumTens(new[] { 4 })}"),
             C("params.null", () => $"{NullCheck(null)} {NullCheck((string)null)} {NullCheck()} {NullPattern(null)} {NullOr(null)} {NullOr(1, 2)}"),
             C("params.reassigned", () => { var a = new[] { 1 }; return $"{Reassign()} {Reassign(a)} {a.Length}"; }),
             C("params.passed.on", () => $"{Pass(1, 2, 3)}"),

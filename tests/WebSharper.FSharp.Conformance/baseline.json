@@ -3289,6 +3289,18 @@
   "paramarray.changed": {
     "status": "pass"
   },
+  "paramarray.changed.by.function": {
+    "status": "pass"
+  },
+  "paramarray.returned.by.function": {
+    "status": "pass"
+  },
+  "paramarray.read.later": {
+    "status": "pass"
+  },
+  "paramarray.lazy.functions": {
+    "status": "pass"
+  },
   "paramarray.null": {
     "status": "pass"
   },

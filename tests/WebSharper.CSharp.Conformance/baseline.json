@@ -1514,6 +1514,15 @@
   "params.sorted": {
     "status": "pass"
   },
+  "params.changed.by.method": {
+    "status": "pass"
+  },
+  "params.read.later": {
+    "status": "pass"
+  },
+  "params.lazy.methods": {
+    "status": "pass"
+  },
   "params.null": {
     "status": "pass"
   },

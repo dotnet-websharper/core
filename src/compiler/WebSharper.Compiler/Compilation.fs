@@ -1931,7 +1931,7 @@ type Compilation(meta: Info, ?hasGraph) =
             | _ -> failwith "Invalid not compiled member kind"
             |> withMacros nr
 
-        /// A function that only reads the array in its last parameter
+        /// A function that is known to only read the array in its last parameter, while it runs
         let (|RestArgFunction|_|) e =
             match e with
             | IgnoreSourcePos.Function (ids, thisVar, ret, body) when not ids.IsEmpty ->
@@ -1941,7 +1941,7 @@ type Compilation(meta: Info, ?hasGraph) =
 
         /// The project readers mark every ParamArray parameter with RestArg. It becomes a JavaScript rest parameter
         /// here, unless the method can be called through another type or another member can be called through it
-        /// (virtual methods and interface implementations), or it could tell that it got a copy of an array passed to it.
+        /// (virtual methods and interface implementations), or it is not certain that it works the same with a copy of an array passed to it.
         let resolveRestArg isProxy (nr: NotResolvedMethod) =
             match nr.FuncArgs with
             | Some args when args |> List.contains RestArg ->

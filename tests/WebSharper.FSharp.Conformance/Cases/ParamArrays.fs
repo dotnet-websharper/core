@@ -61,6 +61,10 @@ type Items<'T>([<ParamArray>] xs: 'T[]) =
     member this.With([<ParamArray>] ys: 'T[]) = Items<'T>(Array.append xs ys)
 
 [<JavaScript>]
+module Change =
+    let bump (xs: int[]) = xs.[0] <- xs.[0] + 100
+
+[<JavaScript>]
 type P =
     static member Sum([<ParamArray>] xs: int[]) = Array.sum xs
     static member Loop([<ParamArray>] xs: int[]) = let mutable s = 0 in (for x in xs do s <- s + x); s
@@ -76,6 +80,11 @@ type P =
     static member Funcs([<ParamArray>] fs: (int -> int)[]) = fs |> Array.mapi (fun i f -> f i)
     static member Curried([<ParamArray>] fs: (int -> int -> int)[]) = fs |> Array.map (fun f -> f 1 2)
     static member Later([<ParamArray>] xs: int[]) = fun () -> xs.Length + xs.[0]
+    static member Bump([<ParamArray>] xs: int[]) = Change.bump xs
+    static member BumpPiped([<ParamArray>] xs: int[]) = xs |> Change.bump
+    static member ViaId([<ParamArray>] xs: int[]) = id xs
+    static member LazyMap([<ParamArray>] xs: int[]) = xs |> Seq.map ((*) 10)
+    static member MapSum([<ParamArray>] xs: int[]) = xs |> Seq.map ((*) 10) |> Seq.filter (fun x -> x > 10) |> Seq.sum
     static member Lazy([<ParamArray>] xs: int[]) = seq { for x in xs do yield x; yield x * 10 }
     static member Tuples([<ParamArray>] xs: (string * int)[]) = xs |> Array.map (fun (a, b) -> a + string b) |> String.concat ","
     static member Record([<ParamArray>] xs: int[]) = {| A = xs; B = 1 |}
@@ -107,6 +116,10 @@ let Cases () =
         C "paramarray.objects" (fun () -> sprintf "%d %d %d %d" (P.Count(1, "a", null)) (P.Count([| box 1; box 2 |])) (P.Count([| 1; 2 |])) (P.Count()))
         C "paramarray.returned" (fun () -> let a = [| 1; 2 |] in (P.Arr(a)).[0] <- 5; (P.ArrIf(true, a)).[1] <- 6; Ji a)
         C "paramarray.changed" (fun () -> let a = [| 3; 1; 2 |] in P.SortAll(a); let s = Ji a in P.SetFirst(a); P.SetFirst(4); s + Ji a)
+        C "paramarray.changed.by.function" (fun () -> let a = [| 1; 2 |] in P.Bump(a); P.BumpPiped(a); P.Bump(3); Ji a)
+        C "paramarray.returned.by.function" (fun () -> let a = [| 1; 2 |] in (P.ViaId(a)).[0] <- 5; sprintf "%s %b" (Ji a) (obj.ReferenceEquals(a, P.ViaId(a))))
+        C "paramarray.read.later" (fun () -> let a = [| 1; 2 |] in let f = P.Later(a) in let m = P.LazyMap(a) in let l = P.Lazy(a) in a.[0] <- 7; sprintf "%d %s %s" (f ()) (Ji m) (Ji l))
+        C "paramarray.lazy.functions" (fun () -> sprintf "%d %d" (P.MapSum(1, 2, 3)) (P.MapSum([| 4 |])))
         C "paramarray.null" (fun () -> sprintf "%b %b %b %b %b" (P.IsNull(null)) (P.IsNull(1)) (P.IsNull()) (P.IsNullObj(1, 2)) (P.IsNullObj(null)))
         C "paramarray.pattern" (fun () -> P.Pattern() + P.Pattern(4) + P.Pattern(5, 6))
         C "paramarray.functions" (fun () -> Ji (P.Funcs((fun x -> x + 1), (fun x -> x * 5))) + Ji (P.Curried((fun a b -> a + b), (-))))

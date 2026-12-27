@@ -807,119 +807,6 @@ type CountVarOccurence(v) =
         this.VisitStatement(s) 
         occ
 
-/// Checks that a function works the same with a copy of the array in the variable: does not change the array,
-/// compare it with another value or null, return it, or hold it in another variable or object.
-type OnlyReadsArray(v: Id) =
-    inherit Visitor()
-
-    // methods that change or keep an argument, or check its identity
-    static let excluded =
-        HashSet [
-            "SetArray"; "SetValue"; "Fill"; "Clear"; "Sort"; "Reverse"; "Resize"
-            "SortInPlace"; "SortInPlaceBy"; "SortInPlaceWith"
-            "Add"; "Insert"; "Enqueue"; "Push"; "AddFirst"; "AddLast"
-            "IsNull"; "Equals"; "ReferenceEquals"; "PhysicalEquality"; "op_Equality"; "op_Inequality"
-        ]
-
-    let mutable ok = true
-
-    let rec isArray e =
-        match e with
-        | I.Var a -> a = v
-        | I.Cast (_, e)
-        | I.Coerce (e, _, _) -> isArray e
-        | I.Call (None, _, m, [ e ]) when m.Entity.Value.MethodName = "Box" -> isArray e
-        | _ -> false
-
-    let check e = if isArray e then ok <- false
-
-    let checkItem e =
-        match IgnoreExprSourcePos e with
-        | ItemGet (a, _, _) -> check a
-        | _ -> ()
-
-    let rec checkResult e =
-        match e with
-        | I.Conditional (_, a, b) ->
-            checkResult a
-            checkResult b
-        | I.Let (_, _, a) -> checkResult a
-        | I.Sequential es when not es.IsEmpty -> checkResult (List.last es)
-        | _ -> check e
-
-    override this.VisitReturn(a) =
-        checkResult a
-        base.VisitReturn(a)
-
-    override this.VisitItemSet(a, b, c) =
-        check a
-        check c
-        base.VisitItemSet(a, b, c)
-
-    override this.VisitVarSet(a, b) =
-        if a <> v then check b
-        base.VisitVarSet(a, b)
-
-    override this.VisitFieldSet(a, b, c, d) =
-        check d
-        base.VisitFieldSet(a, b, c, d)
-
-    override this.VisitNewTuple(a, b) =
-        List.iter check a
-        base.VisitNewTuple(a, b)
-
-    override this.VisitNewRecord(a, b) =
-        List.iter check b
-        base.VisitNewRecord(a, b)
-
-    override this.VisitNewUnionCase(a, b, c) =
-        List.iter check c
-        base.VisitNewUnionCase(a, b, c)
-
-    override this.VisitObject(a) =
-        for _, _, e in a do check e
-        base.VisitObject(a)
-
-    override this.VisitMutatingUnary(op, a) =
-        checkItem a
-        base.VisitMutatingUnary(op, a)
-
-    override this.VisitMutatingBinary(a, op, b) =
-        checkItem a
-        base.VisitMutatingBinary(a, op, b)
-
-    override this.VisitBinary(a, op, b) =
-        check a
-        check b
-        base.VisitBinary(a, op, b)
-
-    override this.VisitCoalesce(a, t, b) =
-        check a
-        base.VisitCoalesce(a, t, b)
-
-    override this.VisitCall(thisObj, typ, meth, args) =
-        let name = meth.Entity.Value.MethodName
-        if excluded.Contains name || name.StartsWith "set_" then
-            Option.iter check thisObj
-            List.iter check args
-        base.VisitCall(thisObj, typ, meth, args)
-
-    override this.VisitLet(a, b, c) =
-        check b
-        base.VisitLet(a, b, c)
-
-    override this.VisitNewVar(a, b) =
-        check b
-        base.VisitNewVar(a, b)
-
-    override this.VisitVarDeclaration(a, b) =
-        check b
-        base.VisitVarDeclaration(a, b)
-
-    member this.Get(s) =
-        this.VisitStatement s
-        ok
-
 /// Removes setting the default value `[]` of an omitted ParamArray argument, a JavaScript rest parameter does not need it
 type RemoveRestArgDefault(v: Id) =
     inherit Transformer()
@@ -949,6 +836,190 @@ type SubstituteVar(v, e) =
     inherit Transformer()
 
     override this.TransformVar(a) = if a = v then e else Var a
+
+/// Checks that a function works the same with a copy of the array in the variable: every use of the variable is known
+/// to only read the array, and to be over when the function returns.
+type OnlyReadsArray(v: Id) =
+    inherit Visitor()
+
+    static let names (s: string) = HashSet(s.Split([| ' '; '\n' |], System.StringSplitOptions.RemoveEmptyEntries))
+
+    // these change the array or return a view of it, all other functions of the Array module return something new
+    static let arrayModuleExcluded = names "Set Fill SortInPlace SortInPlaceBy SortInPlaceWith CopyTo ToSeq"
+
+    // functions that read arrays and sequences to the end, and do not keep them
+    static let readers =
+        dict [
+            "Microsoft.FSharp.Collections.SeqModule",
+                names "Average AverageBy Contains CompareWith ExactlyOne Exists Exists2 Find FindBack FindIndex FindIndexBack Fold Fold2 FoldBack
+                    FoldBack2 ForAll ForAll2 Get Head IsEmpty Item Iterate Iterate2 IterateIndexed IterateIndexed2 Last Length Max MaxBy Min MinBy
+                    Pick Reduce ReduceBack Sum SumBy ToArray ToList TryExactlyOne TryFind TryFindBack TryFindIndex TryFindIndexBack TryHead
+                    TryItem TryLast TryPick"
+            "Microsoft.FSharp.Collections.ListModule", names "OfArray OfSeq"
+            "Microsoft.FSharp.Collections.SetModule", names "OfArray OfSeq"
+            "Microsoft.FSharp.Collections.MapModule", names "OfArray OfSeq"
+            "Microsoft.FSharp.Core.StringModule", names "Concat"
+            "Microsoft.FSharp.Core.LanguagePrimitives+IntrinsicFunctions", names "GetArray"
+            "Microsoft.FSharp.Core.Operators+OperatorIntrinsics", names "GetArraySlice"
+            "System.String", names "Join Concat"
+            "System.Array",
+                names "BinarySearch ConvertAll Exists Find FindAll FindIndex FindLast FindLastIndex ForEach IndexOf LastIndexOf TrueForAll"
+            "System.Linq.Enumerable",
+                names "Aggregate All Any Average Contains Count ElementAt ElementAtOrDefault First FirstOrDefault Last LastOrDefault LongCount Max
+                    MaxBy Min MinBy SequenceEqual Single SingleOrDefault Sum ToArray ToDictionary ToHashSet ToList ToLookup"
+        ]
+
+    // functions for sequences that are not in `readers` can return a view of the array, that is fine if it is read right away
+    static let sequenceModules = names "Microsoft.FSharp.Collections.SeqModule System.Linq.Enumerable"
+
+    static let copyingCollections =
+        names "System.Collections.Generic.List`1 System.Collections.Generic.HashSet`1 System.Collections.Generic.LinkedList`1
+            System.Collections.Generic.Queue`1 System.Collections.Generic.SortedSet`1 System.Collections.Generic.Stack`1"
+
+    static let arrayMembers = names "get_Length get_LongLength get_Rank GetLength GetLowerBound GetUpperBound GetValue"
+
+    static let isReader (typ: Concrete<TypeDefinition>) (meth: Concrete<Method>) =
+        let name = meth.Entity.Value.MethodName
+        match typ.Entity.Value.FullName with
+        | "Microsoft.FSharp.Collections.ArrayModule" -> not (arrayModuleExcluded.Contains name)
+        | t ->
+            match readers.TryGetValue t with
+            | true, r -> r.Contains name
+            | _ -> false
+
+    // `x |> f` where the function is written in place or is a module function, as the values of its other arguments and `f x`
+    static let (|Pipe|_|) e =
+        let rec apply x f =
+            match f with
+            | I.Let (_, a, f) -> apply x f |> Option.map (fun (args, call) -> a :: args, call)
+            | I.Function ([ i ], _, _, I.Return body) -> Some ([], SubstituteVar(i, x).TransformExpression(body))
+            | _ -> None
+        match e with
+        | I.Call (None, typ, meth, [ a; b ]) when typ.Entity.Value.FullName = "Microsoft.FSharp.Core.Operators" ->
+            match meth.Entity.Value.MethodName with
+            | "op_PipeRight" -> apply a b
+            | "op_PipeLeft" -> apply b a
+            | _ -> None
+        | _ -> None
+
+    let mutable ok = true
+    // functions inside the function can run after it returned
+    let mutable closures = 0
+
+    let rec isArray e =
+        match e with
+        | I.Var a -> a = v
+        | I.Cast (_, e)
+        | I.Coerce (e, _, _) -> isArray e
+        | _ -> false
+
+    let checkItem e =
+        match e with
+        | I.ItemGet (a, _, _) when isArray a -> ok <- false
+        | _ -> ()
+
+    /// Visits an expression whose value is only read
+    member private this.VisitRead(e) =
+        match e with
+        | I.Var a when a = v -> if closures > 0 then ok <- false
+        | I.Cast (_, e)
+        | I.Coerce (e, _, _) -> this.VisitRead(e)
+        | Pipe (args, call) ->
+            List.iter this.VisitExpression args
+            this.VisitRead(call)
+        | I.Call (None, typ, meth, args) when sequenceModules.Contains typ.Entity.Value.FullName ->
+            this.VisitReadArguments(meth.Entity.Value.Parameters, args)
+        | _ -> this.VisitExpression(e)
+
+    member private this.VisitReadArguments(pars: Type list, args: Expression list) =
+        if pars.Length = args.Length then
+            for p, a in List.zip pars args do
+                match p with
+                | ArrayType _
+                | ConcreteType _ -> this.VisitRead(a)
+                // a value of a generic type can be a part of the result
+                | _ -> this.VisitExpression(a)
+        else
+            List.iter this.VisitExpression args
+
+    override this.VisitId(a) =
+        if a = v then ok <- false
+
+    override this.VisitItemGet(a, b, _) =
+        this.VisitRead(a)
+        this.VisitExpression(b)
+
+    override this.VisitCall(thisObj, typ, meth, args) =
+        match Call (thisObj, typ, meth, args) with
+        | Pipe (args, call) ->
+            List.iter this.VisitExpression args
+            this.VisitExpression(call)
+        | _ ->
+        match thisObj with
+        | Some a when isArray a && arrayMembers.Contains meth.Entity.Value.MethodName ->
+            this.VisitRead(a)
+            List.iter this.VisitExpression args
+        | None when isReader typ meth -> this.VisitReadArguments(meth.Entity.Value.Parameters, args)
+        | _ -> base.VisitCall(thisObj, typ, meth, args)
+
+    override this.VisitCtor(typ, ctor, args) =
+        if copyingCollections.Contains typ.Entity.Value.FullName then
+            this.VisitReadArguments(ctor.Value.CtorParameters, args)
+        else
+            base.VisitCtor(typ, ctor, args)
+
+    override this.VisitForOf(a, b, c, d) =
+        match b with
+        | I.Application (I.GlobalAccess f, [ b ], _) when f = Address.Runtime "Each" -> this.VisitRead(b)
+        | _ -> this.VisitRead(b)
+        if d then ok <- false
+        this.VisitStatement(c)
+
+    // giving another value to the parameter does not change the array
+    override this.VisitVarSet(a, b) =
+        if a <> v then this.VisitId(a)
+        this.VisitExpression(b)
+
+    override this.VisitMutatingUnary(op, a) =
+        checkItem a
+        base.VisitMutatingUnary(op, a)
+
+    override this.VisitMutatingBinary(a, op, b) =
+        checkItem a
+        base.VisitMutatingBinary(a, op, b)
+
+    // the rest of an iterator or async function runs later
+    override this.VisitYield(a) =
+        if closures = 0 then ok <- false
+        base.VisitYield(a)
+
+    override this.VisitAwait(a) =
+        if closures = 0 then ok <- false
+        base.VisitAwait(a)
+
+    override this.VisitFunction(a, b, c, d) =
+        closures <- closures + 1
+        base.VisitFunction(a, b, c, d)
+        closures <- closures - 1
+
+    override this.VisitFuncDeclaration(a, b, c, d, e) =
+        closures <- closures + 1
+        base.VisitFuncDeclaration(a, b, c, d, e)
+        closures <- closures - 1
+
+    override this.VisitClassExpr(a, b, c, d, e) =
+        closures <- closures + 1
+        base.VisitClassExpr(a, b, c, d, e)
+        closures <- closures - 1
+
+    override this.VisitClass(a, b, c, d, e, f) =
+        closures <- closures + 1
+        base.VisitClass(a, b, c, d, e, f)
+        closures <- closures - 1
+
+    member this.Get(s) =
+        this.VisitStatement s
+        ok
 
 /// Substitutes every access to specific variables to an expression,
 /// as described by the input dictionary.
