@@ -720,6 +720,47 @@ let Main () =
     Console.Log(items (Numbers()))
 `), ["[ 1, 2 ]", "[ 3, 4 ]", "[]", "[ 7, 8 ]"]);
   },
+  // #1279 the items of a ParamArray argument are only read from JSON if the page calls the method with an array of the server
+  async "inline-control-paramarray-fs"(name) {
+    const p = new Project(name, "fs", {
+      "Site.fs": `module App.Site
+open System
+open WebSharper
+open WebSharper.Sitelets
+[<JavaScript>]
+type Item(text: string) =
+    member this.Text = text
+[<JavaScript>]
+type Items(items: Item[]) =
+    interface IControlBody with
+        member this.ReplaceInDom node = node.TextContent <- items |> Array.map (fun i -> i.Text) |> String.concat ", "
+[<JavaScript>]
+type Widgets =
+    static member Show([<ParamArray>] items: Item[]) = Items(Array.map id items)
+type Site() =
+    interface IWebsite<string> with
+        member this.Sitelet =
+            Sitelet.Sum [
+                Sitelet.Content "/server" "server" (fun _ ->
+                    let items = [| Item "a"; Item "b" |]
+                    Content.Page(Bundle = "server", Body = [ new Web.InlineControl<_>(Widgets.Show items) ]))
+                Sitelet.Content "/client" "client" (fun _ ->
+                    Content.Page(Bundle = "client", Body = [ new Web.InlineControl<_>(Widgets.Show(Item "a", Item "b")) ]))
+            ]
+        member this.Actions = [ "server"; "client" ]
+[<assembly: Website(typeof<Site>)>]
+do ()
+[<EntryPoint>]
+let main _ = 0
+`,
+      "wsconfig.json": `{ "project": "web", "outputDir": "wwwroot", "preBundle": true }`,
+    }, { sdk: "Microsoft.NET.Sdk.Web", sources: ["Site.fs"] });
+    await p.build();
+    const bundle = n => p.read(p.outputs().find(f => f.endsWith(`/${n}.js`)));
+    assert.match(bundle("server"), /DecodeJson_Item/, "items of the server");
+    assert.match(bundle("client"), /Show/, "the control is in the bundle");
+    assert.doesNotMatch(bundle("client"), /DecodeJson/, "nothing is read from JSON");
+  },
 };
 
 /** The names of the members of a proxy that the compiler warns about */

@@ -1955,19 +1955,10 @@ let scanExpression (env: Environment) (containingMethodName: string) (expr: FSha
                             env.Compilation.AddWarning(Some pos, SourceWarning "Auto-quoted argument expected to have access to server-side value. Use `( )` instead of `<@ @>`.")   
                         let trE = transformExpression env e
                         let argTypes = [ for (v, _, _) in env.FreeVars -> env.SymbolReader.ReadType Map.empty v.FullType ]
-                        // the items of an array passed to a ParamArray parameter can be passed separately
-                        let paramArrayItemType =
-                            match e with
-                            | P.Call(_, meth, _, _, _) ->
-                                meth.CurriedParameterGroups |> Seq.concat |> Seq.tryLast |> Option.bind (fun p ->
-                                    match env.SymbolReader.ReadType Map.empty p.Type with
-                                    | ArrayType (t, 1) when p.IsParamArrayArg -> Some t
-                                    | _ -> None
-                                )
-                            | _ -> None
-                        for t in argTypes @ Option.toList paramArrayItemType do
+                        let needsDeserialization (t: Type) =
                             if t.CanHaveDeserializer then
                                 env.Compilation.AddTypeNeedingDeserialization(t, pos, bundleScope)
+                        List.iter needsDeserialization argTypes
                         // captured values are passed from the server as JSON, which can't contain functions (#1208)
                         for (v, _, _) in env.FreeVars do
                             let t = getOrigType v.FullType
@@ -2000,6 +1991,16 @@ let scanExpression (env: Environment) (containingMethodName: string) (expr: FSha
                             match trE with 
                             | I.Call(None, td, m, _) ->
                                 env.Compilation.AddQuotedMethod(td.Entity, m.Entity, bundleScope)
+                                // the runtime calls the method, passing the items of a ParamArray argument separately
+                                match e with
+                                | P.Call(_, meth, _, _, _) ->
+                                    match meth.CurriedParameterGroups |> Seq.concat |> Seq.tryLast with
+                                    | Some p when p.IsParamArrayArg ->
+                                        match env.SymbolReader.ReadType Map.empty p.Type with
+                                        | ArrayType (t, 1) -> needsDeserialization t
+                                        | _ -> ()
+                                    | _ -> ()
+                                | _ -> ()
                             | _ -> ()
                     | None -> scan bundleScope arg
                 )
