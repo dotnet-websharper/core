@@ -436,6 +436,20 @@ export function MarkReadOnly(arr) {
   return arr;
 }
 
+let identityHashes = null;
+let lastIdentityHash = 0;
+
+// a number for an object or function, different for each of them
+export function IdentityHash(obj) {
+  identityHashes = identityHashes || new WeakMap();
+  let hash = identityHashes.get(obj);
+  if (!hash) {
+    hash = ++lastIdentityHash;
+    identityHashes.set(obj, hash);
+  }
+  return hash;
+}
+
 const Runtime = globalThis.WebSharperRuntime || {
   ScriptBasePath: "./",
   ScriptSkipAssemblyDir: false,

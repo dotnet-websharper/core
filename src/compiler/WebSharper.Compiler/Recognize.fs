@@ -431,6 +431,7 @@ let wsRuntimeFunctions =
         "UnionByType"
         "MarkResizable"
         "MarkReadOnly"
+        "IdentityHash"
         "ScriptBasePath"
         "ScriptPath"
     ]

@@ -537,6 +537,37 @@ public static class Lib {
     assert(p.outputs().some(f => /^build\/.*Lib\.js$/.test(f) && / ?\+ ?2/.test(p.read(f))), `output: ${p.outputs()}`);
   },
 
+  // System.Object is the base class of all classes: what it imports is added to every bundle that has a class
+  async "library-base-class"(name, lang) {
+    const source = {
+      fs: `module App.Lib
+open WebSharper
+[<JavaScript>]
+type Item() =
+    member this.Name = "item"
+`,
+      cs: `using WebSharper;
+namespace App;
+[JavaScript]
+public class Item { public string Name => "item"; }
+`,
+    };
+    const p = new Project(name, lang, {
+      [`Lib.${lang}`]: source[lang],
+      "wsconfig.json": `{ "project": "library", "javascriptExport": true, "outputDir": "build" }`,
+    }, { sources: [`Lib.${lang}`] });
+    await p.build();
+    const modules = new Set();
+    const visit = f => {
+      if (modules.has(f)) return;
+      modules.add(f);
+      for (const m of p.read(f).matchAll(/^import .* from "(\.[^"]*)"/gm)) visit(path.posix.join(path.posix.dirname(f), m[1]));
+    };
+    visit(p.outputs().find(f => /^build\/.*Item\.js$/.test(f)));
+    assert([...modules].some(f => /System\.Object\.js$/.test(f)), `no base class: ${[...modules]}`);
+    assert(modules.size <= 5, `${modules.size} modules imported: ${[...modules]}`);
+  },
+
   // files the clean must not delete, and files of earlier compilations
   async "user-files"(name, lang) {
     const other = `Other.${lang}`;

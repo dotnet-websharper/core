@@ -23,23 +23,12 @@ namespace WebSharper
 #nowarn "864"
 open WebSharper.JavaScript
 
-/// Hash codes by the identity of objects
 [<JavaScript>]
 module private IdentityHash =
-    let private hashes : obj = JS.Inline "new WeakMap()"
-
-    let mutable private last = 0
-
-    let Get (o: obj) : int =
-        match JS.TypeOf o with
-        | JS.Object | JS.Function when not (isNull o) ->
-            if hashes?has(o) then
-                hashes?get(o)
-            else
-                last <- last + 1
-                JS.Inline("$0.set($1, $2)", hashes, o, last)
-                last
-        | _ -> Unchecked.hash o
+    /// Hash code by the identity of an object. The base class of all classes uses it: calling other modules from here
+    /// would add them to the bundle of every program that has a class, and make them circular imports.
+    [<Inline "$wsruntime.IdentityHash($o)">]
+    let Get (o: obj) = X<int>
 
 [<Proxy(typeof<System.Object>)>]
 [<Name "WebSharper.Obj">]
@@ -76,8 +65,10 @@ type private ObjectProxy() =
 
 [<Proxy(typeof<System.Runtime.CompilerServices.RuntimeHelpers>)>]
 type private CompilerRuntimeHelpersProxy =
-    [<Inline>]
-    static member GetHashCode(o: obj) = IdentityHash.Get o
+    static member GetHashCode(o: obj) : int =
+        match JS.TypeOf o with
+        | JS.Object | JS.Function when not (isNull o) -> IdentityHash.Get o
+        | _ -> Unchecked.hash o
 
 [<Proxy(typeof<System.ValueType>)>]
 [<Type "any">]
