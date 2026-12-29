@@ -23,6 +23,7 @@ module WebSharper.Core.Remoting
 open System
 open System.Collections.Generic
 open System.Reflection
+open System.Threading
 open System.Threading.Tasks
 open System.Collections.Concurrent
 
@@ -65,13 +66,17 @@ type TaskAdapter<'T>() =
             | _ ->
                 raise InvalidAsyncException
 
+/// The argument types of a curried F# function type, which is the type of a remote record field, and its result type.
+let rec getFunctionElements (t: Type) =
+    if FST.IsFunction t then
+        let arg, ret = FST.GetFunctionElements t
+        let args, res = getFunctionElements ret
+        arg :: args, res
+    else
+        [], t
+
 let getResultEncoder (jP: J.Provider) (m: MethodInfo) =
-    let t =
-        if Microsoft.FSharp.Reflection.FSharpType.IsFunction m.ReturnType then
-            let _, ret = Microsoft.FSharp.Reflection.FSharpType.GetFunctionElements m.ReturnType 
-            ret
-        else
-            m.ReturnType
+    let _, t = getFunctionElements m.ReturnType
     let tD = if t.IsGenericType then t.GetGenericTypeDefinition() else t
     if t.IsGenericType && tD = typedefof<Async<_>> then
         let eT = t.GetGenericArguments().[0]
@@ -127,38 +132,39 @@ type Request =
         Headers : Headers
     }
 
+/// Creates the argument array for the method from the arguments in the request and the cancellation token of the request.
 let getParameterDecoder (jP: J.Provider) (m: MethodInfo) =
-    let par = m.GetParameters()
-    match par.Length with
-    | 0 ->
-        let fsharpFuncParameters =
-            if Microsoft.FSharp.Reflection.FSharpType.IsFunction m.ReturnType then
-                let args, _ = Microsoft.FSharp.Reflection.FSharpType.GetFunctionElements m.ReturnType 
-                args |> Some 
-            else
-                None
-        match fsharpFuncParameters with
-        | None -> 
+    let fieldParameters, returnType = getFunctionElements m.ReturnType
+    let parameters =
+        match m.GetParameters() with
+        | [||] -> Array.ofList fieldParameters
+        | par -> par |> Array.map (fun p -> p.ParameterType)
+    // The client does not send the last CancellationToken of a method returning Task, it gets the token of the request
+    let takesCancellationToken =
+        parameters.Length > 0
+        && Array.last parameters = typeof<CancellationToken>
+        && typeof<Task>.IsAssignableFrom returnType
+    let decoders =
+        if takesCancellationToken then Array.sub parameters 0 (parameters.Length - 1) else parameters
+        |> Array.map (fun t -> jP.GetDecoder t)
+    let decode =
+        match decoders with
+        | [||] ->
             fun _ -> [||]
-        | Some x ->
-            let decoder = jP.GetDecoder x
+        | [| decoder |] ->
             fun x ->
                 match x with
-                | J.Array [] -> [||]
                 | J.Array [j] -> [| decoder.Decode j |]
+                // the argument of a remote record field of type unit -> 'T is not sent
+                | J.Array [] when not fieldParameters.IsEmpty -> [| null |]
                 | _ -> failwith "RPC parameter not received a single element array"
-    | 1 ->
-        let decoder = jP.GetDecoder par.[0].ParameterType
-        fun x ->
-            match x with
-            | J.Array [j] -> [| decoder.Decode j |]
-            | _ -> failwith "RPC parameter not received a single element array"
-    | _ ->
-        let decoders = par |> Array.map (fun p -> jP.GetDecoder p.ParameterType)
-        fun x ->
-            match x with
-            | J.Array a -> Array.map2 (fun (d: J.Decoder) i -> d.Decode i) decoders (Array.ofList a)
-            | _ -> failwith "RPC parameters not received as an array"
+        | _ ->
+            fun x ->
+                match x with
+                | J.Array a -> Array.map2 (fun (d: J.Decoder) i -> d.Decode i) decoders (Array.ofList a)
+                | _ -> failwith "RPC parameters not received as an array"
+    fun (ct: CancellationToken) x ->
+        if takesCancellationToken then Array.append (decode x) [| box ct |] else decode x
 
 exception InvalidHandlerException of Type
 
@@ -172,11 +178,18 @@ let toConverter (jP: J.Provider) (handlers: Func<System.Type, obj>) (m: MethodIn
     let dec = getParameterDecoder jP m
     let run = FI.Compile m
     if m.IsStatic then
-        fun j ->
-            let v = dec j
+        fun ct j ->
+            let v = dec ct j
             run.InvokeN(v) |> enc
     else
-        fun j ->
+        // Methods applying the function in a remote record field to its arguments one by one
+        let fieldInvokers =
+            let rec get (t: Type) =
+                if FST.IsFunction t then
+                    t.GetMethod("Invoke") :: get (snd (FST.GetFunctionElements t))
+                else []
+            get m.ReturnType |> Array.ofList
+        fun ct j ->
             let t = m.DeclaringType
             let h =
                 match handlers.Invoke t with
@@ -188,13 +201,11 @@ let toConverter (jP: J.Provider) (handlers: Func<System.Type, obj>) (m: MethodIn
             | null -> 
                 raise (InvalidHandlerException t)
             | inst ->
-                let args = dec j
-                if Microsoft.FSharp.Reflection.FSharpType.IsFunction m.ReturnType then
-                    let x = run.Invoke1(inst)
-                    let t = x.GetType()
-                    let invoker = t.GetMethod("Invoke")
-                    let args = if args = [||] then [|null|] else args
-                    invoker.Invoke(x, args) |> enc
+                let args = dec ct j
+                if fieldInvokers.Length > 0 then
+                    (run.Invoke1(inst), fieldInvokers, args)
+                    |||> Array.fold2 (fun f invoker arg -> invoker.Invoke(f, [| arg |]))
+                    |> enc
                 else
                     let ps = Array.zeroCreate (args.Length + 1)
                     for i in 1 .. args.Length do
@@ -278,9 +289,11 @@ type Server(info: M.Info, jP, handlers: Func<System.Type, obj>) =
             | "GET" -> J.Array []
             | _ -> J.Parse req.Body
         let conv = getCachedConverter (req.Path.Trim('/'))
-        let convd = conv args
         async {
-            let! x = convd
+            // The host starts this with a token that is canceled when the client closes the request.
+            // An Async remote method runs with it too, one that returns a Task can take it as its last argument.
+            let! ct = Async.CancellationToken
+            let! x = conv ct args
             let r = J.Stringify x
             return {
                 ContentType = "application/json"

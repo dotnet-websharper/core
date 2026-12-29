@@ -52,6 +52,16 @@ type IAjaxProvider =
     [<Name "Sync">]
     abstract member Sync : Url -> Headers -> Data -> Data
 
+/// An IAjaxProvider that can abort its requests, used when a remote call is canceled.
+/// With a provider that does not implement this, canceling a remote call only ends it on the client.
+[<JavaScript>]
+type ICancellableAjaxProvider =
+    inherit IAjaxProvider
+
+    /// Same as Async, but returns a function that aborts the request.
+    [<Name "AsyncWithAbort">]
+    abstract member AsyncWithAbort : Url -> Headers -> Data -> (Data -> unit) -> (exn -> unit) -> (unit -> unit)
+
 [<Direct @"
     var xhr = new XMLHttpRequest();
     xhr.open('POST', $url, $async);
@@ -79,16 +89,23 @@ type IAjaxProvider =
         };
     }
     xhr.send($data);
+    return () => xhr.abort();
 ">]
 let private ajax (async: bool) (url: Url) (headers: Headers) (data: Data)
-    (ok: Data -> unit) (err: exn -> unit) = ()
+    (ok: Data -> unit) (err: exn -> unit) = X<unit -> unit>
 
 type XhrProvider [<JavaScript>] () =
+    interface ICancellableAjaxProvider with
+
+        [<JavaScript>]
+        member this.AsyncWithAbort url headers data ok err =
+            ajax true url headers data ok err
+
     interface IAjaxProvider with
 
         [<JavaScript>]
         member this.Async url headers data ok err =
-            ajax true url headers data ok err
+            ajax true url headers data ok err |> ignore
 
         [<JavaScript>]
         member this.Sync url headers data =
@@ -96,6 +113,7 @@ type XhrProvider [<JavaScript>] () =
             ajax false url headers data
                 (fun x -> res := x)
                 (fun e -> raise e)
+            |> ignore
             !res
 
 [<JavaScript>]
@@ -142,10 +160,12 @@ type AjaxRemotingProvider() =
             let! data =
                 Async.FromContinuations (fun (ok, err, cc) ->
                     let waiting = ref true
+                    let abort = ref ignore
                     let reg =
                         token.Register(fun () ->
                             if !waiting then
                                 waiting := false
+                                abort.Value()
                                 cc (new System.OperationCanceledException(token))
                         )
                     let ok (x: Data) = 
@@ -158,7 +178,12 @@ type AjaxRemotingProvider() =
                             waiting := false
                             reg.Dispose()
                             err e
-                    AjaxProvider.Async (this.EndPoint + "/" + m) headers payload ok err)
+                    let url = this.EndPoint + "/" + m
+                    match AjaxProvider with
+                    | :? ICancellableAjaxProvider as p ->
+                        abort.Value <- p.AsyncWithAbort url headers payload ok err
+                    | p ->
+                        p.Async url headers payload ok err)
             return Json.Parse data
         }
 
@@ -175,3 +200,11 @@ type AjaxRemotingProvider() =
 
         member this.Send m data =
             Async.Start (Async.Ignore (this.AsyncBase(m, data)))
+
+/// Calls a remote method returning a Task, canceled by the given token.
+/// The compiler uses this for remote methods with a CancellationToken as the last parameter.
+/// It starts the Async of the remoting provider, not its Task, which has no way to get the token.
+[<JavaScript>]
+let TaskWithCancellation (provider: IRemotingProvider, m: string, data: obj[], token: System.Threading.CancellationToken)
+    : System.Threading.Tasks.Task<obj> =
+    Async.StartAsTask(provider.Async m data, cancellationToken = token)

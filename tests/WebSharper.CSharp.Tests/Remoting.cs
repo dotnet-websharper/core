@@ -201,6 +201,33 @@ namespace WebSharper.CSharp.Tests
             return Task.FromResult(new TestRecord(o.X + 1, o.Y + 1));
         }
 
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> callStates = new();
+
+        [Remote]
+        public static Task<string> CallState(string id) =>
+            Task.FromResult(callStates.TryGetValue(id, out var state) ? state : "not called");
+
+        [Remote]
+        public static async Task<int> Wait(string id, int ms, CancellationToken cancellationToken = default)
+        {
+            callStates[id] = "started";
+            try
+            {
+                await Task.Delay(ms, cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                callStates[id] = "canceled";
+                throw;
+            }
+            callStates[id] = "completed";
+            return ms;
+        }
+
+        [Remote]
+        public static Task<string> OptionalParameters(int x, int y = 5, string z = "z") =>
+            Task.FromResult($"{x} {y} {z}");
+
         public static int Zero()
         {
             return 0;
@@ -220,6 +247,9 @@ namespace WebSharper.CSharp.Tests
 
         [Remote]
         public abstract Task Reset();
+
+        [Remote]
+        public abstract Task<bool> HasToken(CancellationToken cancellationToken);
     }
 
     public class HandlerImpl : Handler
@@ -237,6 +267,9 @@ namespace WebSharper.CSharp.Tests
             counter = 0;
             return Task.FromResult(0);
         }
+
+        public override Task<bool> HasToken(CancellationToken cancellationToken) =>
+            Task.FromResult(cancellationToken.CanBeCanceled);
     }
 
     public interface IntfHandler
@@ -334,6 +367,77 @@ namespace WebSharper.CSharp.Tests
             Equal(await Remote<Handler>().Increment(5), 5);
             Equal(await Remote<Handler>().Increment(5), 10);
             Equal(await Remote<IntfHandler>().AddOne(5), 6);
+        }
+
+        [Test("#1545 Optional parameters of remote methods")]
+        public async Task OptionalParameters()
+        {
+            if (!ShouldRun) { Expect(0); return; }
+            Equal(await CSharpServer.OptionalParameters(1), "1 5 z");
+            Equal(await CSharpServer.OptionalParameters(1, z: "a"), "1 5 a");
+            Equal(await CSharpServer.OptionalParameters(1, 2, null), "1 2 ");
+        }
+
+        private static async Task<string> WaitForState(string id, string expected)
+        {
+            var state = await CSharpServer.CallState(id);
+            for (var i = 0; i < 60 && state != expected; i++)
+            {
+                await Task.Delay(50);
+                state = await CSharpServer.CallState(id);
+            }
+            return state;
+        }
+
+        [Test("#1545 Remote call with a CancellationToken")]
+        public async Task CancellationTokenParameter()
+        {
+            if (!ShouldRun) { Expect(0); return; }
+            var id = "cs" + JavaScript.Math.Random();
+            Equal(await CSharpServer.Wait(id, 10), 10, "Default token");
+            Equal(await CSharpServer.CallState(id), "completed");
+            var cts = new CancellationTokenSource();
+            Equal(await CSharpServer.Wait(id, 11, cts.Token), 11, "Not canceled");
+            IsTrue(await Remote<Handler>().HasToken(cts.Token), "Instance method");
+        }
+
+        [Test("#1545 Canceling a remote call")]
+        public async Task CancelRemoteCall()
+        {
+            if (!ShouldRun) { Expect(0); return; }
+            var id = "cs" + JavaScript.Math.Random();
+            var cts = new CancellationTokenSource();
+            var call = CSharpServer.Wait(id, 10000, cts.Token);
+            Equal(await WaitForState(id, "started"), "started");
+            cts.Cancel();
+            var caught = "";
+            try
+            {
+                await call;
+            }
+            catch (OperationCanceledException)
+            {
+                caught = "canceled";
+            }
+            Equal(caught, "canceled");
+            IsTrue(call.IsCanceled);
+            Equal(await WaitForState(id, "canceled"), "canceled", "Canceled on the server");
+        }
+
+        [Test("#1545 The exception of a failed remote call")]
+        public async Task FailedRemoteCall()
+        {
+            if (!ShouldRun) { Expect(0); return; }
+            var message = "";
+            try
+            {
+                await CSharpServer.FailOnServer();
+            }
+            catch (Exception e)
+            {
+                message = e.Message;
+            }
+            Equal(message, "Response status is not 200: 500");
         }
 
         [Test]

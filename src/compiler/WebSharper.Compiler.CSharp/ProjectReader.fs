@@ -1660,8 +1660,14 @@ let private transformClass (rcomp: CSharpCompilation) (sr: R.SymbolReader) (comp
                         | _ -> RemoteSync // TODO: warning
                     let path = comp.GetRemotePath(p, def, mdef.Value.MethodName)
                     // the stub's parameters keep the method's names (TypeScript declarations, debugging)
-                    let vars = meth.Parameters |> Seq.map (fun p -> Id.New(p.Name)) |> List.ofSeq
-                    addMethod (Some (meth, memdef)) mAnnot mdef (N.Remote(remotingKind, path, vars, sourcePos(), rp, None, None)) false Undefined
+                    let pars = sr.ReadParameters meth
+                    let vars = pars |> List.map (fun p -> p.ParameterId)
+                    // callers leave out optional arguments, the stub sets their default values before the call
+                    let setDefaults =
+                        match pars |> List.choose (fun p -> p.DefaultValue |> Option.map (fun v -> p.ParameterId, v)) with
+                        | [] -> Undefined
+                        | defValues -> Sequential [ for i, v in defValues -> VarSet(i, Conditional (Var i ^=== Undefined, v, Var i)) ]
+                    addMethod (Some (meth, memdef)) mAnnot mdef (N.Remote(remotingKind, path, vars, sourcePos(), rp, None, None)) false setDefaults
                 | A.MemberKind.Stub -> failwith "should be handled previously"
                 if mAnnot.IsEntryPoint then
                     let ep = ExprStatement <| Call(None, thisType, NonGeneric mdef, [])

@@ -2287,6 +2287,27 @@ type Compilation(meta: Info, ?hasGraph) =
         let taskRpcMethod = rpcMethod "Task" (GenericType Definitions.Task1 [objTy])
         let sendRpcMethod = rpcMethod "Send" VoidType
 
+        let remotingModule =
+            TypeDefinition {
+                Assembly = "WebSharper.StdLib"
+                FullName = "WebSharper.Remoting"
+            }
+
+        /// Used instead of the Task method of the remoting provider if the remote method takes a CancellationToken
+        let cancellableTaskRpcMethod =
+            Method {
+                MethodName = "TaskWithCancellation"
+                Parameters =
+                    [
+                        NonGenericType Definitions.IRemotingProvider
+                        NonGenericType Definitions.String
+                        ArrayType (objTy, 1)
+                        NonGenericType Definitions.CancellationToken
+                    ]
+                ReturnType = GenericType Definitions.Task1 [objTy]
+                Generics = 0
+            }
+
         let defaultRemotingProvider =
             TypeDefinition {
                 Assembly = "WebSharper.StdLib"
@@ -2402,16 +2423,20 @@ type Compilation(meta: Info, ?hasGraph) =
                                 | _ -> ()
                             addTypeDeps mDef.Value.ReturnType
                         
+                        // the last CancellationToken of a method returning Task is not sent to the server, it cancels the request
+                        let sentArgs, cancellationToken =
+                            let typedArgs = List.zip args (argTypes |> Option.defaultValue mDef.Value.Parameters)
+                            match kind, List.rev typedArgs with
+                            | RemoteTask, (ct, ConcreteType { Entity = t }) :: rest when t = Definitions.CancellationToken ->
+                                List.rev rest, Some ct
+                            | _ -> typedArgs, None
                         let encodedArgs =
-                            match argTypes with
-                            | None ->
-                                (args, mDef.Value.Parameters) ||> List.map2 (fun a p ->
+                            sentArgs |> List.map (fun (a, p) ->
+                                if p = VoidType then
+                                    Value Null
+                                else
                                     Call(None, NonGeneric webSharperJson, Generic encodeMethod [ p ], [ Var a ])
-                                )
-                            | Some argTypes ->
-                                (args, argTypes) ||> List.map2 (fun a p ->
-                                    Call(None, NonGeneric webSharperJson, Generic encodeMethod [ p ], [ Var a ])
-                                )
+                            )
                         let decode x =
                             let returnTypePlain() =
                                 match rt with
@@ -2447,11 +2472,21 @@ type Compilation(meta: Info, ?hasGraph) =
                                 decoded decodeMethod mDef.Value.ReturnType
 
                         let callRP = 
-                            Call(Some remotingProvider, NonGeneric Definitions.IRemotingProvider, NonGeneric m, 
-                            [ 
-                                Value (String path)
-                                NewArray encodedArgs 
-                            ]) 
+                            match cancellationToken with
+                            | Some ct ->
+                                Call(None, NonGeneric remotingModule, NonGeneric cancellableTaskRpcMethod,
+                                    [
+                                        remotingProvider
+                                        Value (String path)
+                                        NewArray encodedArgs
+                                        Var ct
+                                    ])
+                            | None ->
+                                Call(Some remotingProvider, NonGeneric Definitions.IRemotingProvider, NonGeneric m, 
+                                    [ 
+                                        Value (String path)
+                                        NewArray encodedArgs 
+                                    ]) 
                             |> decode
                         let withSourcePos =
                             match sourcePos with
@@ -2461,9 +2496,25 @@ type Compilation(meta: Info, ?hasGraph) =
                         // its parameter and return types are those of the field's function type
                         match argTypes with
                         | Some argTypes when argTypes.Length = args.Length ->
-                            Function(List.map2 (fun (a: Id) t -> a.WithType(Some t)) args argTypes, None, rt, Return withSourcePos)
+                            // An F# function with multiple arguments takes them one by one. Unit arguments are not passed.
+                            let func (args: list<Id * Type>) retType body =
+                                let pars = args |> List.choose (fun (a, t) -> if t = VoidType then None else Some (a.WithType(Some t)))
+                                Function(pars, None, retType, Return body)
+                            let rec curried args =
+                                match args with
+                                | arg :: (_ :: _ as rest) ->
+                                    let inner, innerRet = curried rest
+                                    let innerType = innerRet |> Option.map (fun r -> FSharpFuncType(snd rest.Head, r))
+                                    func [ arg ] innerType inner, innerType
+                                | _ ->
+                                    func args rt withSourcePos, rt
+                            curried (List.zip args argTypes) |> fst
                         | _ ->
-                            Function(args, None, None, Return withSourcePos)
+                            let body =
+                                match nr.Body with
+                                | Undefined -> Return withSourcePos
+                                | setDefaults -> CombineStatements [ ExprStatement setDefaults; Return withSourcePos ]
+                            Function(args, None, None, body)
                     | _ ->
                         nr.Body
                 let comp = compiledStaticMember name k res.HasWSPrototype typ nr

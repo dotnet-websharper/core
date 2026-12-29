@@ -620,6 +620,12 @@ module Definitions =
             FullName = "System.Threading.Tasks.Task`1"
         }
 
+    let CancellationToken =
+        TypeDefinition {
+            Assembly = "netstandard"
+            FullName = "System.Threading.CancellationToken"
+        }
+
     let IRemotingProvider =
         TypeDefinition {
             Assembly = "WebSharper.StdLib"

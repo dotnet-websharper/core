@@ -113,8 +113,34 @@ type State(tryGetAnonRecordFields: TypeDefinition -> string list option, jP: J.P
         elif m.Generics > 0 then
             CriticallyIncorrect "Remote methods must not be generic"
         else
+            // the parameters and result of the function in a remote record field, which is a property getter here
+            let rec functionElements t =
+                match t with
+                | FSharpFuncType (arg, ret) ->
+                    let args, res = functionElements ret
+                    arg :: args, res
+                | _ -> [], t
+            let fieldParameters, returnType = functionElements m.ReturnType
+            let isCancellationToken t =
+                match t with
+                | ConcreteType { Entity = td } -> td = Definitions.CancellationToken
+                | _ -> false
+            let rec hasCancellationToken t =
+                match t with
+                | TupleType (ts, _) -> ts |> List.exists hasCancellationToken
+                | _ -> isCancellationToken t
+            // the last CancellationToken of a method returning Task is not sent to the server
+            let withoutCancellationToken ps =
+                match returnType, List.rev ps with
+                | ConcreteType { Entity = td }, ct :: rest
+                    when (td = Definitions.Task || td = Definitions.Task1) && isCancellationToken ct ->
+                    List.rev rest
+                | _ -> ps
+            if withoutCancellationToken (m.Parameters @ fieldParameters) |> List.exists hasCancellationToken then
+                CriticallyIncorrect "A remote method can have a CancellationToken only as its last parameter, not inside a tuple, and only if it returns a Task. Methods returning Async run with the token of the request, use Async.CancellationToken to get it."
+            else
             let ps =
-                m.Parameters
+                withoutCancellationToken m.Parameters
                 |> List.map (fun p -> p, canDecodeFromJson p)
             // We check parameter types for decoders first, then result for encoder,
             // then report first type load error if one is encountered.
@@ -127,12 +153,7 @@ type State(tryGetAnonRecordFields: TypeDefinition -> string list option, jP: J.P
                     match p with
                     | Some (p, _) -> Incorrect (sprintf "Failed to load argument type '%s' to verify decoding from JSON." p.AssemblyQualifiedName)
                     | None -> Correct
-                let rec returnType t =
-                    match t with
-                    | FSharpFuncType (_, ret) ->
-                        returnType ret
-                    | _ -> t
-                match returnType m.ReturnType with
+                match returnType with
                 | VoidType -> checkForLoadErrors()
                 | AsyncOrTask t ->
                     match t with

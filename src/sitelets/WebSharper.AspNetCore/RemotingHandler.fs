@@ -67,18 +67,27 @@ module Remoting =
                     let wsctx = Context.GetOrMakeSimple ctx initService
                     use reader = new StreamReader(ctx.Request.Body)
                     let! body = reader.ReadToEndAsync() 
-                    let! resp =
-                        server.HandleRequest(
-                            {
-                                Path = ctx.Request.Path.ToString()
-                                Body = body
-                                Method = ctx.Request.Method
-                                Headers = getReqHeader
-                            }, wsctx)
-                    ctx.Response.StatusCode <- 200
-                    ctx.Response.ContentType <- resp.ContentType
-                    let bytes = Encoding.UTF8.GetBytes(resp.Content)
-                    do! ctx.Response.Body.WriteAsync(bytes, 0, bytes.Length)
+                    try
+                        // canceled when the client aborts the request or disconnects
+                        let! resp =
+                            Async.StartImmediateAsTask(
+                                server.HandleRequest(
+                                    {
+                                        Path = ctx.Request.Path.ToString()
+                                        Body = body
+                                        Method = ctx.Request.Method
+                                        Headers = getReqHeader
+                                    }, wsctx),
+                                ctx.RequestAborted)
+                        ctx.Response.StatusCode <- 200
+                        ctx.Response.ContentType <- resp.ContentType
+                        let bytes = Encoding.UTF8.GetBytes(resp.Content)
+                        do! ctx.Response.Body.WriteAsync(bytes, 0, bytes.Length)
+                    with :? OperationCanceledException when ctx.RequestAborted.IsCancellationRequested ->
+                        // Not an error, and nobody is there to get a response. The status is for logging
+                        // on the server: 499 Client Closed Request, as in ASP.NET Core.
+                        if not ctx.Response.HasStarted then
+                            ctx.Response.StatusCode <- 499
                 }
             | CorsAndCsrfCheckResult.Preflight headers ->
                 addRespHeaders headers

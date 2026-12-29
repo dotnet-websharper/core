@@ -35,6 +35,8 @@ module Alternate =
 
 module Server =
     open System
+    open System.Threading
+    open System.Threading.Tasks
 
     let counter1 = ref 123
     let counter2 = ref 176
@@ -446,6 +448,53 @@ module Server =
         new System.String(Array.rev (x.ToCharArray()))
         |> async.Return
 
+    /// #1545 What happened to the calls of the methods below on the server, by an id that the test chooses.
+    let callStates = System.Collections.Concurrent.ConcurrentDictionary<string, string>()
+
+    [<Remote>]
+    let CallState (id: string) =
+        match callStates.TryGetValue id with
+        | true, s -> s
+        | _ -> "not called"
+        |> async.Return
+
+    [<Remote>]
+    let WaitAsync (id: string) (ms: int) =
+        async {
+            use! __ = Async.OnCancel(fun () -> callStates.[id] <- "canceled")
+            callStates.[id] <- "started"
+            do! Async.Sleep ms
+            callStates.[id] <- "completed"
+            return ms
+        }
+
+    let waitTask (id: string) (ms: int) (ct: CancellationToken) =
+        task {
+            callStates.[id] <- "started"
+            try
+                do! Task.Delay(ms, ct)
+                callStates.[id] <- "completed"
+            with :? OperationCanceledException ->
+                callStates.[id] <- "canceled"
+                ct.ThrowIfCancellationRequested()
+            return ms
+        }
+
+    [<Remote>]
+    let WaitTask (id: string) (ms: int) (ct: CancellationToken) = waitTask id ms ct
+
+    [<Remote>]
+    let WaitTaskTupled (id: string, ms: int, ct: CancellationToken) = waitTask id ms ct
+
+    [<Remote>]
+    let WaitPlainTask (id: string, ct: CancellationToken) : Task = waitTask id 10000 ct
+
+    [<Remote>]
+    let OnlyToken (ct: CancellationToken) = Task.FromResult ct.CanBeCanceled
+
+    [<Remote>]
+    let FailingTask (ct: CancellationToken) : Task<int> = Task.FromException<int>(exn "Deliberately failing for testing.")
+
     [<JavaScript>]
     type MyRemotingProvider() =
         inherit Remoting.AjaxRemotingProvider()
@@ -476,6 +525,9 @@ module Server =
         [<Remote>]
         abstract member M6 : unit -> Async<int list>
 
+        [<Remote>]
+        abstract member M7 : string -> CancellationToken -> Task<int>
+
     type IntfHandler =
 
         [<Remote>]
@@ -503,6 +555,9 @@ module Server =
         override this.M6 () =
             async.Return ([1;2;3])
 
+        override this.M7 id ct =
+            waitTask id 10000 ct
+
     type RecordRemote =
         {
             [<Remote>]
@@ -513,6 +568,12 @@ module Server =
             R3 : string * int -> Async<string>
             [<Remote>]
             R4 : unit -> Async<string list>
+            [<Remote>]
+            R5 : int -> string -> Async<string>
+            [<Remote>]
+            R6 : string -> CancellationToken -> Task<int>
+            [<Remote>]
+            R7 : unit -> CancellationToken -> Task<bool>
         }
 
     let recordRemoteImpl =
@@ -533,6 +594,12 @@ module Server =
                 async {
                     return ["1"; "2"; "3"]
                 }
+            R5 = fun x y ->
+                async {
+                    return string x + y
+                }
+            R6 = fun id ct -> waitTask id 10000 ct
+            R7 = fun () ct -> Task.FromResult ct.CanBeCanceled
         }
 
     do AddRpcHandler typeof<Handler> (HandlerImpl())
@@ -610,9 +677,87 @@ module Remoting =
 
     open WebSharper.Testing
     open System.Collections.Generic
+    open System.Threading
+    open System.Threading.Tasks
 
     [<JavaScript>]
     type OptionalRecord = { OptionalDate: Optional<System.DateTime>; Missing: Optional<System.DateTime> }
+
+    /// An Ajax provider that can not abort requests
+    [<JavaScript>]
+    type NotCancellableAjaxProvider() =
+        let xhr = WebSharper.Remoting.XhrProvider() :> WebSharper.Remoting.IAjaxProvider
+        interface WebSharper.Remoting.IAjaxProvider with
+            member this.Async url headers data ok err = xhr.Async url headers data ok err
+            member this.Sync url headers data = xhr.Sync url headers data
+
+    [<JavaScript>]
+    let newCallId() = "call" + string (Math.Random())
+
+    /// Starts the computation, the returned one gives how it ended
+    [<JavaScript>]
+    let asyncOutcome (a: Async<'T>) (ct: CancellationToken) =
+        let source = TaskCompletionSource<string>()
+        Async.StartWithContinuations(
+            a,
+            (fun _ -> source.SetResult "completed"),
+            (fun e -> source.SetResult ("failed: " + e.Message)),
+            (fun _ -> source.SetResult "canceled"),
+            ct
+        )
+        Async.AwaitTask source.Task
+
+    [<JavaScript>]
+    let taskOutcome (t: Task) =
+        t.ContinueWith(fun (t: Task) ->
+            if t.IsCanceled then "canceled"
+            elif t.IsFaulted then "failed: " + (Seq.head t.Exception.InnerExceptions).Message
+            else "completed"
+        )
+        |> Async.AwaitTask
+
+    [<JavaScript>]
+    let rec waitForState id expected retries =
+        async {
+            let! state = Server.CallState id
+            if state = expected || retries = 0 then
+                return state
+            else
+                do! Async.Sleep 50
+                return! waitForState id expected (retries - 1)
+        }
+
+    /// Cancels a remote call when the server is running it. Returns the state on the server before that,
+    /// then how the call ended on the client and on the server.
+    [<JavaScript>]
+    let cancelRunning (call: string -> CancellationToken -> Async<string>) =
+        async {
+            let id = newCallId()
+            let cts = new CancellationTokenSource()
+            let outcome = call id cts.Token
+            let! before = waitForState id "started" 60
+            cts.Cancel()
+            let! onClient = outcome
+            let! onServer = waitForState id "canceled" 60
+            return before, onClient, onServer
+        }
+
+    /// Same as cancelRunning, with an Ajax provider that can not abort: the server completes the call
+    [<JavaScript>]
+    let cancelWithoutAbort() =
+        async {
+            let original = WebSharper.Remoting.AjaxProvider
+            WebSharper.Remoting.AjaxProvider <- NotCancellableAjaxProvider()
+            let id = newCallId()
+            let cts = new CancellationTokenSource()
+            let outcome = asyncOutcome (Server.WaitAsync id 500) cts.Token
+            let! before = waitForState id "started" 60
+            cts.Cancel()
+            let! onClient = outcome
+            WebSharper.Remoting.AjaxProvider <- original
+            let! onServer = waitForState id "completed" 60
+            return before, onClient, onServer
+        }
 
     [<JavaScript>]
     let Tests =
@@ -1005,5 +1150,53 @@ module Remoting =
                 equalAsync (Remote<Server.RecordRemote>.R2 ()) 42
                 equalAsync (Remote<Server.RecordRemote>.R3 ("2", 1)) "2+1"
                 equalAsync (Remote<Server.RecordRemote>.R4 ()) ["1";"2";"3"]
+                equalAsync (Remote<Server.RecordRemote>.R5 1 "a") "1a"
+            }
+
+            Test "#1545 Canceling an Async remote call" {
+                equalAsync (cancelRunning (fun id ct -> asyncOutcome (Server.WaitAsync id 10000) ct)) ("started", "canceled", "canceled")
+            }
+
+            Test "#1545 Canceling a Task remote call" {
+                equalAsync (cancelRunning (fun id ct -> taskOutcome (Server.WaitTask id 10000 ct))) ("started", "canceled", "canceled")
+                equalAsync (cancelRunning (fun id ct -> taskOutcome (Server.WaitTaskTupled(id, 10000, ct)))) ("started", "canceled", "canceled")
+                equalAsync (cancelRunning (fun id ct -> taskOutcome (Server.WaitPlainTask(id, ct)))) ("started", "canceled", "canceled")
+            }
+
+            Test "#1545 Canceling a remote call of an instance and a record" {
+                equalAsync (cancelRunning (fun id ct -> taskOutcome (Remote<Server.Handler>.M7 id ct))) ("started", "canceled", "canceled")
+                equalAsync (cancelRunning (fun id ct -> taskOutcome (Remote<Server.RecordRemote>.R6 id ct))) ("started", "canceled", "canceled")
+            }
+
+            Test "#1545 Remote calls that are not canceled" {
+                let! id = async { return newCallId() }
+                let cts = new CancellationTokenSource()
+                let! r = Async.AwaitTask (Server.WaitTask id 10 cts.Token)
+                equal r 10
+                equalAsync (Server.CallState id) "completed"
+                let! r = Async.AwaitTask (Server.WaitTaskTupled(id, 11, CancellationToken.None))
+                equal r 11
+                let! r = Async.AwaitTask (Server.OnlyToken cts.Token)
+                isTrue r
+                let! r = Async.AwaitTask (Remote<Server.RecordRemote>.R7 () cts.Token)
+                isTrue r
+                equalAsync (taskOutcome (Server.FailingTask cts.Token)) "failed: Response status is not 200: 500"
+                // no effect after the call
+                cts.Cancel()
+                equalAsync (Server.CallState id) "completed"
+            }
+
+            Test "#1545 A remote call with a canceled token is not sent" {
+                let cts = new CancellationTokenSource()
+                cts.Cancel()
+                let id = newCallId()
+                equalAsync (taskOutcome (Server.WaitTask id 10 cts.Token)) "canceled"
+                equalAsync (asyncOutcome (Server.WaitAsync id 10) cts.Token) "canceled"
+                do! Async.Sleep 200
+                equalAsync (Server.CallState id) "not called"
+            }
+
+            Test "#1545 Canceling with an Ajax provider that can not abort" {
+                equalAsync (cancelWithoutAbort()) ("started", "canceled", "completed")
             }
         }
