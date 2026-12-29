@@ -46,4 +46,19 @@ type internal TypedJsonProxy =
 
     [<Inline>]
     static member DecodeTask<'T> (x: Task<obj>) : Task<'T> =
-        x.ContinueWith(System.Func<Task<obj>, 'T>(fun t -> Json.Decode<'T>(t.Result)))
+        TypedJsonProxy.MapTask(x, fun o -> Json.Decode<'T> o)
+
+    /// The mapped task is canceled if the original is, and fails with the same exceptions
+    static member MapTask<'T>(x: Task<obj>, f: obj -> 'T) : Task<'T> =
+        let source = TaskCompletionSource<'T>()
+        x.ContinueWith(fun (t: Task<obj>) ->
+            if t.IsCanceled then
+                source.SetCanceled()
+            elif t.IsFaulted then
+                source.SetException(t.Exception.InnerExceptions)
+            else
+                match (try Choice1Of2 (f t.Result) with e -> Choice2Of2 e) with
+                | Choice1Of2 r -> source.SetResult r
+                | Choice2Of2 e -> source.SetException e
+        ) |> ignore
+        source.Task
